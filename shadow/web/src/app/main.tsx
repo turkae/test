@@ -4,11 +4,14 @@ import { BrowserRouter } from "react-router-dom";
 import "../shared/ui/tokens.css";
 import "./app.css";
 import { App } from "./App";
+import { LocaleProvider } from "../shared/i18n/useLocale";
 
 createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
-    <BrowserRouter>
-      <App />
-    </BrowserRouter>
+    <LocaleProvider>
+      <BrowserRouter>
+        <App />
+      </BrowserRouter>
+    </LocaleProvider>
   </React.StrictMode>,
 );

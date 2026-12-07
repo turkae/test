@@ -18,6 +18,7 @@ export default defineConfig(({ mode }) => {
       globals: true,
       setupFiles: ["./src/test-setup.ts"],
       include: ["src/**/*.test.{ts,tsx}"],
+      exclude: ["src/**/*.integration.test.ts", "node_modules/**"],
     },
   };
 });

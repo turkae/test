@@ -1,24 +1,39 @@
 import { Route, Routes } from "react-router-dom";
 import { FirebaseStatus } from "../shared/ui/FirebaseStatus";
 import { t } from "../shared/i18n";
+import { AuthProvider } from "./auth/AuthContext";
+import { Header } from "./components/Chrome";
 import { Landing } from "./pages/Landing";
-import { ProfilePending } from "./pages/ProfilePending";
+import { ForgotPage, LoginPage, RegisterPage } from "./pages/AuthPages";
+import { MePage } from "./pages/MePage";
+import { SettingsPage } from "./pages/SettingsPage";
+import { PublicProfilePage } from "./pages/PublicProfilePage";
+import { PrivacyPage } from "./pages/PrivacyPage";
 import { NotFound } from "./pages/NotFound";
 
-// Not: "/admin" gibi ayrılmış yollar kullanıcı adı olarak alınamaz (Aşama 3'te kural olarak eklenecek).
+// Uygulama sayfaları `/app/*` altındadır; "app" kullanıcı adı olarak rezerve edildiği için
+// herkese açık profil yolları (`/:username`) ile çakışmaz.
 export function App() {
   return (
-    <main className="app-shell">
-      <header>
+    <AuthProvider>
+      <main className="app-shell">
+        <Header />
         <h1 className="app-brand sh-neon">{t("brand.name")}</h1>
         <div className="app-slogan sh-muted">{t("brand.slogan")}</div>
-      </header>
-      <Routes>
-        <Route path="/" element={<Landing />} />
-        <Route path="/:username" element={<ProfilePending />} />
-        <Route path="*" element={<NotFound />} />
-      </Routes>
-      <FirebaseStatus />
-    </main>
+        <Routes>
+          <Route path="/" element={<Landing />} />
+          <Route path="/app/login" element={<LoginPage />} />
+          <Route path="/app/register" element={<RegisterPage />} />
+          <Route path="/app/forgot" element={<ForgotPage />} />
+          <Route path="/app/me" element={<MePage />} />
+          <Route path="/app/settings" element={<SettingsPage />} />
+          <Route path="/app/privacy" element={<PrivacyPage />} />
+          <Route path="/app/*" element={<NotFound />} />
+          <Route path="/:username" element={<PublicProfilePage />} />
+          <Route path="*" element={<NotFound />} />
+        </Routes>
+        <FirebaseStatus />
+      </main>
+    </AuthProvider>
   );
 }

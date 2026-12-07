@@ -42,6 +42,22 @@ jobs:
       - run: npm ci
       - run: npm run test:rules
 
+  # Aşama 3: gerçek Auth + Firestore emülatörleri ve GERÇEK kurallarla hesap servisi entegrasyon testleri (canlı Firebase DEĞİL).
+  integration:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "22" }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "21" }
+      - run: npm ci
+        working-directory: shadow/web
+      - run: npm ci
+        working-directory: shadow/firebase
+      - run: npm run test:integration
+        working-directory: shadow/firebase
+
   android:
     runs-on: ubuntu-latest
     timeout-minutes: 30
