@@ -1,0 +1,68 @@
+# SHADOW CI — NEXUS iş akışından (build.yml) bağımsızdır; yalnızca shadow/ değişince çalışır.
+name: SHADOW CI
+
+on:
+  push:
+    paths: ["shadow/**", ".github/workflows/shadow-ci.yml"]
+  workflow_dispatch:
+
+jobs:
+  secret-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Gizli anahtar taraması (shadow/)
+        run: |
+          if grep -rIE "AIza[0-9A-Za-z_-]{35}|-----BEGIN (RSA |EC )?PRIVATE KEY-----|\"private_key\"" shadow --exclude-dir=node_modules --exclude-dir=dist --exclude-dir=build; then
+            echo "Olası gizli anahtar bulundu"; exit 1
+          fi
+          echo "Temiz"
+
+  web:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: shadow/web } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "22", cache: npm, cache-dependency-path: shadow/web/package-lock.json }
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+
+  firestore-rules:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: shadow/firebase } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "22", cache: npm, cache-dependency-path: shadow/firebase/package-lock.json }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "21" }
+      - run: npm ci
+      - run: npm run test:rules
+
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults: { run: { working-directory: shadow/android } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-home-cache-cleanup: true }
+      - run: ./gradlew assembleDebug testDebugUnitTest lintDebug --no-daemon --stacktrace
+      - name: Test/lint raporları (hata durumunda)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shadow-android-raporlar
+          path: |
+            shadow/android/app/build/reports/
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shadow-debug-apk
+          path: shadow/android/app/build/outputs/apk/debug/*.apk
+          retention-days: 14

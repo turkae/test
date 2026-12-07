@@ -1,0 +1,18 @@
+# Aşama planı
+
+| # | İçerik | Durum |
+|---|---|---|
+| 0 | Mimari rapor | Onaylandı |
+| 1 | İskelet: Android, Web, Firebase, Docs, CI | **Tamamlandı, onay bekliyor** |
+| 2 | Firestore veri modeli + Rules + Emulator testleri | Bekliyor |
+| 3 | Kimlik ve profil (kayıt, giriş, kullanıcı adı, avatar, hesap işlemleri) | Bekliyor |
+| 4 | Anonim mesajlaşma, gelen kutusu, engelleme, raporlama, limitler, filtre | Bekliyor |
+| 5 | Ziyaret kaydı, analitik toplayıcılar, istatistikler | Bekliyor |
+| 6 | Premium (entitlement, geliştirme modu) | Bekliyor |
+| 7 | Oyun merkezi (10 oyun) | Bekliyor |
+| 8 | Super Admin paneli (12 modül) + audit log | Bekliyor |
+| 9 | Android tam özellik + uygulama içi bildirimler | Bekliyor |
+| 10 | Sertleştirme, KVKK belgeleri, kota testi, yayın rehberi | Bekliyor |
+
+Her aşama onayınız olmadan başlamaz. Admin kapsamı: dashboard, kullanıcı, mesaj, ziyaretçi, aktivite, anonim mesaj
+istatistikleri, Premium, oyun, rapor/şikâyet, güvenlik olayları, sistem ayarları, admin işlem geçmişi.

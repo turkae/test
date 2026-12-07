@@ -1,0 +1,12 @@
+.gradle/
+build/
+/local.properties
+.idea/
+*.iml
+.DS_Store
+captures/
+.kotlin/
+# Firebase istemci yapılandırması depoya gönderilmez (CI'da gizli değişkenden üretilecek).
+google-services.json
+*.jks
+*.keystore

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">SHADOW</string>
+    <string name="slogan">YOUR SECRETS. YOUR WORLD.</string>
+    <string name="stage_notice">Development stage 1: infrastructure skeleton is ready. Sign-up, sign-in and messaging arrive in later stages.</string>
+    <string name="backend_configured">Firebase configuration found.</string>
+    <string name="backend_not_configured">Firebase is not configured. No live data connection; follow shadow/docs/SETUP.md.</string>
+</resources>

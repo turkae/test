@@ -1,0 +1,16 @@
+{
+  "name": "shadow-firebase",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "test:rules": "firebase emulators:exec --only firestore --project demo-shadow \"vitest run\"",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "^4.0.1",
+    "firebase": "^11.10.0",
+    "firebase-tools": "^14.11.0",
+    "vitest": "^3.2.4"
+  }
+}

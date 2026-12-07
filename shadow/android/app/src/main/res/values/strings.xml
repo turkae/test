@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">SHADOW</string>
+    <string name="slogan">SIRLARIN. DÜNYAN.</string>
+    <string name="stage_notice">Geliştirme aşaması 1: altyapı iskeleti hazır. Kayıt, giriş ve mesajlaşma sonraki aşamalarda eklenecek.</string>
+    <string name="backend_configured">Firebase yapılandırması bulundu.</string>
+    <string name="backend_not_configured">Firebase yapılandırılmadı. Canlı veri bağlantısı yok; shadow/docs/SETUP.md adımlarını izleyin.</string>
+</resources>

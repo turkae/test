@@ -1,0 +1,13 @@
+rules_version = '2';
+
+// AŞAMA 1 TEMEL KURALI: HER ŞEYİ REDDET.
+// Hiçbir koleksiyon için okuma/yazma izni yoktur. İzinler Aşama 2'de, koleksiyon
+// koleksiyon, testleriyle birlikte eklenecek. Bu varsayılan reddi (aşağıdaki son
+// kural) hiçbir aşamada kaldırmayın veya gevşetmeyin.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

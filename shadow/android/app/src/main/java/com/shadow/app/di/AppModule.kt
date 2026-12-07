@@ -1,0 +1,17 @@
+package com.shadow.app.di
+
+import com.shadow.app.data.firebase.FirebaseBackendConfigRepository
+import com.shadow.app.domain.BackendConfigRepository
+import dagger.Binds
+import dagger.Module
+import dagger.hilt.InstallIn
+import dagger.hilt.components.SingletonComponent
+import javax.inject.Singleton
+
+@Module
+@InstallIn(SingletonComponent::class)
+abstract class AppModule {
+    @Binds
+    @Singleton
+    abstract fun bindBackendConfig(impl: FirebaseBackendConfigRepository): BackendConfigRepository
+}

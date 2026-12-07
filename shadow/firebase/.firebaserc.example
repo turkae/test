@@ -1,0 +1,11 @@
+{
+  "projects": { "default": "BURAYA-FIREBASE-PROJE-KIMLIGI" },
+  "targets": {
+    "BURAYA-FIREBASE-PROJE-KIMLIGI": {
+      "hosting": {
+        "app": ["shadow-BURAYA"],
+        "admin": ["shadow-admin-BURAYA"]
+      }
+    }
+  }
+}

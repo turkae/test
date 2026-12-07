@@ -1,0 +1,65 @@
+/* SHADOW tasarım belirteçleri — Android temasıyla (Color.kt) aynı değerler. */
+:root {
+  --sh-black: #08040f;
+  --sh-surface: #120a1f;
+  --sh-surface-2: #1a0f2e;
+  --sh-purple-deep: #2a1250;
+  --sh-purple-neon: #b24bff;
+  --sh-purple-soft: #d9a8ff;
+  --sh-pink: #ff7ac8;
+  --sh-white: #ffffff;
+  --sh-text: #f4eeff;
+  --sh-muted: #a595c4;
+  --sh-border: #2b1d47;
+  --sh-danger: #ff5c7a;
+  --sh-ok: #5cf2b0;
+  --sh-radius: 16px;
+  --sh-font: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+
+html, body, #root { min-height: 100%; }
+
+body {
+  margin: 0;
+  background: radial-gradient(1200px 600px at 50% -10%, var(--sh-purple-deep), var(--sh-black) 70%) fixed;
+  color: var(--sh-text);
+  font-family: var(--sh-font);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+a { color: var(--sh-purple-soft); }
+h1, h2, h3 { line-height: 1.15; margin: 0 0 .5em; }
+
+.sh-card {
+  background: linear-gradient(180deg, var(--sh-surface-2), var(--sh-surface));
+  border: 1px solid var(--sh-border);
+  border-radius: var(--sh-radius);
+  padding: 1.25rem;
+}
+
+.sh-neon { color: var(--sh-purple-neon); text-shadow: 0 0 24px rgba(178, 75, 255, .55); }
+.sh-muted { color: var(--sh-muted); }
+
+.sh-notice {
+  border: 1px solid var(--sh-border);
+  border-left: 3px solid var(--sh-pink);
+  background: var(--sh-surface);
+  border-radius: 12px;
+  padding: .85rem 1rem;
+  font-size: .92rem;
+}
+.sh-notice.ok { border-left-color: var(--sh-ok); }
+
+.sh-badge {
+  display: inline-block;
+  padding: .15rem .6rem;
+  border-radius: 999px;
+  border: 1px solid var(--sh-purple-neon);
+  color: var(--sh-purple-soft);
+  font-size: .75rem;
+}
+
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }

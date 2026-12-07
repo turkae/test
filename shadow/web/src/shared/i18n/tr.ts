@@ -1,0 +1,30 @@
+// Türkçe: kaynak dil. Anahtar eklerken en.ts dosyasına da eklenmelidir (test bunu zorlar).
+export const tr = {
+  "brand.name": "SHADOW",
+  "brand.slogan": "SIRLARIN. DÜNYAN.",
+  "app.landing.title": "Anonim mesajlaşmanın karanlık tarafı",
+  "app.landing.lead": "Bağlantını paylaş, anonim mesajlar al. Gönderenin kimliği hiçbir zaman gösterilmez.",
+  "app.stage.notice": "Geliştirme aşaması 1: Altyapı iskeleti hazır. Kayıt, giriş ve mesajlaşma sonraki aşamalarda eklenecek.",
+  "app.notfound.title": "Sayfa bulunamadı",
+  "app.profile.pending": "Profil sayfaları Aşama 4'te (anonim mesajlaşma) etkinleşecek. Henüz mesaj gönderilemez.",
+  "firebase.configured": "Firebase yapılandırması bulundu.",
+  "firebase.notConfigured": "Firebase yapılandırılmadı. Hiçbir canlı veri bağlantısı yok; .env.local dosyasını docs/SETUP.md adımlarına göre doldurun.",
+  "admin.title": "Super Admin",
+  "admin.denied.title": "Erişim kapalı",
+  "admin.denied.notConfigured": "Firebase yapılandırılmadığı için yönetim paneli kilitli. Kimlik doğrulama ve yetki kontrolü Aşama 8'de, Firestore Rules ile birlikte etkinleşir.",
+  "admin.denied.noAuthYet": "Yönetici kimlik doğrulaması henüz uygulanmadı; bu nedenle panel kilitli kalır. Etkinleşme: Aşama 2 (Rules) ve Aşama 8 (panel).",
+  "admin.nav.dashboard": "Genel Bakış",
+  "admin.nav.users": "Kullanıcılar",
+  "admin.nav.messages": "Mesajlar",
+  "admin.nav.visitors": "Ziyaretçi Analizi",
+  "admin.nav.activity": "Aktivite Kayıtları",
+  "admin.nav.messageStats": "Anonim Mesaj İstatistikleri",
+  "admin.nav.premium": "Premium Yönetimi",
+  "admin.nav.games": "Oyun Yönetimi",
+  "admin.nav.reports": "Raporlar ve Şikâyetler",
+  "admin.nav.security": "Güvenlik Olayları",
+  "admin.nav.settings": "Sistem Ayarları",
+  "admin.nav.audit": "Admin İşlem Geçmişi",
+} as const;
+
+export type MessageKey = keyof typeof tr;
