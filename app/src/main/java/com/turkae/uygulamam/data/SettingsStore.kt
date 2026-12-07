@@ -37,7 +37,7 @@ data class NexusSettings(
 
     companion object {
         const val DEFAULT_MODEL = "claude-opus-5-5"
-        const val DEFAULT_GEMINI_MODEL = "gemini-2.5-flash"
+        const val DEFAULT_GEMINI_MODEL = "auto"
     }
 }
 

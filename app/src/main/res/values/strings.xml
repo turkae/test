@@ -586,6 +586,8 @@
     <string name="api_key_gemini">Gemini API anahtarı</string>
     <string name="change_key">Anahtarı değiştir</string>
     <string name="key_storage_note_gemini">Anahtar uygulamaya gömülmez; yalnızca bu cihazda, Android Keystore anahtarıyla AES-256-GCM şifreli olarak saklanır ve yalnızca generativelanguage.googleapis.com adresine istek başlığında gönderilir. İstediğiniz zaman yeni anahtar yapıştırıp „Anahtarı değiştir” ile değiştirebilir veya silebilirsiniz.</string>
+    <string name="model_auto">Otomatik (önerilen)</string>
+    <string name="model_auto_note">„Otomatik”: anahtarınızın erişebildiği en uygun ücretsiz flash modeli seçilir; model kaldırılırsa NEXUS kendiliğinden yenisine geçer. ★ = önerilen model.</string>
     <string name="fetch_models">Kullanılabilir modelleri getir</string>
     <string name="no_models">Bu anahtarla kullanılabilir Gemini modeli bulunamadı</string>
     <string name="enable_ai_first">Test için önce yukarıdan „Yapay zekâ ile planlama”yı açın.</string>

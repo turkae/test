@@ -62,6 +62,8 @@ class GeminiPlanProvider(
     private val apiKeyProvider: suspend () -> String?,
     private val model: String = DEFAULT_MODEL,
     private val transport: GeminiTransport = HttpGeminiTransport,
+    /** Model bulunamayıp otomatik olarak başka bir modele geçildiğinde çağrılır (ayarlara kaydetmek için). */
+    private val onModelResolved: suspend (String) -> Unit = {},
 ) : AiPlanProvider {
 
     override val displayName: String = "Gemini ($model)"
@@ -69,18 +71,41 @@ class GeminiPlanProvider(
     override suspend fun plan(request: AiPlanRequest): AiPlanResult {
         val key = apiKeyProvider()?.trim()
         if (key.isNullOrEmpty()) return AiPlanResult.Error("Gemini API anahtarı eklenmemiş")
-        val modelId = model.trim().removePrefix("models/")
-        val url = "$BASE/models/${URLEncoder.encode(modelId, "UTF-8")}:generateContent"
+        val requested = model.trim().removePrefix("models/").ifBlank { AUTO }
         return withContext(Dispatchers.IO) {
-            val (code, text) = try {
-                transport.send(url, key, requestBody(request))
+            try {
+                var modelId = if (requested == AUTO) resolveModel(key) ?: return@withContext noModelError() else requested
+                var (code, text) = generate(key, modelId, request)
+                // Model kaldırılmış/yanlış yazılmışsa: anahtarın erişebildiği en uygun modele geç ve bir kez tekrar dene.
+                if (code == 404) {
+                    val alt = resolveModel(key)?.takeIf { it != modelId } ?: return@withContext httpError(code, text)
+                    val retry = generate(key, alt, request)
+                    if (retry.first in 200..299) {
+                        modelId = alt
+                        onModelResolved(alt)
+                    }
+                    code = retry.first; text = retry.second
+                } else if (requested == AUTO && code in 200..299) {
+                    onModelResolved(modelId)
+                }
+                if (code !in 200..299) return@withContext httpError(code, text)
+                parseResponse(text)
             } catch (e: IOException) {
-                return@withContext AiPlanResult.Error("İnternet bağlantısı kurulamadı", retryable = true)
+                AiPlanResult.Error("İnternet bağlantısı kurulamadı", retryable = true)
             }
-            if (code !in 200..299) return@withContext httpError(code, text)
-            parseResponse(text)
         }
     }
+
+    private fun generate(key: String, modelId: String, request: AiPlanRequest): Pair<Int, String> =
+        transport.send("$BASE/models/${URLEncoder.encode(modelId, "UTF-8")}:generateContent", key, requestBody(request))
+
+    private fun resolveModel(key: String): String? {
+        val (code, text) = transport.send("$BASE/models?pageSize=1000", key, null)
+        if (code !in 200..299) return null
+        return pickBest(runCatching { parseModelList(text) }.getOrDefault(emptyList()))
+    }
+
+    private fun noModelError() = AiPlanResult.Error("Bu anahtarla kullanılabilir Gemini modeli bulunamadı")
 
     /** Anahtarın erişebildiği ve içerik üretebilen modeller (ayarlar ekranı için). */
     suspend fun listModels(): Result<List<String>> {
@@ -88,15 +113,37 @@ class GeminiPlanProvider(
         if (key.isNullOrEmpty()) return Result.failure(IllegalStateException("Gemini API anahtarı eklenmemiş"))
         return withContext(Dispatchers.IO) {
             runCatching {
-                val (code, text) = transport.send("$BASE/models?pageSize=200", key, null)
+                val (code, text) = transport.send("$BASE/models?pageSize=1000", key, null)
                 if (code !in 200..299) error((httpError(code, text) as AiPlanResult.Error).message)
-                parseModelList(text)
+                val list = parseModelList(text)
+                // Önerilen model listenin başında gelir.
+                pickBest(list)?.let { best -> listOf(best) + (list - best) } ?: list
             }
         }
     }
 
     companion object {
-        const val DEFAULT_MODEL = "gemini-2.5-flash"
+        /** "auto": anahtarın erişebildiği en uygun flash modeli otomatik seçilir. */
+        const val AUTO = "auto"
+        const val DEFAULT_MODEL = AUTO
+
+        private val excluded = listOf("preview", "exp", "image", "tts", "audio", "live", "embedding", "thinking", "learnlm", "gemma", "robotics", "computer-use", "native")
+
+        /**
+         * Ücretsiz kullanım için en uygun model: önce "gemini-flash-latest" takma adı, yoksa en yüksek sürümlü
+         * kararlı (preview/exp olmayan) flash modeli, o da yoksa flash-lite, en son herhangi bir kararlı model.
+         */
+        fun pickBest(models: List<String>): String? {
+            if (models.isEmpty()) return null
+            if ("gemini-flash-latest" in models) return "gemini-flash-latest"
+            val stable = models.filter { m -> excluded.none { m.contains(it) } && !m.endsWith("-latest") }
+            fun version(m: String): Double = Regex("""gemini-(\d+(?:\.\d+)?)""").find(m)?.groupValues?.get(1)?.toDoubleOrNull() ?: 0.0
+            val byVersion = compareBy<String>({ version(it) }, { -it.length })
+            stable.filter { it.contains("flash") && !it.contains("lite") }.maxWithOrNull(byVersion)?.let { return it }
+            if ("gemini-flash-lite-latest" in models) return "gemini-flash-lite-latest"
+            stable.filter { it.contains("flash") }.maxWithOrNull(byVersion)?.let { return it }
+            return stable.maxWithOrNull(byVersion) ?: models.first()
+        }
         private const val BASE = "https://generativelanguage.googleapis.com/v1beta"
         private val json = Json { ignoreUnknownKeys = true; isLenient = true }
 
@@ -149,7 +196,7 @@ class GeminiPlanProvider(
                 code == 400 && status == "FAILED_PRECONDITION" ->
                     AiPlanResult.Error("Gemini API bu bölgede veya bu hesapta ücretsiz kullanılamıyor: $msg")
                 code == 401 || code == 403 -> AiPlanResult.Error("API anahtarı geçersiz veya bu modele erişim izni yok ($code)")
-                code == 404 -> AiPlanResult.Error("Model bulunamadı (404). Ayarlardan \"Modelleri getir\" ile geçerli bir model seçin.")
+                code == 404 -> AiPlanResult.Error("Model bulunamadı (404). Ayarlardan model olarak \"auto\" seçin veya \"Modelleri getir\" ile listeden seçin. Google: $msg")
                 code == 429 -> AiPlanResult.Error("Ücretsiz kullanım veya istek sınırına ulaşıldı, biraz sonra tekrar deneyin (429)", retryable = true)
                 code >= 500 -> AiPlanResult.Error("Google sunucu hatası ($code), tekrar deneyin", retryable = true)
                 else -> AiPlanResult.Error("API hatası ($code): $msg")

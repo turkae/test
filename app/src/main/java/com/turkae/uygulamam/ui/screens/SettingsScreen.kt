@@ -215,8 +215,13 @@ fun AiSettingsScreen(nav: NavHostController) {
             SectionTitle(stringResource(R.string.model), accent = Nx.Violet)
             NeonCard(accent = Nx.Line) {
                 if (gemini) {
-                    val choices = (geminiModels.orEmpty() + settings.geminiModel).distinct()
-                    ChoiceChips(choices, settings.geminiModel, { it }, { m -> scope.launch { c.settings.setGeminiModel(m) } }, accent = Nx.Violet)
+                    val choices = (listOf(NexusSettings.DEFAULT_GEMINI_MODEL) + geminiModels.orEmpty() + settings.geminiModel).distinct()
+                    ChoiceChips(
+                        choices, settings.geminiModel,
+                        { if (it == NexusSettings.DEFAULT_GEMINI_MODEL) stringResource(R.string.model_auto) else if (it == geminiModels?.firstOrNull()) "$it ★" else it },
+                        { m -> scope.launch { c.settings.setGeminiModel(m) } }, accent = Nx.Violet,
+                    )
+                    Text(stringResource(R.string.model_auto_note), style = MaterialTheme.typography.bodySmall, color = Nx.TextFaint)
                     NeonButton(stringResource(R.string.fetch_models), {
                         loadingModels = true; modelsError = null
                         scope.launch {

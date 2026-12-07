@@ -68,7 +68,14 @@ class CommandCenter(
             AiProviderId.GEMINI -> {
                 if (!secrets.hasGeminiKey.value) return null
                 provider?.let { (k, p) -> if (k == cacheKey) return p }
-                GeminiPlanProvider(apiKeyProvider = { secrets.get(SecretStore.GEMINI_KEY) }, model = s.geminiModel)
+                GeminiPlanProvider(
+                    apiKeyProvider = { secrets.get(SecretStore.GEMINI_KEY) },
+                    model = s.geminiModel,
+                    onModelResolved = { m ->
+                        NexusLog.i("AI", "Gemini modeli otomatik seçildi: $m")
+                        settings.setGeminiModel(m)
+                    },
+                )
             }
         }
         provider = cacheKey to created

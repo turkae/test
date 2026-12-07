@@ -86,3 +86,52 @@ class GeminiPlanProviderTest {
         assertEquals(listOf("gemini-a", "gemini-b"), list)
     }
 }
+
+class GeminiModelSelectionTest {
+    @Test
+    fun prefersFlashLatestAlias() {
+        assertEquals("gemini-flash-latest", GeminiPlanProvider.pickBest(listOf("gemini-2.5-pro", "gemini-flash-latest", "gemini-3-flash")))
+    }
+
+    @Test
+    fun picksNewestStableFlash() {
+        val list = listOf("gemini-2.0-flash", "gemini-2.5-flash", "gemini-3-flash-preview", "gemini-2.5-flash-lite", "gemini-2.5-pro", "gemini-2.5-flash-image")
+        assertEquals("gemini-2.5-flash", GeminiPlanProvider.pickBest(list))
+    }
+
+    @Test
+    fun fallsBackToLiteThenAnything() {
+        assertEquals("gemini-2.5-flash-lite", GeminiPlanProvider.pickBest(listOf("gemini-2.5-pro", "gemini-2.5-flash-lite")))
+        assertEquals("gemini-2.5-pro", GeminiPlanProvider.pickBest(listOf("gemini-2.5-pro")))
+        assertEquals(null, GeminiPlanProvider.pickBest(emptyList()))
+    }
+
+    private val okBody = """{"candidates":[{"content":{"parts":[{"text":"{\"steps\":[{\"type\":\"set_torch\",\"enabled\":true}]}"}]},"finishReason":"STOP"}]}"""
+    private val models = """{"models":[{"name":"models/gemini-9-flash","supportedGenerationMethods":["generateContent"]}]}"""
+
+    @Test
+    fun retiredModelFallsBackAndIsSaved() = runTest {
+        val calls = mutableListOf<String>()
+        var saved: String? = null
+        val p = GeminiPlanProvider({ "k" }, "gemini-old-flash", { url, _, body ->
+            calls += url
+            when {
+                body == null -> 200 to models
+                url.contains("gemini-old-flash") -> 404 to """{"error":{"code":404,"message":"models/gemini-old-flash is not found","status":"NOT_FOUND"}}"""
+                else -> 200 to okBody
+            }
+        }, onModelResolved = { saved = it })
+        val r = p.plan(AiPlanRequest("feneri aç", emptyList()))
+        assertTrue(r is AiPlanResult.Plan)
+        assertEquals("gemini-9-flash", saved)
+        assertTrue(calls.last().endsWith("/models/gemini-9-flash:generateContent"))
+    }
+
+    @Test
+    fun autoResolvesBeforeFirstCall() = runTest {
+        var saved: String? = null
+        val p = GeminiPlanProvider({ "k" }, GeminiPlanProvider.AUTO, { url, _, body -> if (body == null) 200 to models else 200 to okBody }, onModelResolved = { saved = it })
+        assertTrue(p.plan(AiPlanRequest("x", emptyList())) is AiPlanResult.Plan)
+        assertEquals("gemini-9-flash", saved)
+    }
+}
