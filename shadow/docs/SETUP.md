@@ -9,8 +9,9 @@ Aşağıdakiler Firebase hesabı gerektirdiği için otomatik yapılamaz. Bunlar
 4. **Web uygulaması ekleyin** (Proje ayarları → Uygulamalarınız → Web). Çıkan değerleri `shadow/web/.env.local` dosyasına
    `.env.example` şablonuna göre yazın. Bu dosya `.gitignore` ile korunur; **GitHub'a göndermeyin**.
 5. **Android uygulaması ekleyin:** paket adı `com.shadow.app`. `google-services.json` dosyasını `shadow/android/app/`
-   içine koyun (`.gitignore` ile korunur, GitHub'a gönderilmez). CI için bu dosyanın içeriğini GitHub Secrets'a
-   (`GOOGLE_SERVICES_JSON`) ekleyeceğiz (Aşama 3'te iş akışına bağlanır).
+   içine koyun (`.gitignore` ile korunur, GitHub'a gönderilmez). Dosya yokken uygulama derlenir ama "Firebase yapılandırılmadı"
+   der. **CI bu dosyayı kullanmaz** (CI yalnızca derleme/test yapar; canlı bağlantı denemez). Kişisel bağlantının taban adresi için
+   derlemede `-PshadowPublicBaseUrl=https://<proje>.web.app` verin (boşsa yalnızca `/kullaniciadi` gösterilir).
 6. **Hosting:** *Hosting* bölümünde iki site oluşturun (kullanıcı ve admin). `shadow/firebase/.firebaserc.example`
    dosyasını `.firebaserc` olarak kopyalayıp proje ve site kimliklerini yazın.
 7. **Firebase CLI:** `npm i -g firebase-tools && firebase login`.
@@ -30,3 +31,15 @@ Aşağıdakiler Firebase hesabı gerektirdiği için otomatik yapılamaz. Bunlar
 12. **App Check:** reCAPTCHA v3 site anahtarını oluşturup `VITE_APPCHECK_SITE_KEY` değerine yazın; Android için Play
     Integrity'yi etkinleştirin. Firestore için *zorunlu kılma* adımını uygulama test edildikten sonra açın. **Anonim hesapla kötüye kullanımı sınırlamanın tek yolu budur** (SECURITY.md B-2).
 13. **Gizli anahtarlar:** servis hesabı (`*-adminsdk-*.json`) dosyalarını **asla** depoya koymayın. Bu projede gerekmez.
+
+## Aşama 3 için kısa kontrol listesi (sırayla)
+1. Adım 1–4 (proje, Auth sağlayıcıları, Firestore, web yapılandırması). `shadow/web/.env.local`: `.env.example`'daki `VITE_FIREBASE_*` değerleri
+   (+ isteğe bağlı `VITE_PUBLIC_BASE_URL`). `VITE_USE_EMULATORS` canlıda **boş** kalmalıdır.
+2. Adım 8: kuralları yayınlayın: `cd shadow/firebase && firebase deploy --only firestore:rules,firestore:indexes`.
+   **Kurallar yayınlanmadan kayıt çalışmaz** (Firestore varsayılan olarak her şeyi reddeder).
+3. Authentication → Settings → **Authorized domains**: web sitenizin alan adı (örn. `<proje>.web.app`) ekli olmalıdır (şifre sıfırlama bağlantıları için).
+4. Authentication → Templates: e-posta doğrulama ve şifre sıfırlama şablonlarının dilini/adını isteğe göre düzenleyin.
+5. Yerelde çalıştırma: `cd shadow/web && npm ci && npm run dev` (canlı Firebase) — ya da emülatörle: `cd shadow/firebase && firebase emulators:start --only auth,firestore`
+   ve `VITE_USE_EMULATORS=true` ile web'i başlatın.
+6. Doğrulama: web'de kayıt → profil → kullanıcı adı değiştir; aynı e-posta/şifreyle Android'de giriş → aynı profil görünmeli.
+   (Bu iki platformlu canlı akış bu depoda **denenmedi**: canlı Firebase projesi yok; yalnızca emülatör ve birim testleri çalıştırıldı.)

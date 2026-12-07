@@ -1,4 +1,4 @@
-# Güvenlik: neyin garantisi var, neyin yok (Aşama 2)
+# Güvenlik: neyin garantisi var, neyin yok (Aşama 2–3)
 
 Spark planında sunucu kodumuz yoktur. Güvenlik sınırı **Firestore Security Rules + App Check**'tir. Bu belge, kuralların **gerçekten garanti ettiklerini**
 ve **garanti edemediklerini** ayrı ayrı listeler. Kanıt: `firebase/tests/` (271 emulator testi, [TEST_REPORT.md](TEST_REPORT.md)) ve
@@ -60,3 +60,21 @@ kural mutasyon testi ([MUTATION_TESTS.md](MUTATION_TESTS.md)).
 Mesajlar uçtan uca şifreli değildir; yönetici moderasyon amacıyla içeriğe erişebilir. Bu, gizlilik politikasında ve rıza metninde açıkça yazılmalıdır (Aşama 10).
 Gönderen kimliği sistemde **tutulmadığı** için yönetici de göremez; yalnızca anonim oturum kimliği ve kategorik ipuçları vardır.
 Aydınlatma metni, açık rıza ve saklama süreleri **taslaktır**; yayından önce bir hukukçu incelemelidir.
+
+## E. Aşama 3 (hesap sistemi): bilinen sınırlar
+Aşama 3'te `firestore.rules` **değiştirilmedi**; hesap işlemleri Aşama 2 kurallarının üstünde çalışır. Kanıt: kural testleri 271/271 (aynı), ek olarak
+Auth+Firestore emülatörüne karşı hesap servisi entegrasyon testleri (TEST_REPORT_STAGE3).
+
+| # | Konu | Gerçek durum |
+|---|---|---|
+| E1 | **Hesap silme atomik değildir** | Sıra: şifreyle yeniden doğrulama → bağlı veriler → profil+usernames+users (tek batch) → Auth hesabı. Veri adımı başarısızsa hesap hâlâ girişe açıktır ve işlem tekrarlanır. Veri silinip Auth silme başarısız olursa Auth hesabı kalır (girişte "kaydı tamamla" ekranı çıkar). Çözüm yolu: Admin SDK (Blaze) |
+| E2 | **Başkalarının oluşturduğu kayıtlar silinmez** | Başkalarının bu kullanıcının mesajlarına bıraktığı tepkiler ve profiline düşen ziyaret kayıtları kullanıcı tarafından silinemez (kurallar bunu vermez); yalnızca TTL (`expireAt`) ile süresi dolunca veya Premium liste ile silinir. TTL ilkesi Console'da açılmalıdır (SETUP 11) |
+| E3 | **Anonim girişte IP sınırı** | Firebase anonim giriş sınırı IP başınadır; ortak ağda ziyaretçiler geçici engellenebilir. İstemci hata gösterir, aşmaz |
+| E4 | **E-posta numaralandırma** | Şifre sıfırlama ve giriş ekranı hesap varlığını ifşa etmeyen nötr mesaj verir. Kayıtta "e-posta kullanımda" hatası hesap varlığını gösterir (kayıt akışının doğası); Firebase "e-posta numaralandırma koruması" Console'dan açılabilir (açık kalır, davranış değişebilir) |
+| E5 | **E-posta doğrulaması zorunlu tutulmaz** | Doğrulanmamış hesap profil ve ayarları kullanır; doğrulama bandı gösterilir. Aşama 4'te mesaj alma/gönderme için doğrulamanın zorunlu olup olmayacağı onayınıza bırakılmıştır |
+| E6 | **Oturum yönetimi** | Oturum belirteçlerini Firebase Auth SDK'sı saklar/yeniler (web ve Android'de kendi kalıcılığı). "Tüm cihazlardan çıkış" ve belirteç iptali Admin SDK ister (Spark'ta yok): çıkış yalnızca o cihazın oturumunu kapatır. Çoklu cihaz girişi testlidir (iki bağımsız oturum aynı hesabı okur) |
+| E7 | **Kullanıcı adı yarışı** | İki kişi aynı anda aynı adı alamaz: `usernames/{ad}` belgesinin `create` kuralı ve aynı batch'te `users` ile tutarlılık sunucuda zorlanır (3'lü paralel kayıt testi, tam bir başarı). Kullanıcı adı değişimi 7 günde bir |
+| E8 | **Premium sadece gösterim** | İstemci `premium_entitlements`'i yalnızca okur; yazma kural tarafından reddedilir (Aşama 2 testleri). Premium tema seçimi kurallarca da reddedilir (testli). Dev modu Aşama 6 |
+| E9 | **Admin yetkisi** | Ayrı admin hesabı yoktur: aynı Firebase hesabı `admin_allowlist/{uid}` ile (yalnızca Console) yetkilenir; kullanıcı kendini admin yapamaz (testli) |
+| E10 | **Android doğrulaması** | Android kodu yerelde derlenemedi (bu ortamda `dl.google.com` erişimi yok); derleme ve birim testleri **yalnızca GitHub Actions'ta** doğrulanır. Android'in Firebase emülatörüne/canlıya karşı çalıştırıldığı iddia edilmez |
+| E11 | **App Check kapalı olabilir** | Yapılandırılmadıysa (SETUP 12) anonim hesap açarak kötüye kullanım sınırlanamaz (B-2) |

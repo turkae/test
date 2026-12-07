@@ -4,8 +4,8 @@
 |---|---|---|
 | 0 | Mimari rapor | Onaylandı |
 | 1 | İskelet: Android, Web, Firebase, Docs, CI | Tamamlandı, onaylandı |
-| 2 | Firestore veri modeli + Rules + Emulator testleri | **Tamamlandı, onay bekliyor** |
-| 3 | Kimlik ve profil (kayıt, giriş, kullanıcı adı, avatar, hesap işlemleri) | Bekliyor |
+| 2 | Firestore veri modeli + Rules + Emulator testleri | Tamamlandı, onaylandı |
+| 3 | Kimlik ve profil (kayıt, giriş, kullanıcı adı, avatar, hesap işlemleri) — web + Android | **Tamamlandı, onay bekliyor** |
 | 4 | Anonim mesajlaşma, gelen kutusu, engelleme, raporlama, limitler, filtre | Bekliyor |
 | 5 | Ziyaret kaydı, analitik toplayıcılar, istatistikler | Bekliyor |
 | 6 | Premium (entitlement, geliştirme modu) | Bekliyor |

@@ -10,7 +10,14 @@ NEXUS dosyalarına ve iş akışına dokunulmaz.
 | `firebase/` | Firestore kuralları, indeksler, Hosting yapılandırması, kural testleri (Emulator) |
 | `docs/` | Mimari, kurulum, güvenlik, aşama planı |
 
-## Durum: AŞAMA 2 (veri modeli ve güvenlik kuralları)
+## Durum: AŞAMA 3 (kullanıcı / hesap sistemi)
+
+Aşama 3: e-posta ile kayıt, giriş, şifre sıfırlama, e-posta doğrulama, profil (avatar, tema, gizlilik), benzersiz
+kullanıcı adı ve güvenli değişimi, hesap dondurma ve silme — **web ve Android aynı Firebase hesabını** kullanır.
+Anonim gönderici oturumu kayıtlı hesaptan ayrıdır. Test sonuçları: [TEST_REPORT_STAGE3](docs/TEST_REPORT_STAGE3.md).
+Firestore kuralları Aşama 3'te **değiştirilmedi** (Aşama 2'nin 271 testi aynen geçer).
+
+### Aşama 2 (veri modeli ve güvenlik kuralları)
 
 Aşama 2: 21 koleksiyonluk Firestore modeli, `firestore.rules`, indeksler, 271 Emulator testi, mutasyon testi
 ([DATA_MODEL](docs/DATA_MODEL.md), [SECURITY](docs/SECURITY.md), [TEST_REPORT](docs/TEST_REPORT.md), [MUTATION_TESTS](docs/MUTATION_TESTS.md)).
@@ -18,7 +25,7 @@ Aşama 2: 21 koleksiyonluk Firestore modeli, `firestore.rules`, indeksler, 271 E
 Aşama 1: derlenen Android/Web iskeletleri, tasarım belirteçleri, TR/EN dil altyapısı, Firebase yapılandırma katmanı
 (yapılandırma yoksa açıkça "yapılandırılmadı" der), her şeyi reddeden Firestore kuralı ve emulator testleri.
 
-**Henüz YOK:** kayıt/giriş, mesajlaşma, Premium, oyunlar, admin işlevleri. Admin ekranı bu aşamada yalnızca kilit ekranıdır.
+**Henüz YOK:** anonim mesaj gönderme/gelen kutusu, Premium işlevleri, oyunlar, admin işlevleri. Admin ekranı bu aşamada yalnızca kilit ekranıdır.
 Canlı Firebase bağlantısı yoktur; Firebase hesabı oluşturulunca [docs/SETUP.md](docs/SETUP.md) izlenir.
 
 ## Komutlar
@@ -26,5 +33,7 @@ Canlı Firebase bağlantısı yoktur; Firebase hesabı oluşturulunca [docs/SETU
 ```
 cd web && npm ci && npm run typecheck && npm test && npm run build
 cd firebase && npm ci && npm run test:rules        # Java gerekir (Firestore Emulator)
+cd firebase && npm run test:integration            # Aşama 3: Auth+Firestore emülatörü, gerçek kurallar
+cd firebase && npm run test:e2e                    # Aşama 3: gerçek tarayıcı (Playwright gerekir), emülatörlere karşı
 cd android && ./gradlew assembleDebug testDebugUnitTest
 ```
