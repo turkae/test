@@ -79,7 +79,7 @@ class CommandCenter(
         return when (val result = ai.plan(AiPlanRequest(text, automationRefs))) {
             is AiPlanResult.Plan -> {
                 NexusLog.i("AI", "Plan alındı: ${result.steps.size} adım")
-                finish(text, PlanSource.AI, result.steps.map { resolveApps(it) }, explanation = result.explanation, unsupported = result.unsupported)
+                finish(text, PlanSource.AI, result.steps.map { resolveApps(it) }, explanation = result.explanation, unsupported = result.unsupported, aiError = null)
             }
             is AiPlanResult.Error -> {
                 NexusLog.w("AI", "Plan alınamadı: ${result.message}")
