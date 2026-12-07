@@ -299,6 +299,33 @@ fun CommandScreen(nav: NavHostController, query: String?) {
 
 
 @Composable
+private fun Suggestions(onPick: (String) -> Unit) {
+    val examples = listOf(
+        R.string.ex_1, R.string.ex_2, R.string.ex_3, R.string.ex_4, R.string.ex_5, R.string.ex_6, R.string.ex_7, R.string.ex_8,
+    ).map { stringResource(it) }
+    Column {
+        NeonCard(accent = Nx.Violet, glow = true) {
+            Text(stringResource(R.string.command_intro_title), style = MaterialTheme.typography.titleMedium, color = Nx.Text)
+            Spacer(Modifier.height(Space.xs))
+            Text(stringResource(R.string.command_intro_body), style = MaterialTheme.typography.bodySmall, color = Nx.TextDim)
+        }
+        SectionTitle(stringResource(R.string.try_these), accent = Nx.Violet)
+        examples.chunked(2).forEach { row ->
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(Space.sm), modifier = Modifier.padding(bottom = Space.xs)) {
+                items(row) { s ->
+                    AssistChip(
+                        onClick = { onPick(s) },
+                        label = { Text(s, style = MaterialTheme.typography.bodySmall) },
+                        colors = AssistChipDefaults.assistChipColors(containerColor = Nx.Panel, labelColor = Nx.Text),
+                        border = AssistChipDefaults.assistChipBorder(enabled = true, borderColor = Nx.Line),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun UserBubble(text: String) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
         Box(
