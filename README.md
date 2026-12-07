@@ -34,7 +34,10 @@ Actions → **Debug APK Derle** → **Run workflow**.
 ## Notlar
 
 - Debug imzası kullanılır, özel keystore yoktur.
-- Debug imza anahtarı Actions önbelleğinde tutulur. Önbellek 7 gün kullanılmazsa GitHub siler;
+- Debug imza anahtarını Android Gradle eklentisi otomatik üretir (`ANDROID_USER_HOME/debug.keystore`);
+  dosya Actions önbelleğinde (`android-debug-keystore-v2`) tutulur. Önbellek 7 gün kullanılmazsa GitHub siler;
   o durumda yeni anahtar oluşur ve uygulamayı bir kez silip yeniden kurmak gerekir.
+- İlk altyapı derlemesindeki (çalışma #1) anahtar önbelleğe kaydedilememişti; o sürüm kuruluysa
+  NEXUS'u kurmadan önce bir kez kaldırmak gerekir. Sonraki sürümler güncelleme olarak kurulur.
 - Artifact'ler 30 gün saklanır.
 - Arayüz yazı tipi: JetBrains Mono (SIL Open Font License, `licenses/JetBrainsMono-OFL.txt`).
