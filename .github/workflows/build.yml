@@ -56,6 +56,17 @@ jobs:
           fi
           keytool -list -v -keystore "$ANDROID_USER_HOME/debug.keystore" -storepass android | grep -E "SHA256:|Valid from"
 
+      # APK'nın bozuk olmadığını, imzasını ve gerçek boyutunu doğrular.
+      - name: APK'yı doğrula
+        run: |
+          APK=app/build/outputs/apk/debug/app-debug.apk
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          echo "Boyut (bayt): $(stat -c %s "$APK")"
+          echo "SHA-256 (dosya): $(sha256sum "$APK" | cut -d' ' -f1)"
+          unzip -tq "$APK"
+          "$BT/apksigner" verify --verbose --print-certs "$APK" | grep -E "Verified|Signer #1 certificate SHA-256"
+          "$BT/aapt2" dump badging "$APK" | grep -E "^package:|sdkVersion|targetSdkVersion|testOnly|native-code" || true
+
       - name: APK'yı yükle (Artifacts)
         uses: actions/upload-artifact@v4
         with:
