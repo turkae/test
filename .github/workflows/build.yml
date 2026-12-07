@@ -1,0 +1,44 @@
+# Debug APK derleme
+# Her push'ta otomatik çalışır; Actions sekmesinden "Run workflow" ile elle de başlatılabilir.
+name: Debug APK Derle
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Kodu indir
+        uses: actions/checkout@v4
+
+      - name: Java 17 kur
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Gradle kur (önbellekli)
+        uses: gradle/actions/setup-gradle@v4
+
+      # Android, debug imza anahtarını ilk derlemede kendisi üretir.
+      # Her derlemede aynı anahtar kullanılsın diye bu dosyayı önbellekte tutuyoruz;
+      # böylece yeni APK, telefondaki eski sürümün üzerine güncelleme olarak kurulabilir.
+      - name: Debug imza anahtarını önbellekten al
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: android-debug-keystore
+
+      - name: Debug APK derle
+        run: ./gradlew assembleDebug --no-daemon
+
+      - name: APK'yı yükle (Artifacts)
+        uses: actions/upload-artifact@v4
+        with:
+          name: uygulamam-debug-${{ github.run_number }}
+          path: app/build/outputs/apk/debug/*.apk
+          retention-days: 30
