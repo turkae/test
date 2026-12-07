@@ -1,11 +1,823 @@
 rules_version = '2';
 
-// AŞAMA 1 TEMEL KURALI: HER ŞEYİ REDDET.
-// Hiçbir koleksiyon için okuma/yazma izni yoktur. İzinler Aşama 2'de, koleksiyon
-// koleksiyon, testleriyle birlikte eklenecek. Bu varsayılan reddi (aşağıdaki son
-// kural) hiçbir aşamada kaldırmayın veya gevşetmeyin.
+// =====================================================================================
+// SHADOW — Firestore Security Rules (Aşama 2)
+//
+// İLKELER
+//  1. Varsayılan REDDET: dosyanın sonundaki catch-all kuralı hiçbir aşamada kaldırılmaz.
+//  2. Yetki kaynağı yalnızca güvenilir belgelerdir:
+//       - Admin   : admin_allowlist/{uid} belgesinin VARLIĞI (yalnızca Firebase Console'dan yazılır).
+//       - Premium : premium_entitlements/{uid} (yalnızca audit'li admin yazar) veya
+//                   admin_settings/public geliştirme bayrağı (yalnızca admin yazar, üretimde etkisiz).
+//     Kullanıcının yazabildiği hiçbir alan ve token claim'i (admin, isPremium, role...) yetki vermez.
+//  3. Kritik yönetici işlemleri (kullanıcı durumu, Premium, ayarlar, yasaklar...) aynı batch/transaction
+//     içinde bir admin_audit_logs kaydı OLMADAN reddedilir (getAfter/existsAfter ile zorlanır).
+//  4. İstemci verisi "doğrulanmamış" kabul edilir; analitik ve güvenlik kayıtları `trust` alanı taşır.
+//
+// SPARK PLANI SINIRI (sunucu yok): aşağıdakiler kural düzeyinde GARANTİ EDİLEMEZ, docs/SECURITY.md'de belgelidir:
+//  küfür filtresi, IP bazlı limit, yeni anonim hesapla limit aşma, istemci analitiğinin doğruluğu,
+//  başka kullanıcının Auth hesabını silme, yönetici OKUMALARININ audit'lenmesi.
+// =====================================================================================
 service cloud.firestore {
   match /databases/{database}/documents {
+
+    // ---------------------------------------------------------------------------------
+    // Yardımcılar: kimlik
+    // ---------------------------------------------------------------------------------
+    function signedIn() { return request.auth != null; }
+    function provider() { return request.auth.token.firebase.sign_in_provider; }
+    function isAnon() { return signedIn() && provider() == 'anonymous'; }
+    function isRegistered() { return signedIn() && provider() != 'anonymous'; }
+    function isOwner(uid) { return signedIn() && request.auth.uid == uid; }
+
+    // Admin = admin_allowlist/{uid} belgesi var. Token claim'leri ASLA kullanılmaz.
+    function isAdmin() {
+      return signedIn()
+        && exists(/databases/$(database)/documents/admin_allowlist/$(request.auth.uid));
+    }
+
+    // Yeniden kimlik doğrulama: son 5 dakika içinde (auth_time saniye cinsindendir).
+    function recentAuth() {
+      return request.auth.token.auth_time >= request.time.toMillis() / 1000 - 300;
+    }
+
+    // ---------------------------------------------------------------------------------
+    // Yardımcılar: zaman
+    // ---------------------------------------------------------------------------------
+    function dayKey() {
+      return request.time.year() * 10000 + request.time.month() * 100 + request.time.day();
+    }
+
+    // KVKK saklama süresi: expireAt, istek zamanından `days` gün sonrasına (±1 gün) yakın olmalıdır.
+    // Firestore TTL ilkesi `expireAt` alanına bağlandığında kayıt süresi dolunca otomatik silinir.
+    function expiresInAbout(t, days) {
+      return t is timestamp
+        && t > request.time + duration.value(days - 1, 'd')
+        && t < request.time + duration.value(days + 1, 'd');
+    }
+
+    // ---------------------------------------------------------------------------------
+    // Yardımcılar: kullanıcı durumu
+    // ---------------------------------------------------------------------------------
+    function userPath(uid) { return /databases/$(database)/documents/users/$(uid); }
+    function userStatus(uid) { return exists(userPath(uid)) ? get(userPath(uid)).data.status : 'none'; }
+    function userActive(uid) { return userStatus(uid) == 'active'; }
+    function userActiveOrFrozen(uid) { return userStatus(uid) in ['active', 'frozen']; }
+
+    // ---------------------------------------------------------------------------------
+    // Yardımcılar: Premium
+    // ---------------------------------------------------------------------------------
+    function entitlementActive(uid) {
+      let p = /databases/$(database)/documents/premium_entitlements/$(uid);
+      return exists(p)
+        && get(p).data.active == true
+        && (get(p).data.expiresAt == null || get(p).data.expiresAt > request.time);
+    }
+
+    // Geliştirme modu: SADECE admin'in yazabildiği admin_settings/public belgesinden okunur ve
+    // yalnızca environment == 'development' iken etkilidir. İstemci bu değeri değiştiremez.
+    function devPremium() {
+      let s = /databases/$(database)/documents/admin_settings/public;
+      return exists(s)
+        && get(s).data.premiumDevMode == true
+        && get(s).data.environment == 'development';
+    }
+
+    function isPremium(uid) { return userActive(uid) && (entitlementActive(uid) || devPremium()); }
+
+    // ---------------------------------------------------------------------------------
+    // Yardımcılar: admin işlemleri + audit log zorunluluğu
+    // ---------------------------------------------------------------------------------
+    // Hedef belgeyi değiştiren yazma, isteğin `auditId` alanındaki audit kaydıyla AYNI batch'te
+    // oluşturulmak zorundadır: kayıt şimdi yok (!exists), yazma sonrası var (existsAfter),
+    // sahibi bu admin ve targetPath bu belgenin yoludur. Eski kayıt yeniden kullanılamaz.
+    function auditOk(targetPath) {
+      let id = request.resource.data.auditId;
+      let a = /databases/$(database)/documents/admin_audit_logs/$(id);
+      return id is string
+        && !exists(a)
+        && existsAfter(a)
+        && getAfter(a).data.adminUid == request.auth.uid
+        && getAfter(a).data.targetPath == targetPath;
+    }
+    function adminAudited(targetPath) { return isAdmin() && auditOk(targetPath); }
+    function adminCritical(targetPath) { return isAdmin() && recentAuth() && auditOk(targetPath); }
+
+    // =================================================================================
+    // admin_allowlist — Admin UID listesi. İstemci HİÇBİR ŞEY yazamaz (Console'dan elle).
+    // =================================================================================
+    match /admin_allowlist/{uid} {
+      allow get: if isOwner(uid);           // kişi yalnızca KENDİ kaydını görebilir
+      allow list: if false;
+      allow create, update, delete: if false;
+    }
+
+    // =================================================================================
+    // admin_audit_logs — Ekleme-yalnız (append-only) denetim kaydı
+    // =================================================================================
+    match /admin_audit_logs/{logId} {
+      allow read: if isAdmin();
+      allow create: if isAdmin() && validAudit();
+      allow update, delete: if false;
+    }
+    function validAudit() {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['adminUid', 'action', 'targetPath', 'summary', 'result', 'at', 'details'])
+        && d.keys().hasAll(['adminUid', 'action', 'targetPath', 'result', 'at'])
+        && d.adminUid == request.auth.uid
+        && d.at == request.time
+        && d.action in [
+             'admin_login', 'admin_logout', 'admin_denied', 'reauth',
+             'user_status_change', 'premium_grant', 'premium_revoke', 'premium_dev_mode',
+             'message_moderate', 'report_update', 'game_upsert', 'settings_update',
+             'notification_send', 'security_event_review', 'sender_ban', 'sender_unban',
+             'profile_moderate', 'analytics_rollup'
+           ]
+        && d.targetPath is string && d.targetPath.size() > 0 && d.targetPath.size() <= 200
+        && d.result in ['success', 'denied', 'error']
+        && (!('summary' in d) || (d.summary is string && d.summary.size() <= 300))
+        && (!('details' in d) || (d.details is map && d.details.size() <= 20));
+    }
+
+    // =================================================================================
+    // admin_settings — 'public' belgesi her oturumdan OKUNUR; diğerleri yalnızca admin.
+    // 'public' belgesi Console'dan oluşturulur (environment alanını istemci belirleyemez).
+    // =================================================================================
+    match /admin_settings/{docId} {
+      allow get: if isAdmin() || (docId == 'public' && signedIn());
+      allow list: if isAdmin();
+      allow create: if false;  // Console'dan oluşturulur
+      allow update: if adminCritical('admin_settings/' + docId)
+        && (docId != 'public' || validPublicSettingsUpdate())
+        && (docId == 'public' || validPrivateSettingsUpdate());
+      allow delete: if false;
+    }
+    function validPublicSettingsUpdate() {
+      let d = request.resource.data;
+      let before = resource.data;
+      return d.keys().hasOnly(['environment', 'premiumDevMode', 'maintenance', 'announcement',
+                               'updatedAt', 'auditId'])
+        && d.keys().hasAll(['environment', 'premiumDevMode', 'maintenance', 'updatedAt', 'auditId'])
+        // 'environment' istemciden DEĞİŞTİRİLEMEZ: üretim projesi dev moda çevrilemez.
+        && d.environment == before.environment
+        && d.premiumDevMode is bool && d.maintenance is bool
+        // Geliştirme Premium bayrağı yalnızca development ortamında açılabilir.
+        && (d.premiumDevMode == false || d.environment == 'development')
+        && d.updatedAt == request.time
+        && (!('announcement' in d) || (d.announcement is string && d.announcement.size() <= 200));
+    }
+    function validPrivateSettingsUpdate() {
+      let d = request.resource.data;
+      return d.keys().hasAll(['updatedAt', 'auditId'])
+        && d.updatedAt == request.time
+        && d.size() <= 30;
+    }
+
+    // =================================================================================
+    // users — Hesap çekirdeği (özel). Yalnızca sahip ve admin okur.
+    // =================================================================================
+    match /users/{uid} {
+      allow get: if isOwner(uid) || isAdmin();
+      allow list: if isAdmin();
+
+      // Kayıt: yalnızca gerçek (anonim olmayan) hesap, kendi UID'si, status='active'.
+      // Kullanıcı adı, profil ve usernames belgesi AYNI batch'te oluşturulmalıdır.
+      allow create: if isRegistered() && isOwner(uid) && validUserCreate(uid);
+
+      // Sahip güncellemesi (yalnızca active/frozen iken) VEYA denetimli admin güncellemesi.
+      allow update: if (isOwner(uid) && userActiveOrFrozen(uid) && validUserOwnerUpdate(uid))
+        || (isAdmin() && validUserAdminUpdate(uid));
+
+      // Hesap silme: yalnızca active/frozen sahibi. (Askıya alınan/yasaklı hesap silinerek kaçamaz.)
+      allow delete: if isOwner(uid) && userActiveOrFrozen(uid);
+    }
+    function validUsername(n) {
+      return n is string && n.matches('^[a-z0-9_]{3,20}$')
+        && !(n in ['admin', 'administrator', 'root', 'shadow', 'support', 'help', 'api', 'app', 'login',
+                   'signup', 'register', 'settings', 'privacy', 'terms', 'about', 'null', 'undefined',
+                   'moderator', 'system', 'staff', 'official']);
+    }
+    function validUserSettings(s) {
+      return s is map
+        && s.keys().hasOnly(['notifyMessages', 'notifyGames', 'notifySystem', 'showAsVisitor'])
+        && s.keys().hasAll(['notifyMessages', 'notifyGames', 'notifySystem', 'showAsVisitor'])
+        && s.notifyMessages is bool && s.notifyGames is bool && s.notifySystem is bool
+        && s.showAsVisitor is bool;
+    }
+    function validUserCreate(uid) {
+      let d = request.resource.data;
+      let un = /databases/$(database)/documents/usernames/$(d.usernameLower);
+      let pr = /databases/$(database)/documents/profiles/$(uid);
+      return d.keys().hasOnly(['username', 'usernameLower', 'createdAt', 'lastActiveAt', 'status', 'locale',
+                               'settings', 'consent', 'usernameChangedAt'])
+        && d.keys().hasAll(['username', 'usernameLower', 'createdAt', 'lastActiveAt', 'status', 'locale',
+                            'settings', 'consent', 'usernameChangedAt'])
+        && d.status == 'active'
+        && d.username is string && d.username.lower() == d.usernameLower
+        && validUsername(d.usernameLower)
+        && d.createdAt == request.time && d.lastActiveAt == request.time
+        && d.usernameChangedAt == null
+        && d.locale in ['tr', 'en']
+        && validUserSettings(d.settings)
+        // KVKK: açık rıza (aydınlatma metni sürümü + zamanı) kayıt anında alınır.
+        && d.consent is map && d.consent.keys().hasOnly(['privacyVersion', 'at'])
+        && d.consent.keys().hasAll(['privacyVersion', 'at'])
+        && d.consent.privacyVersion is string && d.consent.privacyVersion.size() <= 20
+        && d.consent.at == request.time
+        // Aynı batch: kullanıcı adı rezervasyonu ve profil.
+        && existsAfter(un) && getAfter(un).data.uid == uid
+        && existsAfter(pr);
+    }
+    function validUserOwnerUpdate(uid) {
+      let d = request.resource.data;
+      let before = resource.data;
+      let changed = d.diff(before).affectedKeys();
+      return changed.hasOnly(['lastActiveAt', 'locale', 'settings', 'status', 'username', 'usernameLower', 'usernameChangedAt'])
+        // Kullanıcı yalnızca active <-> frozen geçişi yapabilir; askıya alma/yasak yalnızca admin.
+        && (!changed.hasAny(['status']) || d.status in ['active', 'frozen'])
+        && (!changed.hasAny(['lastActiveAt']) || d.lastActiveAt == request.time)
+        && (!changed.hasAny(['locale']) || d.locale in ['tr', 'en'])
+        && (!changed.hasAny(['settings']) || validUserSettings(d.settings))
+        && (!changed.hasAny(['username', 'usernameLower', 'usernameChangedAt']) || validUsernameChange(uid))
+        // Bu işlemde kullanıcı admin alanlarını (statusReason, auditId...) EKLEYEMEZ:
+        && d.keys().hasOnly(['username', 'usernameLower', 'createdAt', 'lastActiveAt', 'status', 'locale',
+                             'settings', 'consent', 'usernameChangedAt', 'statusReason', 'auditId'])
+        && d.get('statusReason', null) == before.get('statusReason', null)
+        && d.get('auditId', null) == before.get('auditId', null);
+    }
+    // Kullanıcı adı değişimi: en fazla 7 günde bir; yeni ad usernames'te aynı batch'te rezerve edilir.
+    function validUsernameChange(uid) {
+      let d = request.resource.data;
+      let before = resource.data;
+      let newUn = /databases/$(database)/documents/usernames/$(d.usernameLower);
+      return d.username is string && d.username.lower() == d.usernameLower
+        && validUsername(d.usernameLower)
+        && d.usernameLower != before.usernameLower
+        && d.usernameChangedAt == request.time
+        && (before.usernameChangedAt == null || before.usernameChangedAt < request.time - duration.value(7, 'd'))
+        && existsAfter(newUn) && getAfter(newUn).data.uid == uid;
+    }
+    function validUserAdminUpdate(uid) {
+      let d = request.resource.data;
+      let changed = d.diff(resource.data).affectedKeys();
+      return changed.hasOnly(['status', 'statusReason', 'auditId'])
+        && changed.hasAny(['status'])
+        && d.status in ['active', 'suspended', 'banned', 'deleted']
+        && (!('statusReason' in d) || (d.statusReason is string && d.statusReason.size() <= 300))
+        // Durum değişikliği KRİTİKTİR: yeniden kimlik doğrulama + audit kaydı zorunlu.
+        && adminCritical('users/' + uid);
+    }
+
+    // =================================================================================
+    // usernames — Kullanıcı adı rezervasyonu (benzersizlik). Herkes TEK belge okur; liste YOK.
+    // =================================================================================
+    match /usernames/{name} {
+      allow get: if signedIn();
+      allow list: if false;  // kullanıcı adı taraması engellenir
+      allow create: if isRegistered() && validUsername(name)
+        && request.resource.data.keys().hasOnly(['uid', 'createdAt'])
+        && request.resource.data.keys().hasAll(['uid', 'createdAt'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.createdAt == request.time
+        && existsAfter(userPath(request.auth.uid))
+        && getAfter(userPath(request.auth.uid)).data.usernameLower == name
+        && getAfter(userPath(request.auth.uid)).data.status == 'active';
+      allow update: if false;
+      // Silme: yalnızca sahibi; ve kullanıcı belgesi artık bu adı kullanmıyorsa (veya silindiyse).
+      allow delete: if isOwner(resource.data.uid)
+        && (!existsAfter(userPath(request.auth.uid))
+            || getAfter(userPath(request.auth.uid)).data.usernameLower != name);
+    }
+
+    // =================================================================================
+    // profiles — Herkese açık profil (yalnızca aktif hesapların profili okunur).
+    // =================================================================================
+    match /profiles/{uid} {
+      allow get: if isOwner(uid) || isAdmin() || (signedIn() && userActive(uid));
+      allow list: if isAdmin();
+      allow create: if isRegistered() && isOwner(uid) && validProfile(true)
+        && request.resource.data.themeId.matches('^t_.*')   // yeni profil yalnızca ücretsiz tema ile başlar
+        && existsAfter(userPath(uid)) && getAfter(userPath(uid)).data.status == 'active';
+      allow update: if (isOwner(uid) && userActive(uid) && validProfile(false) && themeAllowed(uid))
+        || (isAdmin() && validProfileAdminUpdate(uid));
+      allow delete: if isOwner(uid) && userActiveOrFrozen(uid);
+    }
+    function validProfile(isCreate) {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['displayName', 'bio', 'avatarId', 'themeId', 'privacy', 'createdAt', 'updatedAt'])
+        && d.keys().hasAll(['displayName', 'bio', 'avatarId', 'themeId', 'privacy', 'createdAt', 'updatedAt'])
+        && d.displayName is string && d.displayName.trim().size() >= 1 && d.displayName.size() <= 40
+        && d.bio is string && d.bio.size() <= 160
+        && d.avatarId is string && d.avatarId.matches('^a[0-9]{2}$')       // yalnızca hazır avatarlar
+        && d.themeId is string && d.themeId.matches('^(t|p)_[a-z0-9_]{1,20}$')
+        && d.privacy is map
+        && d.privacy.keys().hasOnly(['acceptingMessages', 'trackVisits', 'allowReactions'])
+        && d.privacy.keys().hasAll(['acceptingMessages', 'trackVisits', 'allowReactions'])
+        && d.privacy.acceptingMessages is bool && d.privacy.trackVisits is bool && d.privacy.allowReactions is bool
+        && d.updatedAt == request.time
+        && (isCreate ? d.createdAt == request.time : d.createdAt == resource.data.createdAt);
+    }
+    // 'p_' ile başlayan temalar Premium'dur. Tema değişmiyorsa kontrol edilmez.
+    function themeAllowed(uid) {
+      let d = request.resource.data;
+      return d.themeId == resource.data.themeId || d.themeId.matches('^t_.*') || isPremium(uid);
+    }
+    function validProfileAdminUpdate(uid) {
+      let d = request.resource.data;
+      let changed = d.diff(resource.data).affectedKeys();
+      return changed.hasOnly(['displayName', 'bio', 'avatarId', 'auditId'])
+        && adminAudited('profiles/' + uid);
+    }
+
+    // =================================================================================
+    // messages — Anonim mesajlar
+    //  * Yalnızca ANONİM oturumlar (Firebase Anonymous Auth) oluşturabilir. Kayıtlı hesap mesaj
+    //    GÖNDEREMEZ: böylece senderSession hiçbir zaman gerçek hesap kimliği olamaz.
+    //  * Gönderen sonradan değiştiremez/okuyamaz/silemez.
+    //  * Alıcı yalnızca favorite/archived/readAt/reply alanlarını değiştirir; gövde değişmez.
+    // =================================================================================
+    match /messages/{msgId} {
+      allow get, list: if isOwner(resource.data.recipientUid) || isAdmin();
+      allow create: if isAnon() && validMessageCreate(msgId);
+      allow update: if (isOwner(resource.data.recipientUid) && userActive(request.auth.uid) && validMessageRecipientUpdate())
+        || (isAdmin() && validMessageAdminUpdate(msgId));
+      allow delete: if isOwner(resource.data.recipientUid) && userActiveOrFrozen(request.auth.uid);
+    }
+    function validMessageCreate(msgId) {
+      let d = request.resource.data;
+      let me = request.auth.uid;
+      let lim = /databases/$(database)/documents/sender_limits/$(me);
+      let hint = /databases/$(database)/documents/message_hints/$(msgId);
+      let prof = /databases/$(database)/documents/profiles/$(d.recipientUid);
+      let ban = /databases/$(database)/documents/sender_bans/$(me);
+      let blk = /databases/$(database)/documents/blocked_users/$(d.recipientUid + '_' + me);
+      return d.keys().hasOnly(['recipientUid', 'senderSession', 'body', 'questionId', 'createdAt',
+                               'favorite', 'archived', 'modStatus'])
+        && d.keys().hasAll(['recipientUid', 'senderSession', 'body', 'createdAt', 'favorite', 'archived', 'modStatus'])
+        && d.senderSession == me
+        && d.recipientUid is string && d.recipientUid.size() > 0
+        && d.body is string && d.body.trim().size() >= 1 && d.body.size() <= 500
+        && (!('questionId' in d) || (d.questionId is string && d.questionId.size() <= 40))
+        && d.createdAt == request.time
+        && d.favorite == false && d.archived == false && d.modStatus == 'ok'
+        // Alıcı: aktif hesap, mesaj kabul ediyor; gönderen engellenmemiş/yasaklı değil.
+        && userActive(d.recipientUid)
+        && get(prof).data.privacy.acceptingMessages == true
+        && !exists(blk)
+        && !(exists(ban) && get(ban).data.active == true)
+        // Hız sınırı: AYNI batch'te sender_limits güncellenmeli ve bu mesaja işaret etmeli (tek mesaj/artış).
+        && existsAfter(lim) && getAfter(lim).data.lastMessageId == msgId
+        // Gönderen ipuçları AYNI batch'te message_hints olarak yazılır.
+        && existsAfter(hint) && getAfter(hint).data.recipientUid == d.recipientUid;
+    }
+    function validMessageRecipientUpdate() {
+      let d = request.resource.data;
+      let before = resource.data;
+      let changed = d.diff(before).affectedKeys();
+      return changed.hasOnly(['favorite', 'archived', 'readAt', 'reply'])
+        && (!changed.hasAny(['favorite']) || d.favorite is bool)
+        && (!changed.hasAny(['archived']) || d.archived is bool)
+        && (!changed.hasAny(['readAt']) || (!('readAt' in before) && d.readAt == request.time))
+        && (!changed.hasAny(['reply']) || validReply(d.reply));
+    }
+    function validReply(r) {
+      return r is map && r.keys().hasOnly(['text', 'at']) && r.keys().hasAll(['text', 'at'])
+        && r.text is string && r.text.trim().size() >= 1 && r.text.size() <= 500
+        && r.at == request.time;
+    }
+    // Admin moderasyonu: yalnızca modStatus ve (kaldırma için) gövdeyi '[removed]' yapma; audit zorunlu.
+    function validMessageAdminUpdate(msgId) {
+      let d = request.resource.data;
+      let changed = d.diff(resource.data).affectedKeys();
+      return changed.hasOnly(['modStatus', 'body', 'auditId'])
+        && changed.hasAny(['modStatus'])
+        && d.modStatus in ['ok', 'flagged', 'removed']
+        && (!changed.hasAny(['body']) || (d.modStatus == 'removed' && d.body == '[removed]'))
+        && adminAudited('messages/' + msgId);
+    }
+
+    // =================================================================================
+    // sender_limits — Anonim gönderici hız sınırı (istemci tarafı yazar, kurallar zorlar)
+    // Sınır (kurallarda SABİT): 20 sn bekleme, günde en fazla 30 mesaj.
+    // UYARI: yeni anonim hesapla aşılabilir. Bkz. docs/SECURITY.md.
+    // =================================================================================
+    match /sender_limits/{uid} {
+      allow get: if isOwner(uid) || isAdmin();
+      allow list: if isAdmin();
+      allow create: if isAnon() && isOwner(uid) && validLimitWrite() && request.resource.data.dayCount == 1;
+      allow update: if isAnon() && isOwner(uid) && validLimitWrite()
+        && resource.data.lastSentAt <= request.time - duration.value(20, 's')
+        && (resource.data.dayKey == dayKey()
+            ? (request.resource.data.dayCount == resource.data.dayCount + 1 && request.resource.data.dayCount <= 30)
+            : request.resource.data.dayCount == 1);
+      allow delete: if false;  // silerek sıfırlama engellenir
+    }
+    function validLimitWrite() {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['lastSentAt', 'lastMessageId', 'dayKey', 'dayCount'])
+        && d.keys().hasAll(['lastSentAt', 'lastMessageId', 'dayKey', 'dayCount'])
+        && d.lastSentAt == request.time
+        && d.lastMessageId is string && d.lastMessageId.size() > 0 && d.lastMessageId.size() <= 40
+        && d.dayKey == dayKey()
+        && d.dayCount is int;
+    }
+
+    // =================================================================================
+    // message_hints — Gönderen ipuçları (Premium özelliği). Yalnızca İSTEMCİ BEYANIDIR.
+    // Premium kapısı kurallarla zorlanır: alıcı yalnızca Premium ise okuyabilir.
+    // Gerçek kimlik, IP, kesin konum içermez ve içeremez (alan beyaz listesi).
+    // =================================================================================
+    match /message_hints/{msgId} {
+      allow get, list: if isAdmin() || (isOwner(resource.data.recipientUid) && isPremium(request.auth.uid));
+      allow create: if isAnon() && validHintCreate(msgId);
+      allow update: if false;
+      allow delete: if isOwner(resource.data.recipientUid) && userActiveOrFrozen(request.auth.uid);
+    }
+    function validHintCreate(msgId) {
+      let d = request.resource.data;
+      let msg = /databases/$(database)/documents/messages/$(msgId);
+      return d.keys().hasOnly(['recipientUid', 'senderSession', 'deviceCat', 'osCat', 'browserCat', 'screenCat',
+                               'source', 'sentAt', 'regionConsent', 'lang', 'tzOffsetMin', 'trust'])
+        && d.keys().hasAll(['recipientUid', 'senderSession', 'deviceCat', 'osCat', 'browserCat', 'screenCat',
+                            'source', 'sentAt', 'trust'])
+        && d.senderSession == request.auth.uid
+        && d.trust == 'client_reported'
+        && d.sentAt == request.time
+        && d.deviceCat in ['mobile', 'desktop', 'tablet', 'other']
+        && d.osCat in ['android', 'ios', 'windows', 'macos', 'linux', 'other']
+        && d.browserCat in ['chrome', 'safari', 'firefox', 'edge', 'other']
+        && d.screenCat in ['small', 'medium', 'large']
+        && d.source in ['direct', 'instagram', 'snapchat', 'whatsapp', 'twitter', 'tiktok', 'telegram', 'other']
+        // Bölge ipucu YALNIZCA açık izinle ve yalnızca dil + saat dilimi farkı (kesin konum DEĞİL).
+        && ((!('lang' in d) && !('tzOffsetMin' in d) && !('regionConsent' in d))
+            || (d.regionConsent == true && d.lang is string && d.lang.matches('^[a-z]{2}(-[A-Za-z]{2,4})?$')
+                && d.tzOffsetMin is int && d.tzOffsetMin >= -720 && d.tzOffsetMin <= 840))
+        // Aynı batch'te oluşan mesaja bağlı olmalı.
+        && !exists(msg) && existsAfter(msg)
+        && getAfter(msg).data.senderSession == request.auth.uid
+        && getAfter(msg).data.recipientUid == d.recipientUid;
+    }
+
+    // =================================================================================
+    // sender_bans — Admin'in anonim gönderen oturumunu engellemesi. Admin yönetir (audit + yeniden kimlik).
+    // =================================================================================
+    match /sender_bans/{session} {
+      allow read: if isAdmin();
+      allow create, update: if isAdmin() && validBan() && adminCritical('sender_bans/' + session);
+      allow delete: if false;
+    }
+    function validBan() {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['active', 'reason', 'updatedAt', 'auditId'])
+        && d.keys().hasAll(['active', 'reason', 'updatedAt', 'auditId'])
+        && d.active is bool && d.reason is string && d.reason.size() <= 200
+        && d.updatedAt == request.time;
+    }
+
+    // =================================================================================
+    // message_reports — Mesaj şikâyetleri. Delil olarak gövde + gönderen oturumu anlık kopyalanır.
+    // =================================================================================
+    match /message_reports/{reportId} {
+      allow get, list: if isOwner(resource.data.reporterUid) || isAdmin();
+      allow create: if isRegistered() && userActive(request.auth.uid) && validReportCreate(reportId);
+      allow update: if isAdmin() && validReportAdminUpdate(reportId);
+      allow delete: if false;
+    }
+    function validReportCreate(reportId) {
+      let d = request.resource.data;
+      let msg = get(/databases/$(database)/documents/messages/$(d.messageId));
+      return d.keys().hasOnly(['reporterUid', 'messageId', 'reason', 'note', 'bodySnapshot', 'senderSession',
+                               'status', 'createdAt'])
+        && d.keys().hasAll(['reporterUid', 'messageId', 'reason', 'note', 'bodySnapshot', 'senderSession',
+                            'status', 'createdAt'])
+        && reportId == request.auth.uid + '_' + d.messageId      // mesaj başına tek rapor
+        && d.reporterUid == request.auth.uid
+        && msg.data.recipientUid == request.auth.uid               // yalnızca kendi mesajını raporlar
+        && d.bodySnapshot == msg.data.body
+        && d.senderSession == msg.data.senderSession
+        && d.reason in ['spam', 'harassment', 'hate', 'threat', 'sexual', 'other']
+        && d.note is string && d.note.size() <= 300
+        && d.status == 'open'
+        && d.createdAt == request.time;
+    }
+    function validReportAdminUpdate(reportId) {
+      let d = request.resource.data;
+      let changed = d.diff(resource.data).affectedKeys();
+      return changed.hasOnly(['status', 'resolution', 'auditId'])
+        && changed.hasAny(['status'])
+        && d.status in ['open', 'reviewing', 'dismissed', 'actioned']
+        && (!('resolution' in d) || (d.resolution is string && d.resolution.size() <= 300))
+        && adminAudited('message_reports/' + reportId);
+    }
+
+    // =================================================================================
+    // message_reactions — id: {messageId}_{reactorUid}
+    // Alıcı (kendi mesajına) veya mesajın anonim göndereni (yalnızca cevaplanmış mesaja) tepki verebilir.
+    // =================================================================================
+    match /message_reactions/{reactionId} {
+      allow get, list: if isOwner(resource.data.reactorUid) || isOwner(resource.data.recipientUid) || isAdmin();
+      allow create: if signedIn() && validReactionCreate(reactionId);
+      allow update: if isOwner(resource.data.reactorUid)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['emojiId'])
+        && request.resource.data.emojiId in ['heart', 'laugh', 'wow', 'sad', 'fire', 'like'];
+      allow delete: if isOwner(resource.data.reactorUid);
+    }
+    function validReactionCreate(reactionId) {
+      let d = request.resource.data;
+      let msg = get(/databases/$(database)/documents/messages/$(d.messageId));
+      let prof = get(/databases/$(database)/documents/profiles/$(msg.data.recipientUid));
+      return d.keys().hasOnly(['messageId', 'reactorUid', 'recipientUid', 'emojiId', 'createdAt'])
+        && d.keys().hasAll(['messageId', 'reactorUid', 'recipientUid', 'emojiId', 'createdAt'])
+        && reactionId == d.messageId + '_' + request.auth.uid
+        && d.reactorUid == request.auth.uid
+        && d.recipientUid == msg.data.recipientUid
+        && d.emojiId in ['heart', 'laugh', 'wow', 'sad', 'fire', 'like']
+        && d.createdAt == request.time
+        && ((isRegistered() && msg.data.recipientUid == request.auth.uid && userActive(request.auth.uid))
+            || (isAnon() && msg.data.senderSession == request.auth.uid && ('reply' in msg.data)
+                && prof.data.privacy.allowReactions == true && userActive(msg.data.recipientUid)));
+    }
+
+    // =================================================================================
+    // blocked_users — id: {ownerUid}_{blockedSession}. Engellenen oturum, ilgili mesajdan doğrulanır.
+    // =================================================================================
+    match /blocked_users/{blockId} {
+      allow get, list: if isOwner(resource.data.ownerUid) || isAdmin();
+      allow create: if isRegistered() && userActive(request.auth.uid) && validBlockCreate(blockId);
+      allow update: if false;
+      allow delete: if isOwner(resource.data.ownerUid);
+    }
+    function validBlockCreate(blockId) {
+      let d = request.resource.data;
+      let msg = get(/databases/$(database)/documents/messages/$(d.messageId));
+      return d.keys().hasOnly(['ownerUid', 'blockedSession', 'messageId', 'createdAt'])
+        && d.keys().hasAll(['ownerUid', 'blockedSession', 'messageId', 'createdAt'])
+        && d.ownerUid == request.auth.uid
+        && blockId == d.ownerUid + '_' + d.blockedSession
+        && msg.data.recipientUid == request.auth.uid
+        && msg.data.senderSession == d.blockedSession
+        && d.createdAt == request.time;
+    }
+
+    // =================================================================================
+    // visits — Profil ziyaretleri. Tüm alanlar İSTEMCİ BEYANIDIR (trust: client_reported).
+    // id: {visitorSession}_{profileUid}_{yyyymmdd} → ziyaretçi/profil/gün başına tek belge.
+    // IP, kesin konum, parmak izi alanı YOKTUR. Okuma: profil sahibi (yalnızca Premium) ve admin.
+    // =================================================================================
+    match /visits/{visitId} {
+      allow get, list: if isAdmin() || (isOwner(resource.data.profileUid) && isPremium(request.auth.uid));
+      allow create: if signedIn() && validVisitCreate(visitId);
+      allow update: if signedIn() && isOwner(resource.data.visitorSession) && validVisitUpdate();
+      // Veri minimizasyonu: profil sahibi kendi profiline ait ziyaret kayıtlarını silebilir.
+      allow delete: if isOwner(resource.data.profileUid);
+    }
+    function validVisitCreate(visitId) {
+      let d = request.resource.data;
+      let me = request.auth.uid;
+      let prof = /databases/$(database)/documents/profiles/$(d.profileUid);
+      return d.keys().hasOnly(['profileUid', 'visitorSession', 'visitorUid', 'dayKey', 'firstAt', 'lastAt', 'count',
+                               'deviceCat', 'osCat', 'browserCat', 'screenCat', 'source', 'trust', 'expireAt'])
+        && d.keys().hasAll(['profileUid', 'visitorSession', 'dayKey', 'firstAt', 'lastAt', 'count',
+                            'deviceCat', 'osCat', 'browserCat', 'screenCat', 'source', 'trust', 'expireAt'])
+        && expiresInAbout(d.expireAt, 180)          // ziyaret kayıtları ~180 gün saklanır
+        && d.visitorSession == me
+        && d.profileUid is string && d.profileUid != me
+        && d.dayKey == dayKey()
+        && visitId == me + '_' + d.profileUid + '_' + string(d.dayKey)
+        && d.firstAt == request.time && d.lastAt == request.time
+        && d.count == 1
+        && d.trust == 'client_reported'
+        && d.deviceCat in ['mobile', 'desktop', 'tablet', 'other']
+        && d.osCat in ['android', 'ios', 'windows', 'macos', 'linux', 'other']
+        && d.browserCat in ['chrome', 'safari', 'firefox', 'edge', 'other']
+        && d.screenCat in ['small', 'medium', 'large']
+        && d.source in ['direct', 'instagram', 'snapchat', 'whatsapp', 'twitter', 'tiktok', 'telegram', 'other']
+        // Profil sahibi ziyaret kaydını kapatmışsa (trackVisits=false) veya hesap aktif değilse yazılamaz.
+        && userActive(d.profileUid) && get(prof).data.privacy.trackVisits == true
+        // "Kim baktı?": kimlik YALNIZCA kayıtlı + kendi izin ayarını (showAsVisitor) açmış ziyaretçide yazılır.
+        && (!('visitorUid' in d)
+            || (d.visitorUid == me && isRegistered() && userActive(me)
+                && get(userPath(me)).data.settings.showAsVisitor == true));
+    }
+    function validVisitUpdate() {
+      let d = request.resource.data;
+      let before = resource.data;
+      let changed = d.diff(before).affectedKeys();
+      return (changed.hasOnly(['count', 'lastAt'])
+              && d.count == before.count + 1 && d.count <= 50
+              && d.lastAt == request.time
+              && before.lastAt <= request.time - duration.value(30, 's'))
+        || (changed.hasOnly(['durationSec'])
+            && d.durationSec is int && d.durationSec >= 0 && d.durationSec <= 7200
+            && (!('durationSec' in before) || d.durationSec >= before.durationSec));
+    }
+
+    // =================================================================================
+    // analytics_daily — Günlük toplulaştırma önbelleği. Id: {scope}_{yyyymmdd}; scope = 'global' veya profil UID.
+    // Güvenilirlik: 'client_derived' → istemcide hesaplanmış, sunucu doğrulaması YOK.
+    // global kapsamı yalnızca admin; profil kapsamı yalnızca o profilin Premium sahibi yazar/okur.
+    // =================================================================================
+    match /analytics_daily/{docId} {
+      allow get, list: if isAdmin() || isOwner(resource.data.scope);
+      allow create, update: if signedIn() && validAnalytics(docId)
+        && ((isAdmin() && request.resource.data.scope == 'global')
+            || (request.resource.data.scope == request.auth.uid && isPremium(request.auth.uid)));
+      allow delete: if false;
+    }
+    function validAnalytics(docId) {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['scope', 'dayKey', 'visits', 'uniqueVisitors', 'messages', 'registrations',
+                               'computedAt', 'computedBy', 'trust'])
+        && d.keys().hasAll(['scope', 'dayKey', 'computedAt', 'computedBy', 'trust'])
+        && d.scope is string && d.dayKey is int
+        && docId == d.scope + '_' + string(d.dayKey)
+        && d.computedAt == request.time && d.computedBy == request.auth.uid
+        && d.trust == 'client_derived'
+        && (!('visits' in d) || (d.visits is int && d.visits >= 0 && d.visits <= 100000000))
+        && (!('uniqueVisitors' in d) || (d.uniqueVisitors is int && d.uniqueVisitors >= 0 && d.uniqueVisitors <= 100000000))
+        && (!('messages' in d) || (d.messages is int && d.messages >= 0 && d.messages <= 100000000))
+        && (!('registrations' in d) || (d.registrations is int && d.registrations >= 0 && d.registrations <= 100000000));
+    }
+
+    // =================================================================================
+    // user_activity — Yalnızca gerekli uygulama içi olaylar (istemci beyanı). Değişmez.
+    // =================================================================================
+    match /user_activity/{eventId} {
+      allow get, list: if isOwner(resource.data.uid) || isAdmin();
+      allow create: if signedIn() && validActivity();
+      allow update: if false;
+      allow delete: if isOwner(resource.data.uid);   // KVKK: silme hakkı
+    }
+    function validActivity() {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['uid', 'type', 'resource', 'result', 'ts', 'trust', 'expireAt'])
+        && d.keys().hasAll(['uid', 'type', 'result', 'ts', 'trust', 'expireAt'])
+        && expiresInAbout(d.expireAt, 365)          // aktivite kayıtları ~365 gün saklanır
+        && d.uid == request.auth.uid
+        && d.type in ['register', 'login', 'logout', 'profile_update', 'username_change', 'message_sent',
+                      'message_delete', 'message_report', 'account_freeze', 'account_delete']
+        && d.result in ['success', 'failure']
+        && d.ts == request.time && d.trust == 'client_reported'
+        && (!('resource' in d) || (d.resource is string && d.resource.size() <= 100));
+    }
+
+    // =================================================================================
+    // security_events — İstemci bildirimli olaylar (DELİL DEĞİL, sinyaldir). Yalnızca admin okur.
+    // =================================================================================
+    match /security_events/{eventId} {
+      allow read: if isAdmin();
+      allow create: if signedIn() && validSecurityEvent();
+      allow update: if isAdmin() && validSecurityReview(eventId);
+      allow delete: if false;
+    }
+    function validSecurityEvent() {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['type', 'severity', 'actorUid', 'resource', 'result', 'ts', 'reviewed', 'trust', 'expireAt'])
+        && d.keys().hasAll(['type', 'severity', 'actorUid', 'result', 'ts', 'reviewed', 'trust', 'expireAt'])
+        && expiresInAbout(d.expireAt, 180)          // güvenlik olayları ~180 gün saklanır
+        && d.actorUid == request.auth.uid
+        && d.type in ['rate_limit_hit', 'spam_suspected', 'content_filter_block', 'blocked_sender_attempt',
+                      'auth_failure', 'rules_denied']
+        && d.severity in ['low', 'medium', 'high']
+        && d.result in ['blocked', 'allowed', 'unknown']
+        && d.ts == request.time && d.reviewed == false && d.trust == 'client_reported'
+        && (!('resource' in d) || (d.resource is string && d.resource.size() <= 100));
+    }
+    function validSecurityReview(eventId) {
+      let d = request.resource.data;
+      let changed = d.diff(resource.data).affectedKeys();
+      return changed.hasOnly(['reviewed', 'reviewNote', 'auditId'])
+        && changed.hasAny(['reviewed']) && d.reviewed is bool
+        && (!('reviewNote' in d) || (d.reviewNote is string && d.reviewNote.size() <= 300))
+        && adminAudited('security_events/' + eventId);
+    }
+
+    // =================================================================================
+    // premium_entitlements — Premium yetkisi. SAHİP YAZAMAZ. Yalnızca audit'li + yeniden doğrulanmış admin.
+    // 'billing' kaynağı rezervdir: gerçek ödeme sunucu tarafı doğrulama gerektirir (Spark'ta yok).
+    // =================================================================================
+    match /premium_entitlements/{uid} {
+      allow get: if isOwner(uid) || isAdmin();
+      allow list: if isAdmin();
+      allow create: if isAdmin() && validEntitlementCreate(uid);
+      allow update: if isAdmin() && validEntitlementUpdate(uid);
+      allow delete: if false;
+    }
+    function validEntitlementCreate(uid) {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['active', 'source', 'plan', 'grantedAt', 'expiresAt', 'updatedAt', 'auditId'])
+        && d.keys().hasAll(['active', 'source', 'plan', 'grantedAt', 'expiresAt', 'updatedAt', 'auditId'])
+        && d.active is bool && d.source in ['dev', 'admin'] && d.plan == 'premium'
+        && d.grantedAt == request.time && d.updatedAt == request.time
+        && (d.expiresAt == null || d.expiresAt > request.time)
+        && adminCritical('premium_entitlements/' + uid);
+    }
+    function validEntitlementUpdate(uid) {
+      let d = request.resource.data;
+      let changed = d.diff(resource.data).affectedKeys();
+      return changed.hasOnly(['active', 'source', 'expiresAt', 'updatedAt', 'auditId'])
+        && d.active is bool && d.source in ['dev', 'admin']
+        && (d.expiresAt == null || d.expiresAt > request.time)
+        && d.updatedAt == request.time
+        && adminCritical('premium_entitlements/' + uid);
+    }
+
+    // =================================================================================
+    // games — Oyun / soru paketi tanımları. Free: herkes; Premium: yalnızca Premium kullanıcı + admin.
+    // İstemci sorguları `where tier == ...` içermelidir (kural sorguya göre değerlendirilir).
+    // =================================================================================
+    match /games/{gameId} {
+      allow get, list: if isAdmin()
+        || (signedIn() && resource.data.enabled == true
+            && (resource.data.tier == 'free' || isPremium(request.auth.uid)));
+      allow create, update: if isAdmin() && validGame(gameId);
+      allow delete: if false;   // silmek yerine enabled=false
+    }
+    function validGame(gameId) {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['slug', 'kind', 'titleTr', 'titleEn', 'tier', 'enabled', 'order', 'questions',
+                               'updatedAt', 'auditId'])
+        && d.keys().hasAll(['slug', 'kind', 'titleTr', 'titleEn', 'tier', 'enabled', 'order', 'questions',
+                            'updatedAt', 'auditId'])
+        && d.slug == gameId && d.kind in ['game', 'pack'] && d.tier in ['free', 'premium']
+        && d.titleTr is string && d.titleTr.size() <= 80 && d.titleEn is string && d.titleEn.size() <= 80
+        && d.enabled is bool && d.order is int
+        && d.questions is list && d.questions.size() <= 50
+        && d.updatedAt == request.time
+        && adminAudited('games/' + gameId);
+    }
+
+    // =================================================================================
+    // game_sessions — Oyun oturumu (sahip kayıtlı kullanıcı). Konuk cevapları alt koleksiyonda.
+    // =================================================================================
+    match /game_sessions/{sessionId} {
+      allow get: if signedIn() && (resource.data.status == 'open' || isOwner(resource.data.ownerUid) || isAdmin());
+      allow list: if isOwner(resource.data.ownerUid) || isAdmin();
+      allow create: if isRegistered() && userActive(request.auth.uid) && validSessionCreate();
+      allow update: if isOwner(resource.data.ownerUid) && userActive(request.auth.uid)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
+        && request.resource.data.status == 'closed';
+      allow delete: if isOwner(resource.data.ownerUid);
+
+      match /answers/{guestUid} {
+        allow get, list: if isOwner(guestUid)
+          || isOwner(get(/databases/$(database)/documents/game_sessions/$(sessionId)).data.ownerUid)
+          || isAdmin();
+        allow create: if signedIn() && isOwner(guestUid) && validAnswerCreate(sessionId);
+        allow update: if false;
+        allow delete: if isOwner(guestUid)
+          || isOwner(get(/databases/$(database)/documents/game_sessions/$(sessionId)).data.ownerUid);
+      }
+    }
+    function validSessionCreate() {
+      let d = request.resource.data;
+      let g = get(/databases/$(database)/documents/games/$(d.gameId));
+      return d.keys().hasOnly(['ownerUid', 'gameId', 'status', 'createdAt'])
+        && d.keys().hasAll(['ownerUid', 'gameId', 'status', 'createdAt'])
+        && d.ownerUid == request.auth.uid
+        && d.status == 'open' && d.createdAt == request.time
+        && g.data.enabled == true
+        // Premium oyun yalnızca Premium sahip tarafından başlatılabilir.
+        && (g.data.tier == 'free' || isPremium(request.auth.uid));
+    }
+    function validAnswerCreate(sessionId) {
+      let d = request.resource.data;
+      let s = get(/databases/$(database)/documents/game_sessions/$(sessionId));
+      return d.keys().hasOnly(['guestUid', 'text', 'createdAt'])
+        && d.keys().hasAll(['guestUid', 'text', 'createdAt'])
+        && d.guestUid == request.auth.uid
+        && s.data.status == 'open'
+        && s.data.ownerUid != request.auth.uid
+        && d.text is string && d.text.trim().size() >= 1 && d.text.size() <= 300
+        && d.createdAt == request.time;
+    }
+
+    // =================================================================================
+    // notifications — Uygulama içi bildirimler. Başka kullanıcı adına İSTEMCİ OLUŞTURAMAZ (sahte bildirim
+    // riski): yalnızca audit'li admin. Yeni mesaj bildirimi istemcide canlı dinleyiciden türetilir.
+    // =================================================================================
+    match /notifications/{noteId} {
+      allow get, list: if isOwner(resource.data.uid) || isAdmin();
+      allow create: if isAdmin() && validNotification(noteId);
+      allow update: if isOwner(resource.data.uid)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read'])
+        && request.resource.data.read is bool;
+      allow delete: if isOwner(resource.data.uid);
+    }
+    function validNotification(noteId) {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['uid', 'type', 'title', 'body', 'read', 'createdAt', 'auditId'])
+        && d.keys().hasAll(['uid', 'type', 'title', 'body', 'read', 'createdAt', 'auditId'])
+        && d.type in ['system', 'moderation', 'premium']
+        && d.title is string && d.title.size() <= 80
+        && d.body is string && d.body.size() <= 300
+        && d.read == false && d.createdAt == request.time
+        && adminAudited('notifications/' + noteId);
+    }
+
+    // =================================================================================
+    // VARSAYILAN REDDET — Bu kural kaldırılmaz/gevşetilmez. Yukarıda adı geçmeyen her yol reddedilir.
+    // =================================================================================
     match /{document=**} {
       allow read, write: if false;
     }

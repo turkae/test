@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "test:rules": "firebase emulators:exec --only firestore --project demo-shadow \"vitest run\"",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:rules:json": "firebase emulators:exec --only firestore --project demo-shadow \"vitest run --reporter=json --outputFile=test-results.json\""
   },
   "devDependencies": {
     "@firebase/rules-unit-testing": "^4.0.1",

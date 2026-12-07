@@ -13,13 +13,12 @@ beforeAll(async () => {
 });
 afterAll(async () => env?.cleanup());
 
-// Aşama 1 temel kuralı: kimliği doğrulanmış olsun olmasın hiçbir istemci hiçbir şey yapamaz.
-const COLLECTIONS = [
-  "users", "profiles", "messages", "message_reports", "visits", "analytics_daily",
-  "premium_entitlements", "admin_allowlist", "admin_audit_logs", "admin_settings", "bilinmeyen_koleksiyon",
-];
+// Varsayılan reddet: tanımsız yollarda kimliği doğrulanmış olsun olmasın hiçbir istemci hiçbir şey yapamaz.
+// Aşama 2'den itibaren tanımlı koleksiyonların kendi kuralları vardır (diğer test dosyaları).
+// Burada yalnızca TANIMSIZ yolların varsayılan olarak reddedildiği doğrulanır.
+const COLLECTIONS = ["bilinmeyen_koleksiyon", "debug", "config", "admins", "premium", "isPremium", "users_private", "tmp"];
 
-describe("Aşama 1 — varsayılan reddet", () => {
+describe("Varsayılan reddet (tanımsız yollar)", () => {
   for (const who of ["anonim istemci", "giriş yapmış kullanıcı", "admin gibi görünen kullanıcı"]) {
     const ctx = () =>
       who === "anonim istemci" ? env.unauthenticatedContext()

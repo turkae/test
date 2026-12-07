@@ -10,9 +10,12 @@ NEXUS dosyalarına ve iş akışına dokunulmaz.
 | `firebase/` | Firestore kuralları, indeksler, Hosting yapılandırması, kural testleri (Emulator) |
 | `docs/` | Mimari, kurulum, güvenlik, aşama planı |
 
-## Durum: AŞAMA 1 (iskelet)
+## Durum: AŞAMA 2 (veri modeli ve güvenlik kuralları)
 
-Çalışanlar: derlenen Android/Web iskeletleri, tasarım belirteçleri, TR/EN dil altyapısı, Firebase yapılandırma katmanı
+Aşama 2: 21 koleksiyonluk Firestore modeli, `firestore.rules`, indeksler, 271 Emulator testi, mutasyon testi
+([DATA_MODEL](docs/DATA_MODEL.md), [SECURITY](docs/SECURITY.md), [TEST_REPORT](docs/TEST_REPORT.md), [MUTATION_TESTS](docs/MUTATION_TESTS.md)).
+
+Aşama 1: derlenen Android/Web iskeletleri, tasarım belirteçleri, TR/EN dil altyapısı, Firebase yapılandırma katmanı
 (yapılandırma yoksa açıkça "yapılandırılmadı" der), her şeyi reddeden Firestore kuralı ve emulator testleri.
 
 **Henüz YOK:** kayıt/giriş, mesajlaşma, Premium, oyunlar, admin işlevleri. Admin ekranı bu aşamada yalnızca kilit ekranıdır.
