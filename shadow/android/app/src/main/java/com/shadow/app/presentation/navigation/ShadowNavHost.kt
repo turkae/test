@@ -4,12 +4,15 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
+import androidx.navigation.navArgument
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.shadow.app.domain.model.Account
@@ -19,6 +22,9 @@ import com.shadow.app.presentation.auth.ForgotScreen
 import com.shadow.app.presentation.auth.LoginScreen
 import com.shadow.app.presentation.auth.RegisterScreen
 import com.shadow.app.presentation.home.HomeScreen
+import com.shadow.app.presentation.inbox.InboxScreen
+import com.shadow.app.presentation.inbox.InboxViewModel
+import com.shadow.app.presentation.inbox.MessageDetailScreen
 import com.shadow.app.presentation.profile.ProfileScreen
 import com.shadow.app.presentation.profile.SettingsScreen
 import com.shadow.app.presentation.session.SessionViewModel
@@ -29,6 +35,9 @@ object Routes {
     const val FORGOT = "forgot"
     const val PROFILE = "profile"
     const val SETTINGS = "settings"
+    const val INBOX = "inbox"
+    const val MESSAGE = "message/{id}"
+    fun message(id: String) = "message/$id"
 }
 
 /**
@@ -60,8 +69,15 @@ private fun AuthNav() {
 @Composable
 private fun MainNav(account: Account, onLogout: () -> Unit) {
     val nav = rememberNavController()
+    // Liste ve detay AYNI örneği paylaşır (etkinlik kapsamı): tek gerçek zamanlı dinleme.
+    val inbox: InboxViewModel = hiltViewModel()
+    LaunchedEffect(account.uid) { inbox.start(account.uid) }
     NavHost(navController = nav, startDestination = Routes.PROFILE) {
-        composable(Routes.PROFILE) { ProfileScreen(account, onSettings = { nav.navigate(Routes.SETTINGS) }, onLogout = onLogout) }
+        composable(Routes.PROFILE) { ProfileScreen(account, onSettings = { nav.navigate(Routes.SETTINGS) }, onInbox = { nav.navigate(Routes.INBOX) }, onLogout = onLogout) }
         composable(Routes.SETTINGS) { SettingsScreen(account, onBack = { nav.popBackStack() }) }
+        composable(Routes.INBOX) { InboxScreen(account, inbox, onOpen = { nav.navigate(Routes.message(it)) }, onBack = { nav.popBackStack() }) }
+        composable(Routes.MESSAGE, arguments = listOf(navArgument("id") { type = NavType.StringType })) { entry ->
+            MessageDetailScreen(account, entry.arguments?.getString("id").orEmpty(), inbox, onBack = { nav.popBackStack() })
+        }
     }
 }

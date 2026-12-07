@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Yalnızca önbellekteki "shared/" klasörü paylaşılır (hikâye kartı PNG'leri). Başka dosya açılmaz. -->
+<paths>
+    <cache-path name="shared" path="shared/" />
+</paths>

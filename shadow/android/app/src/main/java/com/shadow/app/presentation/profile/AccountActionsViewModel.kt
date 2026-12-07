@@ -18,7 +18,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
-enum class ActionDone { SAVED, VERIFY_SENT, VERIFIED, NOT_VERIFIED_YET }
+enum class ActionDone { SAVED, VERIFY_SENT, VERIFIED, NOT_VERIFIED_YET, DELETED, REPORTED }
 
 data class ActionState(val busy: Boolean = false, val error: AccountErrorCode? = null, val done: ActionDone? = null)
 

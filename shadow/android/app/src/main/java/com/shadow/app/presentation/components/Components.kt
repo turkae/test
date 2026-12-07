@@ -49,6 +49,10 @@ fun errorMessage(code: AccountErrorCode): String = stringResource(
         AccountErrorCode.NOT_CONFIGURED -> R.string.backend_not_configured
         AccountErrorCode.PERMISSION -> R.string.err_permission
         AccountErrorCode.CONSENT_REQUIRED -> R.string.err_consent
+        AccountErrorCode.INVALID_REPLY -> R.string.err_invalid_reply
+        AccountErrorCode.INVALID_REPORT -> R.string.err_invalid_report
+        AccountErrorCode.ALREADY_REPORTED -> R.string.err_already_reported
+        AccountErrorCode.MESSAGE_NOT_FOUND -> R.string.err_message_not_found
         AccountErrorCode.UNKNOWN -> R.string.err_unknown
     },
 )

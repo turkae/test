@@ -78,7 +78,7 @@ private fun statusText(s: AccountStatus): String? = when (s) {
 }
 
 @Composable
-fun ProfileScreen(account: Account, onSettings: () -> Unit, onLogout: () -> Unit, vm: AccountActionsViewModel = hiltViewModel()) {
+fun ProfileScreen(account: Account, onSettings: () -> Unit, onInbox: () -> Unit, onLogout: () -> Unit, vm: AccountActionsViewModel = hiltViewModel()) {
     val st by vm.state.collectAsStateWithLifecycle()
     var editing by remember { mutableStateOf(false) }
     // Ekrandan çıkınca eski sonuç/hata görünmesin.
@@ -116,7 +116,8 @@ fun ProfileScreen(account: Account, onSettings: () -> Unit, onLogout: () -> Unit
         }
 
         if (!editing) {
-            PrimaryButton(stringResource(R.string.profile_edit), { vm.clear(); editing = true })
+            PrimaryButton(stringResource(R.string.inbox_open), onInbox)
+            OutlinedButton(onClick = { vm.clear(); editing = true }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.profile_edit)) }
             if (st.done == ActionDone.SAVED) Text(stringResource(R.string.common_saved), color = MaterialTheme.colorScheme.tertiary)
             OutlinedButton(onClick = onSettings, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.nav_settings)) }
             TextButton(onClick = onLogout) { Text(stringResource(R.string.nav_logout)) }
