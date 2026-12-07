@@ -1,6 +1,10 @@
-# Uygulamam
+# NEXUS — Kişisel Android Kontrol, Yapay Zekâ ve Otomasyon Platformu
 
-Yalnızca kişisel kullanım için Android uygulaması. APK, GitHub Actions ile bulutta derlenir; bilgisayar gerekmez.
+Paket adı: `com.turkae.uygulamam` · minSdk 26 (Android 8.0) · targetSdk 35
+Kotlin + Jetpack Compose · yalnızca kişisel kullanım için debug APK.
+
+APK, GitHub Actions ile bulutta derlenir; bilgisayar gerekmez.
+Mimari, güvenlik kararları ve her özelliğin gerçek durumu: [docs/NEXUS.md](docs/NEXUS.md)
 
 ## APK'yı telefona indirme
 
@@ -11,14 +15,26 @@ Yalnızca kişisel kullanım için Android uygulaması. APK, GitHub Actions ile 
 4. İnen ZIP dosyasını açın (Dosyalar uygulaması açabilir), içindeki `app-debug.apk` dosyasına dokunup kurun.
 5. İlk kurulumda Android "bilinmeyen kaynaklardan yükleme" izni ister; bunu bir kez açın.
 
-## Derlemeyi elle başlatma
+Yeni sürümler eski sürümün **üzerine güncelleme olarak** kurulur (sürüm kodu her derlemede artar,
+imza anahtarı aynı kalır). Workflow günlüğündeki **İmza parmak izini göster** adımı SHA-256 değerini
+yazar; bu değer değişirse telefondaki uygulamayı bir kez kaldırıp yeniden kurmak gerekir.
 
+## İlk kurulumdan sonra
+
+1. **Ayarlar › İzin merkezi**: her iznin ne için kullanıldığı yazar; yalnızca kullanacağınız özelliklerin izinlerini verin.
+2. **Ayarlar › Yapay zekâ** (isteğe bağlı): kendi Anthropic API anahtarınızı girip yapay zekâ planlamayı açın.
+   Anahtar olmadan da tüm klasik özellikler ve cihaz içi Türkçe komut çözümleyici çalışır.
+
+## Derleme ve testler
+
+Her push'ta: debug APK derlenir → imza parmak izi yazdırılır → APK Artifacts'e yüklenir →
+`:core`, `:ai-anthropic` ve `:app` birim testleri çalışır. Elle başlatmak için:
 Actions → **Debug APK Derle** → **Run workflow**.
 
 ## Notlar
 
 - Debug imzası kullanılır, özel keystore yoktur.
-- Debug imza anahtarı Actions önbelleğinde tutulur, böylece yeni APK eski sürümün üzerine kurulur.
-  Önbellek 7 gün kullanılmazsa GitHub siler; o durumda yeni anahtar oluşur ve telefondaki
-  uygulamayı bir kez silip yeniden kurmak gerekir.
+- Debug imza anahtarı Actions önbelleğinde tutulur. Önbellek 7 gün kullanılmazsa GitHub siler;
+  o durumda yeni anahtar oluşur ve uygulamayı bir kez silip yeniden kurmak gerekir.
 - Artifact'ler 30 gün saklanır.
+- Arayüz yazı tipi: JetBrains Mono (SIL Open Font License, `licenses/JetBrainsMono-OFL.txt`).
