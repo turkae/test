@@ -11,7 +11,7 @@ describe("kullanıcı uygulaması (Firebase yapılandırılmamış)", () => {
     renderAt("/");
     expect(screen.getByRole("heading", { level: 1, name: "SHADOW" })).toBeInTheDocument();
     expect(screen.getByText("SIRLARIN. DÜNYAN.")).toBeInTheDocument();
-    expect(screen.getAllByRole("link", { name: "Hesap oluştur" }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole("link", { name: "Hesabımı oluştur" }).length).toBeGreaterThan(0);
   });
   it("giriş ve kayıt sayfaları form yerine 'yapılandırılmadı' bildirimi gösterir", () => {
     for (const path of ["/app/login", "/app/register"]) {

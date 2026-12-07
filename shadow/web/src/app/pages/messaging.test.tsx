@@ -6,6 +6,7 @@ import { MessageError } from "../../shared/messages/errors";
 import type { MessageView } from "../../shared/messages/messageService";
 import { AuthContext, type AuthState } from "../auth/AuthContext";
 import { InboxPage } from "./InboxPage";
+import { InboxProvider } from "../inbox/InboxContext";
 import { PublicProfilePage } from "./PublicProfilePage";
 
 const acct = vi.hoisted(() => ({ resolveProfile: vi.fn() }));
@@ -23,6 +24,10 @@ const svc = vi.hoisted(() => ({
   REPORT_REASONS: ["spam", "harassment", "hate", "threat", "sexual", "other"],
 }));
 vi.mock("../../shared/messages/messageService", () => svc);
+vi.mock("../../shared/telemetry/telemetryService", () => ({
+  lookupNet: async () => ({ ip: "203.0.113.9", country: "TR", city: "İstanbul", isp: "Test" }), isIpBanned: async () => false,
+  messageTelemetryDoc: async () => ({ ip: "203.0.113.9", data: { ipKey: "a".repeat(64) } }), logEvent: async () => {},
+}));
 const card = vi.hoisted(() => ({ renderStoryCard: vi.fn(), shareOrDownload: vi.fn() }));
 vi.mock("../../shared/share/storyCard", () => card);
 
@@ -103,7 +108,7 @@ function mountInbox(a = account(), hintsApi?: { data?: Map<string, unknown>; loc
   let push: (m: MessageView[]) => void = () => {};
   svc.subscribeInbox.mockImplementation((_d: unknown, _u: string, ok: (m: MessageView[]) => void) => { push = ok; return () => {}; });
   svc.markRead.mockResolvedValue(undefined);
-  render(<AuthContext.Provider value={ctx(a)}><MemoryRouter><InboxPage /></MemoryRouter></AuthContext.Provider>);
+  render(<AuthContext.Provider value={ctx(a)}><MemoryRouter><InboxProvider><InboxPage /></InboxProvider></MemoryRouter></AuthContext.Provider>);
   return { push: (m: MessageView[]) => act(() => push(m)) };
 }
 
@@ -237,13 +242,13 @@ describe("gelen kutusu", () => {
   it("e-postası doğrulanmamış hesap mesajları yine görür; yalnızca hatırlatma çıkar (engelleyici değil)", async () => {
     let push: (m: MessageView[]) => void = () => {};
     svc.subscribeInbox.mockImplementation((_d: unknown, _u: string, ok: (m: MessageView[]) => void) => { push = ok; return () => {}; });
-    render(<AuthContext.Provider value={{ ...ctx(account()), user: { emailVerified: false } as never }}><MemoryRouter><InboxPage /></MemoryRouter></AuthContext.Provider>);
+    render(<AuthContext.Provider value={{ ...ctx(account()), user: { emailVerified: false } as never }}><MemoryRouter><InboxProvider><InboxPage /></InboxProvider></MemoryRouter></AuthContext.Provider>);
     await act(async () => push([M({ id: "a" })]));
     expect(screen.getByTestId("verify-reminder")).toBeTruthy();
     expect(screen.getAllByTestId("inbox-item")).toHaveLength(1);
   });
   it("girişsiz kullanıcı giriş sayfasına yönlenir", () => {
-    render(<AuthContext.Provider value={{ ...ctx(account()), phase: "signedOut", account: null }}><MemoryRouter initialEntries={["/app/inbox"]}><Routes><Route path="/app/inbox" element={<InboxPage />} /><Route path="/app/login" element={<p>giriş</p>} /></Routes></MemoryRouter></AuthContext.Provider>);
+    render(<AuthContext.Provider value={{ ...ctx(account()), phase: "signedOut", account: null }}><MemoryRouter initialEntries={["/app/inbox"]}><InboxProvider><Routes><Route path="/app/inbox" element={<InboxPage />} /><Route path="/app/login" element={<p>giriş</p>} /></Routes></InboxProvider></MemoryRouter></AuthContext.Provider>);
     expect(screen.getByText("giriş")).toBeTruthy();
   });
 });

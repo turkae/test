@@ -47,7 +47,7 @@ describe("kayıt formu", () => {
     mount(<RegisterPage />, ctx()); fill();
     fireEvent.click(screen.getByRole("checkbox"));
     fireEvent.click(screen.getByRole("button", { name: "Kayıt ol" }));
-    await waitFor(() => expect(svc.registerWithEmail).toHaveBeenCalledWith(expect.anything(), { email: "a@b.co", password: "Sifre12345", username: "alice", displayName: "Alice", locale: "tr" }));
+    await waitFor(() => expect(svc.registerWithEmail).toHaveBeenCalledWith(expect.anything(), { email: "a@b.co", password: "Sifre12345", username: "alice", displayName: "Alice", locale: "tr", avatarId: "a01" }));
   });
   it("kullanıcı adı çakışması anlaşılır mesajla gösterilir", async () => {
     svc.registerWithEmail.mockRejectedValue(new AccountError("username-taken"));

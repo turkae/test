@@ -133,7 +133,9 @@ service cloud.firestore {
              'notification_send', 'security_event_review', 'sender_ban', 'sender_unban',
              'profile_moderate', 'analytics_rollup',
              // Aşama 8: yönetici OKUMA kaydı (en iyi çaba — kurallar bir OKUMANIN kayıt bırakmasını zorlayamaz).
-             'message_view', 'user_view'
+             'message_view', 'user_view',
+             // Aşama 11: IP engeli ve log temizleme
+             'ip_ban', 'ip_unban', 'logs_clear'
            ]
         && d.targetPath is string && d.targetPath.size() > 0 && d.targetPath.size() <= 200
         && d.result in ['success', 'denied', 'error']
@@ -157,7 +159,7 @@ service cloud.firestore {
     function validPublicSettingsUpdate() {
       let d = request.resource.data;
       let before = resource.data;
-      return d.keys().hasOnly(['environment', 'premiumDevMode', 'maintenance', 'announcement',
+      return d.keys().hasOnly(['environment', 'premiumDevMode', 'maintenance', 'announcement', 'registrationsOpen',
                                'updatedAt', 'auditId'])
         && d.keys().hasAll(['environment', 'premiumDevMode', 'maintenance', 'updatedAt', 'auditId'])
         // 'environment' istemciden DEĞİŞTİRİLEMEZ: üretim projesi dev moda çevrilemez.
@@ -166,7 +168,8 @@ service cloud.firestore {
         // Geliştirme Premium bayrağı yalnızca development ortamında açılabilir.
         && (d.premiumDevMode == false || d.environment == 'development')
         && d.updatedAt == request.time
-        && (!('announcement' in d) || (d.announcement is string && d.announcement.size() <= 200));
+        && (!('announcement' in d) || (d.announcement is string && d.announcement.size() <= 200))
+        && (!('registrationsOpen' in d) || d.registrationsOpen is bool);
     }
     function validPrivateSettingsUpdate() {
       let d = request.resource.data;
@@ -184,7 +187,7 @@ service cloud.firestore {
 
       // Kayıt: yalnızca gerçek (anonim olmayan) hesap, kendi UID'si, status='active'.
       // Kullanıcı adı, profil ve usernames belgesi AYNI batch'te oluşturulmalıdır.
-      allow create: if isRegistered() && isOwner(uid) && validUserCreate(uid);
+      allow create: if isRegistered() && isOwner(uid) && validUserCreate(uid) && registrationsOpen();
 
       // Sahip güncellemesi (yalnızca active/frozen iken) VEYA denetimli admin güncellemesi.
       allow update: if (isOwner(uid) && userActiveOrFrozen(uid) && validUserOwnerUpdate(uid))
@@ -192,6 +195,11 @@ service cloud.firestore {
 
       // Hesap silme: yalnızca active/frozen sahibi. (Askıya alınan/yasaklı hesap silinerek kaçamaz.)
       allow delete: if isOwner(uid) && userActiveOrFrozen(uid);
+    }
+    // Yönetici 'registrationsOpen=false' yaparsa yeni hesap açılamaz (belge yoksa/alan yoksa açık sayılır).
+    function registrationsOpen() {
+      let p = get(/databases/$(database)/documents/admin_settings/public);
+      return !exists(/databases/$(database)/documents/admin_settings/public) || p.data.get('registrationsOpen', true) != false;
     }
     function validUsername(n) {
       return n is string && n.matches('^[a-z0-9_]{3,20}$')
@@ -306,10 +314,11 @@ service cloud.firestore {
     }
     function validProfile(isCreate) {
       let d = request.resource.data;
-      return d.keys().hasOnly(['displayName', 'bio', 'avatarId', 'themeId', 'privacy', 'createdAt', 'updatedAt'])
+      return d.keys().hasOnly(['displayName', 'bio', 'avatarId', 'themeId', 'privacy', 'prompt', 'createdAt', 'updatedAt'])
         && d.keys().hasAll(['displayName', 'bio', 'avatarId', 'themeId', 'privacy', 'createdAt', 'updatedAt'])
         && d.displayName is string && d.displayName.trim().size() >= 1 && d.displayName.size() <= 40
         && d.bio is string && d.bio.size() <= 160
+        && (!('prompt' in d) || (d.prompt is string && d.prompt.size() <= 80))   // soru kartı metni (Aşama 11)
         && d.avatarId is string && d.avatarId.matches('^a[0-9]{2}$')       // yalnızca hazır avatarlar
         && d.themeId is string && d.themeId.matches('^(t|p)_[a-z0-9_]{1,20}$')
         && d.privacy is map
@@ -848,6 +857,98 @@ service cloud.firestore {
     // =================================================================================
     // VARSAYILAN REDDET — Bu kural kaldırılmaz/gevşetilmez. Yukarıda adı geçmeyen her yol reddedilir.
     // =================================================================================
+    // =================================================================================
+    // Aşama 11 — Telemetri (İSTEMCİ BEYANI): client_sessions, client_events, message_telemetry, ip_bans
+    //  * IP/ülke/şehir/ISP bilgisi İSTEMCİDEN gelir (Spark'ta sunucu yok); doğrulanamaz ve sahtelenebilir → trust='client_reported'.
+    //  * Yalnızca ADMIN okur. Alıcı kullanıcı bu verileri ASLA göremez. Kayıtlar ~90 gün sonra TTL ile düşer.
+    // =================================================================================
+    function validTelemetryBody(d) {
+      return d.ip is string && d.ip.size() >= 3 && d.ip.size() <= 45
+        && d.country is string && d.country.size() <= 60
+        && d.city is string && d.city.size() <= 80
+        && d.isp is string && d.isp.size() <= 100
+        && d.deviceType in ['android', 'iphone', 'windows', 'mac', 'linux', 'other']
+        && d.os is string && d.os.size() <= 40
+        && d.browser is string && d.browser.size() <= 60
+        && d.screen is string && d.screen.size() <= 20;
+    }
+
+    match /client_sessions/{sid} {
+      allow read: if isAdmin();
+      allow create: if signedIn() && sid.size() >= 16 && sid.size() <= 40
+        && request.resource.data.keys().hasOnly(['uid', 'role', 'ip', 'country', 'city', 'isp', 'deviceType', 'os', 'browser',
+                                                 'screen', 'path', 'actions', 'firstSeen', 'lastSeen', 'trust', 'expireAt'])
+        && request.resource.data.keys().hasAll(['uid', 'role', 'ip', 'country', 'city', 'isp', 'deviceType', 'os', 'browser',
+                                                'screen', 'path', 'actions', 'firstSeen', 'lastSeen', 'trust', 'expireAt'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.role in ['visitor', 'user']
+        && validTelemetryBody(request.resource.data)
+        && request.resource.data.path is string && request.resource.data.path.size() <= 120
+        && request.resource.data.actions == 1
+        && request.resource.data.firstSeen == request.time && request.resource.data.lastSeen == request.time
+        && request.resource.data.trust == 'client_reported'
+        && expiresInAbout(request.resource.data.expireAt, 90);
+      allow update: if signedIn() && resource.data.uid == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['path', 'actions', 'lastSeen', 'role'])
+        && request.resource.data.path is string && request.resource.data.path.size() <= 120
+        && request.resource.data.actions is int && request.resource.data.actions >= resource.data.actions
+        && request.resource.data.actions <= resource.data.actions + 50
+        && request.resource.data.role in ['visitor', 'user']
+        && request.resource.data.lastSeen == request.time;
+      allow delete: if isAdmin() && recentAuth();   // log temizleme (audit kaydı istemci tarafında yazılır; okuma yolu gibi en iyi çaba)
+    }
+
+    match /client_events/{eventId} {
+      allow read: if isAdmin();
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['sessionId', 'uid', 'type', 'path', 'ts', 'expireAt'])
+        && request.resource.data.keys().hasAll(['sessionId', 'uid', 'type', 'path', 'ts', 'expireAt'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.sessionId is string && request.resource.data.sessionId.size() >= 16 && request.resource.data.sessionId.size() <= 40
+        && request.resource.data.type in ['page_view', 'register', 'login', 'message_sent', 'link_copy', 'share']
+        && request.resource.data.path is string && request.resource.data.path.size() <= 120
+        && request.resource.data.ts == request.time
+        && expiresInAbout(request.resource.data.expireAt, 90);
+      allow update: if false;
+      allow delete: if isAdmin() && recentAuth();
+    }
+
+    // Anonim mesajın gönderen telemetrisi: mesajla AYNI batch'te, yalnızca mesajın GÖNDERENİ oluşturabilir. Yalnızca admin okur.
+    match /message_telemetry/{messageId} {
+      allow read: if isAdmin();
+      allow create: if signedIn() && provider() == 'anonymous'
+        && existsAfter(/databases/$(database)/documents/messages/$(messageId))
+        && getAfter(/databases/$(database)/documents/messages/$(messageId)).data.senderSession == request.auth.uid
+        && request.resource.data.keys().hasOnly(['senderSession', 'ip', 'ipKey', 'country', 'city', 'isp', 'deviceType', 'os', 'browser',
+                                                 'screen', 'sentAt', 'trust', 'expireAt'])
+        && request.resource.data.keys().hasAll(['senderSession', 'ip', 'ipKey', 'country', 'city', 'isp', 'deviceType', 'os', 'browser',
+                                                'screen', 'sentAt', 'trust', 'expireAt'])
+        && request.resource.data.senderSession == request.auth.uid
+        && request.resource.data.ipKey is string && request.resource.data.ipKey.matches('^[0-9a-f]{64}$')
+        && validTelemetryBody(request.resource.data)
+        && request.resource.data.sentAt == request.time
+        && request.resource.data.trust == 'client_reported'
+        && expiresInAbout(request.resource.data.expireAt, 90)
+        // İstemci beyanlı IP engeli: engelli IP anahtarı ile mesaj batch'i REDDEDİLİR (kararlı saldırgan atlayabilir → SECURITY M).
+        && !exists(/databases/$(database)/documents/ip_bans/$(request.resource.data.ipKey));
+      allow update: if false;
+      allow delete: if isAdmin() && recentAuth();
+    }
+
+    // IP engel listesi: belge kimliği = SHA-256(ip). Herkes yalnızca KENDİ IP anahtarını tek tek sorgulayabilir (list yok).
+    match /ip_bans/{ipKey} {
+      allow get: if signedIn();
+      allow list: if isAdmin();
+      allow create: if adminCritical('ip_bans/' + ipKey) && ipKey.matches('^[0-9a-f]{64}$')
+        && request.resource.data.keys().hasOnly(['ip', 'reason', 'bannedAt', 'adminUid', 'auditId'])
+        && request.resource.data.keys().hasAll(['ip', 'reason', 'bannedAt', 'adminUid', 'auditId'])
+        && request.resource.data.ip is string && request.resource.data.ip.size() <= 45
+        && request.resource.data.reason is string && request.resource.data.reason.size() <= 200
+        && request.resource.data.bannedAt == request.time && request.resource.data.adminUid == request.auth.uid;
+      allow update: if false;
+      allow delete: if isAdmin() && recentAuth();
+    }
+
     match /{document=**} {
       allow read, write: if false;
     }

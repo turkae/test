@@ -32,3 +32,13 @@ export function pickRandomQuestion(exceptId?: string, rnd: () => number = Math.r
   const pool = QUESTIONS.length > 1 ? QUESTIONS.filter((q) => q.id !== exceptId) : QUESTIONS;
   return pool[Math.min(pool.length - 1, Math.floor(rnd() * pool.length))]!;
 }
+
+export const PROMPT_MAX = 80;
+/** Soru kartı hazır metinleri (sahibi seçer ya da kendi metnini yazar). */
+export const PROMPT_PRESETS: readonly { tr: string; en: string }[] = [
+  { tr: "Bana anonim bir mesaj gönder!", en: "Send me an anonymous message!" },
+  { tr: "Hakkımda en dürüst düşüncen ne?", en: "What's your most honest thought about me?" },
+  { tr: "Bana itiraf etmek istediğin bir şey var mı?", en: "Is there something you want to confess to me?" },
+  { tr: "Bende en çok neyi merak ediyorsun?", en: "What are you most curious about me?" },
+];
+export const cardPrompt = (prompt: string | undefined, locale: "tr" | "en"): string => (prompt && prompt.trim() ? prompt.trim() : PROMPT_PRESETS[0]![locale]);

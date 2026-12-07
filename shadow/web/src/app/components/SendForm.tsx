@@ -7,6 +7,7 @@ import { pickRandomQuestion, type Question } from "../../shared/domain/questions
 import { getLocale, t, tf } from "../../shared/i18n";
 import { MessageError } from "../../shared/messages/errors";
 import { sendMessage } from "../../shared/messages/messageService";
+import { isIpBanned, logEvent, lookupNet, messageTelemetryDoc } from "../../shared/telemetry/telemetryService";
 import { Alert, Button, messageErrorText } from "./ui";
 
 const EMOJIS = ["😀", "😂", "😍", "🥺", "😮", "🔥", "💜", "👍"];
@@ -39,10 +40,15 @@ export function SendForm({ senderDeps, target }: { senderDeps: Deps; target: Pub
     setPhase("sending"); setError(null);
     const q = new URLSearchParams(window.location.search);
     try {
+      // Telemetri (İSTEMCİ BEYANI; yalnızca admin görür): IP/cihaz özeti + yönetici IP engeli ön denetimi.
+      const net = await lookupNet();
+      if (await isIpBanned(senderDeps, net.ip)) throw new MessageError("ip-banned");
+      const tel = await messageTelemetryDoc(senderDeps.auth.currentUser?.uid ?? "");
       await sendMessage(senderDeps, {
-        recipientUid: target.uid, body, ...(question ? { questionId: question.id } : {}),
+        recipientUid: target.uid, body, ...(question ? { questionId: question.id } : {}), ...(tel ? { telemetry: tel.data } : {}),
         hints: detectHints({ userAgent: navigator.userAgent, screenWidth: window.innerWidth, referrer: document.referrer, utmSource: q.get("utm_source") ?? q.get("ref") }),
       });
+      void logEvent(senderDeps, "visitor", "message_sent", "/u/:profil");
       setPhase("sent"); setBody(""); setQuestion(null);
     } catch (x) {
       setPhase("idle"); setError(messageErrorText(x));
@@ -53,12 +59,12 @@ export function SendForm({ senderDeps, target }: { senderDeps: Deps; target: Pub
   if (phase === "sent") {
     return (
       <section className="sh-card stack" data-testid="send-done">
-        <h3>{t("send.sent.title")}</h3>
+        <h3>{t("public.sentTitle")} 🎉</h3>
         <p>{t("send.sent.body")}</p>
         <div className="cta-box">
           <strong>{t("send.cta.title")}</strong>
           <p className="sh-muted">{t("send.cta.body")}</p>
-          <Link to="/app/register" className="btn btn-primary">{t("send.cta.button")}</Link>
+          <Link to="/app/register" className="btn btn-primary btn-block">{t("send.cta.button")}</Link>
         </div>
         <Button variant="ghost" type="button" onClick={() => setPhase("idle")}>{t("send.again")}</Button>
       </section>

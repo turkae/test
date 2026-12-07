@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { TabBar } from "../components/Chrome";
+import { useInbox } from "../inbox/InboxContext";
 import { Link, Navigate } from "react-router-dom";
 import type { Deps } from "../../shared/auth/accountService";
 import type { Account } from "../../shared/domain/types";
@@ -6,7 +8,7 @@ import { questionText } from "../../shared/domain/questions";
 import { getLocale, t, tf, type MessageKey } from "../../shared/i18n";
 import { MessageError } from "../../shared/messages/errors";
 import {
-  blockSender, deleteMessage, markRead, replyToMessage, reportMessage, REPORT_REASONS, setArchived, setFavorite, subscribeInbox,
+  blockSender, deleteMessage, markRead, replyToMessage, reportMessage, REPORT_REASONS, setArchived, setFavorite,
   unblockSender, type MessageView, type ReportReason,
 } from "../../shared/messages/messageService";
 import { renderStoryCard, shareOrDownload } from "../../shared/share/storyCard";
@@ -33,8 +35,7 @@ export function InboxPage() {
 
 function Inbox({ deps, account, unverified }: { deps: Deps; account: Account; unverified: boolean }) {
   const uid = account.uid;
-  const [msgs, setMsgs] = useState<MessageView[] | null>(null);
-  const [loadErr, setLoadErr] = useState<string | null>(null);
+  const { msgs, error: loadErr } = useInbox();
   const [tab, setTab] = useState<Tab>("inbox");
   const [selected, setSelected] = useState<string | null>(null);
   const readTried = useRef(new Set<string>());
@@ -50,8 +51,6 @@ function Inbox({ deps, account, unverified }: { deps: Deps; account: Account; un
     setHintsLocked(false);
     return subscribeSenderHints(deps, uid, setHints, () => setHintsLocked(true), () => {});
   }, [deps, uid, account.premium]);
-
-  useEffect(() => subscribeInbox(deps, uid, (m) => { setMsgs(m); setLoadErr(null); }, (e) => setLoadErr(messageErrorText(e))), [deps, uid]);
 
   const shown = useMemo(() => (msgs ?? []).filter((m) => (tab === "inbox" ? !m.archived : tab === "favorites" ? m.favorite : m.archived))
     .filter((m) => fStatus === "all" || (fStatus === "unread" ? !m.read : !!m.reply))
@@ -70,6 +69,7 @@ function Inbox({ deps, account, unverified }: { deps: Deps; account: Account; un
 
   return (
     <div className="stack">
+      <TabBar />
       <section className="sh-card stack">
         <div className="row" style={{ justifyContent: "space-between" }}>
           <h2 style={{ margin: 0 }}>{t("inbox.title")} {account.premium ? <small className="sh-badge" data-testid="premium-badge">{t("common.premiumBadge")}</small> : null}</h2>
@@ -113,7 +113,9 @@ function Inbox({ deps, account, unverified }: { deps: Deps; account: Account; un
           {shown.map((m) => (
             <li key={m.id}>
               <button className={`msg-item${m.id === selected ? " on" : ""}${m.read ? "" : " unread"}`} data-testid="inbox-item" onClick={() => setSelected(m.id)}>
+                <span className={`envelope${m.read ? "" : " new"}`} aria-hidden="true">{m.read ? "💌" : "✉️"}</span>
                 {!m.read ? <span className="dot" aria-label={t("inbox.new")} /> : null}
+                {!m.read ? <span className="msg-new">{t("inbox.newMsg")}</span> : null}
                 <span className="msg-snippet">{m.modStatus === "removed" ? t("inbox.removed") : m.body}</span>
                 <span className="msg-meta">{m.favorite ? "★ " : ""}{m.reply ? "↩ " : ""}{m.senderBlocked ? `⛔ ${t("inbox.blocked")} · ` : ""}{fmt(m.createdAt)}</span>
               </button>

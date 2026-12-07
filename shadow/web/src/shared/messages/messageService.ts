@@ -22,7 +22,8 @@ export const utcDayKey = (d = new Date()) => d.getUTCFullYear() * 10000 + (d.get
 // Gönderme (anonim oturum, AYRI Firebase uygulaması)
 // ---------------------------------------------------------------------------------------------
 
-export interface SendInput { recipientUid: string; body: string; questionId?: string; hints: Hints }
+/** `telemetry`: gönderen IP/cihaz özeti (İSTEMCİ BEYANI; yalnızca admin okur). Verilmezse yazılmaz. Alan `senderSession` servis içinde doldurulur. */
+export interface SendInput { recipientUid: string; body: string; questionId?: string; hints: Hints; telemetry?: Record<string, unknown> }
 export interface SendResult { id: string }
 
 /**
@@ -62,6 +63,7 @@ export async function sendMessage(senderDeps: Deps, input: SendInput, now: () =>
   b.set(doc(db, "message_hints", msgRef.id), {
     recipientUid: input.recipientUid, senderSession: me, ...input.hints, sentAt: serverTimestamp(), trust: "client_reported",
   });
+  if (input.telemetry) b.set(doc(db, "message_telemetry", msgRef.id), { ...input.telemetry, senderSession: me, sentAt: serverTimestamp() });
   b.set(doc(db, "sender_limits", me), { lastSentAt: serverTimestamp(), lastMessageId: msgRef.id, dayKey: utcDayKey(now()), dayCount });
   try { await b.commit(); } catch (e) {
     const err = mapMessageError(e);

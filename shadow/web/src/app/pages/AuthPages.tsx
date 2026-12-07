@@ -4,7 +4,8 @@ import { completeRegistration, loginWithEmail, registerWithEmail, requestPasswor
 import { t } from "../../shared/i18n";
 import { useLocale } from "../../shared/i18n/useLocale";
 import { useAuth } from "../auth/AuthContext";
-import { Alert, Button, Field, errorText } from "../components/ui";
+import { Alert, AvatarPicker, Button, Field, errorText } from "../components/ui";
+import { logEvent } from "../../shared/telemetry/telemetryService";
 
 function Unconfigured() {
   return <section className="sh-card"><h2>{t("unconfigured.title")}</h2><Alert kind="info">{t("unconfigured.body")}</Alert></section>;
@@ -20,7 +21,7 @@ export function LoginPage() {
   const submit = async (e: FormEvent) => {
     e.preventDefault(); if (!deps) return;
     setBusy(true); setErr(null);
-    try { await loginWithEmail(deps, email, password); await refresh(); nav("/app/me"); } catch (x) { setErr(errorText(x)); } finally { setBusy(false); }
+    try { await loginWithEmail(deps, email, password); void logEvent(deps, "user", "login", "/app/login"); await refresh(); nav("/app/me"); } catch (x) { setErr(errorText(x)); } finally { setBusy(false); }
   };
   return (
     <section className="sh-card auth-card">
@@ -42,6 +43,7 @@ export function RegisterPage() {
   const { locale } = useLocale();
   const nav = useNavigate();
   const [f, setF] = useState({ email: "", password: "", username: "", displayName: "" });
+  const [avatarId, setAvatarId] = useState("a01");
   const [consent, setConsent] = useState(false);
   const [err, setErr] = useState<string | null>(null); const [busy, setBusy] = useState(false);
   if (phase === "unconfigured") return <Unconfigured />;
@@ -52,19 +54,20 @@ export function RegisterPage() {
     e.preventDefault(); if (!deps) return;
     if (!consent) { setErr(t("err.consent")); return; }
     setBusy(true); setErr(null);
-    try { await registerWithEmail(deps, { ...f, locale }); await refresh(); nav("/app/me"); } catch (x) { setErr(errorText(x)); } finally { setBusy(false); }
+    try { await registerWithEmail(deps, { ...f, displayName: f.displayName.trim() || f.username, locale, avatarId }); void logEvent(deps, "user", "register", "/app/register"); await refresh(); nav("/app/me"); } catch (x) { setErr(errorText(x)); } finally { setBusy(false); }
   };
   return (
     <section className="sh-card auth-card">
       <h2>{t("auth.register.title")}</h2>
       <form onSubmit={submit} noValidate>
         <Field label={t("auth.username")} hint={t("auth.usernameHint")} autoComplete="username" autoCapitalize="none" value={f.username} onChange={set("username")} required />
-        <Field label={t("auth.displayName")} value={f.displayName} onChange={set("displayName")} maxLength={40} required />
+        <div className="f-field"><strong>{t("welcome.pickAvatar")}</strong><AvatarPicker value={avatarId} onChange={setAvatarId} /></div>
+        <Field label={t("auth.displayName")} value={f.displayName} onChange={set("displayName")} maxLength={40} placeholder={f.username} required />
         <Field label={t("auth.email")} type="email" autoComplete="email" value={f.email} onChange={set("email")} required />
         <Field label={t("auth.password")} hint={t("auth.passwordHint")} type="password" autoComplete="new-password" value={f.password} onChange={set("password")} required />
         <label className="consent"><input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} /> <span>{t("auth.register.consent")} <Link to="/app/privacy" target="_blank">{t("auth.register.consentLink")}</Link></span></label>
         {err ? <Alert>{err}</Alert> : null}
-        <Button type="submit" disabled={busy}>{busy ? t("common.loading") : t("auth.register.submit")}</Button>
+        <Button type="submit" className="btn-block" disabled={busy}>{busy ? t("common.loading") : t("auth.register.submit")}</Button>
       </form>
       <p className="sh-muted">{t("auth.register.haveAccount")} <Link to="/app/login">{t("nav.login")}</Link></p>
     </section>

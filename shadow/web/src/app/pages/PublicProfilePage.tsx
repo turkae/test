@@ -6,8 +6,10 @@ import { getFirebaseAuth, getSenderAuth, getSenderDb } from "../../shared/fireba
 import { detectHints } from "../../shared/domain/hints";
 import { recordVisit } from "../../shared/analytics/visitService";
 import { t } from "../../shared/i18n";
-import { themeAccent } from "../../shared/domain/validators";
-import { Alert, Avatar } from "../components/ui";
+import { Alert } from "../components/ui";
+import { QuestionCard } from "../components/QuestionCard";
+import { cardPrompt } from "../../shared/domain/questions";
+import { getLocale } from "../../shared/i18n";
 import { SendForm } from "../components/SendForm";
 
 /**
@@ -49,11 +51,12 @@ export function PublicProfilePage() {
   const { profile, username: name } = state.profile;
   return (
     <div className="stack">
-      <section className="sh-card profile-head" data-testid="profile-head" data-theme={profile.themeId} style={{ borderColor: themeAccent(profile.themeId), boxShadow: `0 0 24px ${themeAccent(profile.themeId)}44` }}>
-        <Avatar id={profile.avatarId} size={96} />
-        <div><h2>{profile.displayName}</h2><div className="sh-muted">@{name}</div></div>
-        {profile.bio ? <p className="bio">{profile.bio}</p> : null}
-      </section>
+      <div data-testid="profile-head" data-theme={profile.themeId}>
+        <QuestionCard username={name} avatarId={profile.avatarId} prompt={cardPrompt(profile.prompt, getLocale())} themeId={profile.themeId}>
+          <div className="qcard-name">{profile.displayName}</div>
+          {profile.bio ? <p className="qcard-bio">{profile.bio}</p> : null}
+        </QuestionCard>
+      </div>
       {profile.privacy.acceptingMessages && senderDeps
         ? <SendForm senderDeps={senderDeps} target={state.profile} />
         : <section className="sh-card" data-testid="closed"><h3>{t("public.closed.title")}</h3><Alert kind="info">{t("public.closed.body")}</Alert></section>}

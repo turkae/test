@@ -1,13 +1,54 @@
-.app-shell { max-width: 720px; margin: 0 auto; padding: 4rem 1.25rem; display: grid; gap: 1.5rem; }
-.app-brand { font-size: clamp(2.6rem, 9vw, 4.5rem); letter-spacing: .12em; font-weight: 800; margin: 0; }
-.app-slogan { letter-spacing: .3em; font-size: .8rem; }
+/* ===== Aşama 11: NGL akıcılığında, mobil öncelikli, masaüstünde ortalanmış telefon çerçevesi ===== */
+html, body, #root { min-height: 100dvh; }
+body { overflow-x: hidden; }
+.stage { min-height: 100dvh; display: flex; justify-content: center; align-items: flex-start; padding: 0; }
+.phone { width: 100%; max-width: 440px; min-height: 100dvh; margin: 0 auto; padding: 1rem 1rem 2rem; display: flex; flex-direction: column; gap: 1rem; position: relative; overflow-wrap: anywhere; }
+@media (min-width: 600px) {
+  body { background: radial-gradient(900px 500px at 50% 0%, #3b1473, #08040f 70%) fixed; }
+  .stage { padding: 2rem 1rem; }
+  .phone { min-height: min(880px, calc(100dvh - 4rem)); border: 1px solid #3a2466; border-radius: 36px; background: linear-gradient(180deg, #120a1f, #0a0514 60%); box-shadow: 0 0 0 6px #0d0718, 0 30px 90px rgba(178, 75, 255, .28), inset 0 0 60px rgba(34, 211, 238, .04); padding: 1.25rem 1.25rem 2rem; }
+}
+.app-foot { text-align: center; letter-spacing: .3em; font-size: .65rem; margin-top: auto; padding-top: 1.5rem; }
+.center { text-align: center; justify-items: center; }
+.btn-block { display: block; width: 100%; text-align: center; }
 
-.hdr { display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; }
-.hdr-brand { font-weight: 800; letter-spacing: .12em; text-decoration: none; }
-.hdr-nav { display: flex; gap: .9rem; align-items: center; flex-wrap: wrap; }
-.hdr-nav a { text-decoration: none; }
-.lang { background: none; border: 1px solid var(--sh-border); color: var(--sh-muted); border-radius: 8px; padding: .2rem .5rem; cursor: pointer; }
-.app-brand { font-size: clamp(1.8rem, 6vw, 2.8rem); }
+.hdr { display: flex; align-items: center; justify-content: space-between; gap: .75rem; position: relative; }
+.hdr-brand { font-weight: 800; letter-spacing: .14em; text-decoration: none; font-size: 1.25rem; }
+.hdr-actions { display: flex; align-items: center; gap: .5rem; }
+.hdr-link { font-weight: 600; text-decoration: none; }
+.lang, .icon-btn { background: rgba(255,255,255,.04); border: 1px solid var(--sh-border); color: var(--sh-muted); border-radius: 999px; min-width: 2.4rem; height: 2.4rem; padding: 0 .7rem; cursor: pointer; font: inherit; }
+.icon-btn { font-size: 1.1rem; color: var(--sh-text); }
+.menu-sheet { position: absolute; right: 0; top: 3rem; z-index: 20; display: grid; gap: .25rem; min-width: 12rem; padding: .6rem; background: #150b26; border: 1px solid #3a2466; border-radius: 18px; box-shadow: 0 18px 40px rgba(0,0,0,.6); }
+.menu-sheet a { padding: .55rem .75rem; border-radius: 10px; text-decoration: none; color: var(--sh-text); }
+.menu-sheet a:hover { background: rgba(178,75,255,.18); }
+.banner { background: linear-gradient(90deg, rgba(34,211,238,.15), rgba(178,75,255,.18)); border: 1px solid #3a2466; border-radius: 12px; padding: .6rem .9rem; font-size: .9rem; }
+
+/* OYNA | GELEN KUTUSU */
+.seg { display: grid; grid-template-columns: 1fr 1fr; background: rgba(255,255,255,.05); border: 1px solid var(--sh-border); border-radius: 999px; padding: 4px; gap: 4px; }
+.seg-tab { text-align: center; padding: .6rem .5rem; border-radius: 999px; text-decoration: none; color: var(--sh-muted); font-weight: 800; letter-spacing: .06em; font-size: .85rem; display: inline-flex; justify-content: center; align-items: center; gap: .4rem; }
+.seg-tab.on { background: linear-gradient(135deg, var(--sh-purple-neon), #6d28ff); color: #fff; box-shadow: 0 6px 20px rgba(178,75,255,.45); }
+.seg-badge { background: #ff3b6b; color: #fff; border-radius: 999px; min-width: 1.3rem; height: 1.3rem; display: inline-grid; place-items: center; font-size: .7rem; padding: 0 .3rem; }
+
+/* Soru kartı (NGL) */
+.qcard { --accent: #b24bff; position: relative; border-radius: 28px; padding: 1.5rem 1.25rem 1.25rem; display: grid; gap: 1rem; justify-items: center; text-align: center; color: #fff;
+  background: radial-gradient(120% 90% at 50% 0%, color-mix(in srgb, var(--accent) 55%, #1a0a33), #0c0618 85%); border: 1px solid color-mix(in srgb, var(--accent) 60%, #0000); box-shadow: 0 18px 50px color-mix(in srgb, var(--accent) 35%, #0000); }
+.qcard-top { display: grid; justify-items: center; gap: .5rem; }
+.qcard-top .avatar { border: 3px solid rgba(255,255,255,.85); border-radius: 50%; padding: 0; background: #0000; }
+.qcard-top svg rect { rx: 32; }
+.qcard-user { font-weight: 700; opacity: .85; letter-spacing: .02em; }
+.qcard-prompt { font-size: clamp(1.4rem, 6vw, 1.9rem); font-weight: 800; margin: 0; text-shadow: 0 2px 14px rgba(0,0,0,.45); }
+.qcard-name { font-weight: 700; }
+.qcard-bio { margin: 0; opacity: .85; font-size: .95rem; }
+.qcard-style { background: rgba(0,0,0,.35); border: 1px solid rgba(255,255,255,.25); color: #fff; border-radius: 999px; padding: .45rem .9rem; cursor: pointer; font: inherit; font-size: .85rem; }
+.qcard-editor { width: 100%; text-align: left; background: rgba(0,0,0,.35); border-radius: 18px; padding: 1rem; }
+.chip-row { display: flex; flex-wrap: wrap; gap: .4rem; }
+.chip { background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.2); color: #fff; border-radius: 999px; padding: .4rem .8rem; cursor: pointer; font: inherit; font-size: .85rem; text-align: left; }
+.chip.on { background: #fff; color: #1a0a33; }
+.share-steps h3 { margin: 0; font-size: 1rem; }
+
+/* Gelen kutusu zarfları */
+.envelope { font-size: 1.6rem; grid-row: span 2; align-self: center; }
+.msg-new { color: #ff3b6b; font-weight: 800; }
 .stack { display: grid; gap: 1rem; }
 .row { display: flex; gap: .6rem; flex-wrap: wrap; align-items: center; }
 .auth-card { max-width: 460px; }
@@ -62,3 +103,19 @@
 .notice-box { border: 1px solid var(--sh-border); border-radius: 12px; padding: .8rem; display: grid; gap: .5rem; }
 .f-field select { background: var(--sh-black); color: var(--sh-text); border: 1px solid var(--sh-border); border-radius: 10px; padding: .6rem .75rem; font: inherit; }
 .empty { display: grid; gap: .4rem; }
+
+/* Mesaj kartları (zarf) ve genel yumuşatma */
+.msg-item { grid-template-columns: auto 1fr; column-gap: .8rem; align-items: center; border-radius: 18px; padding: .8rem 1rem; background: rgba(255,255,255,.04); }
+.msg-item.unread { background: linear-gradient(135deg, rgba(255,59,107,.16), rgba(178,75,255,.14)); border-left-width: 1px; border-color: rgba(255,59,107,.55); }
+.msg-item > .msg-snippet, .msg-item > .msg-meta, .msg-item > .msg-new { grid-column: 2; }
+.msg-snippet { font-weight: 600; }
+.btn { border-radius: 999px; padding: .7rem 1.2rem; }
+.btn-ghost { background: rgba(255,255,255,.04); }
+.sh-card { border-radius: 24px; }
+.f-field input, .f-field textarea, .f-field select { width: 100%; max-width: 100%; }
+.avatar-grid { grid-template-columns: repeat(auto-fill, minmax(48px, 1fr)); }
+img, svg { max-width: 100%; }
+.row { min-width: 0; }
+code.link-box { overflow-wrap: anywhere; }
+@media (max-width: 380px) { .qcard-prompt { font-size: 1.25rem; } .phone { padding: .75rem; } }
+.hdr-h1 { margin: 0; font-size: 1rem; }

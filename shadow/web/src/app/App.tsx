@@ -2,7 +2,9 @@ import { Route, Routes } from "react-router-dom";
 import { FirebaseStatus } from "../shared/ui/FirebaseStatus";
 import { t } from "../shared/i18n";
 import { AuthProvider } from "./auth/AuthContext";
-import { Header } from "./components/Chrome";
+import { Announcement, Header } from "./components/Chrome";
+import { InboxProvider } from "./inbox/InboxContext";
+import { TelemetryTracker } from "./TelemetryTracker";
 import { Landing } from "./pages/Landing";
 import { ForgotPage, LoginPage, RegisterPage } from "./pages/AuthPages";
 import { MePage } from "./pages/MePage";
@@ -21,10 +23,12 @@ import { NotFound } from "./pages/NotFound";
 export function App() {
   return (
     <AuthProvider>
-      <main className="app-shell">
+      <InboxProvider>
+      <TelemetryTracker />
+      <div className="stage">
+      <main className="app-shell phone">
         <Header />
-        <h1 className="app-brand sh-neon">{t("brand.name")}</h1>
-        <div className="app-slogan sh-muted">{t("brand.slogan")}</div>
+        <Announcement />
         <Routes>
           <Route path="/" element={<Landing />} />
           <Route path="/app/login" element={<LoginPage />} />
@@ -39,11 +43,15 @@ export function App() {
           <Route path="/app/settings" element={<SettingsPage />} />
           <Route path="/app/privacy" element={<PrivacyPage />} />
           <Route path="/app/*" element={<NotFound />} />
+          <Route path="/u/:username" element={<PublicProfilePage />} />
           <Route path="/:username" element={<PublicProfilePage />} />
           <Route path="*" element={<NotFound />} />
         </Routes>
         <FirebaseStatus />
+        <footer className="app-foot sh-muted">{t("brand.slogan")}</footer>
       </main>
+      </div>
+      </InboxProvider>
     </AuthProvider>
   );
 }

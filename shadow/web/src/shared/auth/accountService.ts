@@ -30,7 +30,7 @@ function assertUsername(input: string): string {
 // Kayıt / giriş
 // ---------------------------------------------------------------------------------------------
 
-export interface RegisterInput { email: string; password: string; username: string; displayName: string; locale: "tr" | "en" }
+export interface RegisterInput { email: string; password: string; username: string; displayName: string; locale: "tr" | "en"; avatarId?: string }
 export interface RegisterResult { uid: string; verificationSent: boolean }
 
 /**
@@ -51,7 +51,9 @@ export async function registerWithEmail(deps: Deps, input: RegisterInput): Promi
   } catch (e) { throw mapFirebaseError(e); }
 
   try {
-    await createAccountDocs(deps, user.uid, { username: input.username.trim(), usernameLower: username, displayName: input.displayName.trim(), locale: input.locale });
+    // Yönetici yeni kayıtları kapattıysa (admin_settings/public.registrationsOpen=false) rules zaten reddeder; kullanıcıya net neden verilir.
+    if (!(await registrationsOpen(deps))) throw new AccountError("registrations-closed");
+    await createAccountDocs(deps, user.uid, { username: input.username.trim(), usernameLower: username, displayName: input.displayName.trim(), locale: input.locale, ...(input.avatarId ? { avatarId: input.avatarId } : {}) });
   } catch (e) {
     await rollbackAuth(deps, user);
     throw e;
@@ -61,11 +63,16 @@ export async function registerWithEmail(deps: Deps, input: RegisterInput): Promi
   return { uid: user.uid, verificationSent };
 }
 
+/** Okunamazsa/yoksa açık sayılır (asıl zorlama kurallardadır). */
+export async function registrationsOpen(deps: Deps): Promise<boolean> {
+  try { const s = await getDoc(doc(deps.db, "admin_settings", "public")); return !s.exists() || (s.data() as { registrationsOpen?: boolean }).registrationsOpen !== false; } catch { return true; }
+}
+
 async function rollbackAuth(deps: Deps, user: User) {
   try { await deleteUser(user); } catch { try { await signOut(deps.auth); } catch { /* yoksay */ } }
 }
 
-export interface NewAccountData { username: string; usernameLower: string; displayName: string; locale: "tr" | "en" }
+export interface NewAccountData { username: string; usernameLower: string; displayName: string; locale: "tr" | "en"; avatarId?: string }
 
 /** users + usernames + profiles belgelerini tek batch'te oluşturur (kayıt ve "kaydı tamamla" için ortak). */
 export async function createAccountDocs(deps: Deps, uid: string, d: NewAccountData): Promise<void> {
@@ -77,7 +84,7 @@ export async function createAccountDocs(deps: Deps, uid: string, d: NewAccountDa
   });
   b.set(doc(deps.db, "usernames", d.usernameLower), { uid, createdAt: serverTimestamp() });
   b.set(doc(deps.db, "profiles", uid), {
-    displayName: d.displayName, bio: "", avatarId: "a01", themeId: "t_default", privacy: DEFAULT_PRIVACY,
+    displayName: d.displayName, bio: "", avatarId: d.avatarId && isValidAvatar(d.avatarId) ? d.avatarId : "a01", themeId: "t_default", privacy: DEFAULT_PRIVACY,
     createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
   });
   try { await b.commit(); } catch (e) {
@@ -160,12 +167,13 @@ export async function loadAccount(deps: Deps, uid: string): Promise<Account | nu
 // Profil
 // ---------------------------------------------------------------------------------------------
 
-export interface ProfileUpdate { displayName?: string; bio?: string; avatarId?: string; themeId?: string; privacy?: PrivacySettings }
+export interface ProfileUpdate { displayName?: string; bio?: string; avatarId?: string; themeId?: string; privacy?: PrivacySettings; prompt?: string }
 
 export async function updateProfile(deps: Deps, uid: string, u: ProfileUpdate): Promise<void> {
   if (u.displayName !== undefined && !validateDisplayName(u.displayName)) throw new AccountError("invalid-display-name");
   if (u.bio !== undefined && !validateBio(u.bio)) throw new AccountError("invalid-bio");
   if (u.avatarId !== undefined && !isValidAvatar(u.avatarId)) throw new AccountError("invalid-avatar");
+  if (u.prompt !== undefined && [...u.prompt].length > 80) throw new AccountError("invalid-bio");
   try {
     await updateDoc(doc(deps.db, "profiles", uid), { ...u, ...(u.displayName ? { displayName: u.displayName.trim() } : {}), updatedAt: serverTimestamp() });
   } catch (e) {

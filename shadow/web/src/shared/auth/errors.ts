@@ -2,7 +2,7 @@ export type AccountErrorCode =
   | "invalid-email" | "weak-password" | "email-in-use" | "username-taken" | "username-empty" | "username-format"
   | "username-reserved" | "invalid-display-name" | "invalid-bio" | "invalid-avatar" | "invalid-credentials"
   | "too-many-requests" | "network" | "requires-recent-login" | "cooldown" | "premium-required"
-  | "account-blocked" | "profile-missing" | "not-signed-in" | "permission" | "unknown";
+  | "registrations-closed" | "account-blocked" | "profile-missing" | "not-signed-in" | "permission" | "unknown";
 
 export class AccountError extends Error {
   constructor(public readonly code: AccountErrorCode, message?: string, public readonly cause?: unknown) {

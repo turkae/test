@@ -33,6 +33,8 @@ export interface ProfileDoc {
   avatarId: string;
   themeId: string;
   privacy: PrivacySettings;
+  /** Soru kartı metni (≤80). Yoksa varsayılan gösterilir. */
+  prompt?: string;
   createdAt: Timestamp;
   updatedAt: Timestamp;
 }

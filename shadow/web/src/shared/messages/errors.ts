@@ -3,6 +3,7 @@ import { AccountError, mapFirebaseError } from "../auth/errors";
 export type MessageErrorCode =
   | "empty" | "too-long" | "profanity" | "link" | "contact" | "repeat"      // içerik denetimi
   | "cooldown" | "daily-limit"                                               // istemci hız sınırı ön denetimi
+  | "ip-banned"                                                               // yönetici bu IP'yi engellemiş (istemci beyanlı; bkz. SECURITY M)
   | "closed"                                                                  // alıcı mesaj kabul etmiyor / hesap görünmez
   | "denied"                                                                  // kurallar reddetti (engelli, sınır, vb. — ayrıntı VERİLMEZ)
   | "not-found" | "already-reported" | "invalid-reply" | "invalid-report"
