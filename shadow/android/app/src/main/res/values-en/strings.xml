@@ -132,7 +132,7 @@
     <string name="err_already_reported">You already reported this message.</string>
     <string name="err_message_not_found">Message not found.</string>
     <string name="visitors_title">Who looked?</string>
-    <string name="visitors_untrusted">This data is UNVERIFIED information reported by the visitor's browser (client-reported). It is not an exact count or personal information.</string>
+    <string name="visitors_untrusted">This data is UNVERIFIED information reported by the visitor\'s browser (client-reported). It is not an exact count or personal information.</string>
     <string name="visitors_no_identity">Who looked is neither shown nor collected: no IP, location or device fingerprint is kept; only coarse categories and daily counts.</string>
     <string name="visitors_locked_title">This feature requires Premium</string>
     <string name="visitors_locked_body">Visitor statistics are tied to Premium. Premium is granted only by an administrator; in a development/test environment an admin can enable it. You cannot enable it yourself from account settings.</string>

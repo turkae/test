@@ -135,7 +135,7 @@
     <string name="visitors_untrusted">Bu veriler ziyaretçinin tarayıcısının bildirdiği, DOĞRULANMAMIŞ bilgilerdir (istemci beyanı). Kesin sayı veya kişi bilgisi değildir.</string>
     <string name="visitors_no_identity">Kimin baktığı gösterilmez ve toplanmaz: IP, konum veya cihaz parmak izi tutulmaz; yalnızca kaba kategoriler ve günlük sayılar.</string>
     <string name="visitors_locked_title">Bu özellik Premium gerektirir</string>
-    <string name="visitors_locked_body">Ziyaretçi istatistikleri Premium'a bağlıdır. Premium yetkisi yalnızca yönetici tarafından tanımlanır; geliştirme/test ortamında yönetici açabilir. Hesap ayarlarından kendin açamazsın.</string>
+    <string name="visitors_locked_body">Ziyaretçi istatistikleri Premium\'a bağlıdır. Premium yetkisi yalnızca yönetici tarafından tanımlanır; geliştirme/test ortamında yönetici açabilir. Hesap ayarlarından kendin açamazsın.</string>
     <string name="visitors_tracking_off">Ziyaret kaydı kapalı: Gizlilik ayarlarında kapattığın için yeni ziyaretler kaydedilmez.</string>
     <string name="visitors_truncated">Çok fazla kayıt var; yalnızca bir bölümü hesaba katıldı.</string>
     <string name="visitors_total">Toplam (saklanan)</string>
