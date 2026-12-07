@@ -43,3 +43,10 @@ Aşağıdakiler Firebase hesabı gerektirdiği için otomatik yapılamaz. Bunlar
    ve `VITE_USE_EMULATORS=true` ile web'i başlatın.
 6. Doğrulama: web'de kayıt → profil → kullanıcı adı değiştir; aynı e-posta/şifreyle Android'de giriş → aynı profil görünmeli.
    (Bu iki platformlu canlı akış bu depoda **denenmedi**: canlı Firebase projesi yok; yalnızca emülatör ve birim testleri çalıştırıldı.)
+
+### "Kim baktı?" ekranını denemek (Aşama 5)
+Ekran Premium kapısının arkasındadır ve **kullanıcı kendini yükseltemez**. Denemek için yalnızca yönetici (Console) şunlardan birini yapar:
+(a) geliştirme projesinde `admin_settings/public` → `environment = development`, `premiumDevMode = true`; veya
+(b) `premium_entitlements/{uid}` belgesi oluşturur (`active=true, source=dev, plan=premium, grantedAt, expiresAt=null, updatedAt, auditId`).
+Üretim projesinde (a) etkisizdir. Ziyaret kayıtları için `visits.expireAt` TTL ilkesini açın (adım 11).
+

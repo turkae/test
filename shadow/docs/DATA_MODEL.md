@@ -122,6 +122,7 @@ IP, kesin konum, user-agent, parmak izi alanı **yazılamaz** (alan beyaz listes
 - Profil sahibi `trackVisits=false` yaparsa veya hesap aktif değilse kayıt yazılamaz.
 - **G/L:** admin; **Premium** profil sahibi (yalnızca kendi profili). **C:** her oturum (kendi profili hariç). **U:** ziyaretçi (sayaç +1 ve ≥30 sn; süre artarak). **D:** profil sahibi.
 - Sınır: sahte oturumlarla ziyaret şişirilebilir (bkz. SECURITY.md).
+- **Aşama 5 kullanımı:** web profil sayfası kaydı yazar (`visitorSession` = anonim oturum, `visitorUid` yazılmaz); sahibi (Premium) `where profileUid == uid` sorgusuyla okur. `analytics_daily` bu aşamada kullanılmadı.
 
 ### `analytics_daily/{scope}_{yyyymmdd}`
 `scope` (`global` veya profil UID), `dayKey`, `visits`, `uniqueVisitors`, `messages`, `registrations`, `computedAt`, `computedBy`, `trust='client_derived'`.

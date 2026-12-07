@@ -3,6 +3,8 @@ package com.shadow.app.di
 import com.shadow.app.data.firebase.FirebaseAccountRepository
 import com.shadow.app.data.firebase.FirebaseBackendConfigRepository
 import com.shadow.app.data.firebase.FirebaseMessageRepository
+import com.shadow.app.data.firebase.FirebaseVisitRepository
+import com.shadow.app.domain.VisitRepository
 import com.shadow.app.domain.MessageRepository
 import com.shadow.app.domain.AccountRepository
 import com.shadow.app.domain.BackendConfigRepository
@@ -26,4 +28,8 @@ abstract class AppModule {
     @Binds
     @Singleton
     abstract fun bindMessageRepository(impl: FirebaseMessageRepository): MessageRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindVisitRepository(impl: FirebaseVisitRepository): VisitRepository
 }

@@ -97,3 +97,30 @@ emülatör entegrasyon testleri (TEST_REPORT_STAGE4) bu kuralların gerçek iste
 | F10 | **Mesaj silme ve ilişkili kayıtlar** | Silme mesajı ve ipucunu kaldırır; mesaja bırakılmış rapor/engel kayıtları (delil) kalır. Alıcı silince başkasının tepkileri (varsa) kalır (E2) |
 | F11 | **Android** | Gönderme yoktur (web bağlantısı). Gelen kutusu + kart derlemesi CI'da doğrulanır; cihazda/emülatörde ELLE denenmedi, kart Bitmap çizimi JVM'de test edilemez (yalnızca metin yerleşimi testlidir) |
 | F12 | **Kural kaynaklı reddetme nedeni gösterilmez** | Gönderen "engellendin mi, sınıra mı takıldın, alıcı mı kapalı" ayrımını öğrenemez (gizlilik). Bu, dürüst kullanıcı için daha az açıklayıcı hata demektir |
+
+## G. Aşama 5 (ziyaretçi analitiği): bilinen sınırlar
+Kurallar değişmedi; sınırlar Aşama 2'deki tasarımdan ve istemci tabanlı olmaktan gelir. Hiçbiri güvenliymiş gibi sunulmaz.
+- **G1. Tüm sayılar doğrulanmamıştır.** Kategoriler ziyaretçinin tarayıcısının beyanıdır (`trust = client_reported`); user-agent ve `Referer`
+  taklit edilebilir. Arayüz bunu her ekranda yazar. Kesin sayı veya kimlik iddiası yoktur.
+- **G2. Şişirme.** Her yeni anonim oturum yeni bir kayıt üretir; oturumlar ucuzdur. "Farklı ziyaretçi oturumu" **kişi sayısı değildir**.
+  Sayaç artışı kural gereği ≥30 sn ve ≤50 ile sınırlıdır, ama yeni oturumla aşılır (B-2 ile aynı sınıf). Kötü niyetli biri tek profile
+  sahte kayıt yığabilir (her biri ayrı belge; kota/maliyet riski B-4'te).
+- **G3. Sahibin kendi ziyareti.** Sahibi kendi bağlantısını **kayıtsız/başka tarayıcıda** açarsa ziyaret sayılır (oturumundan ayırt edilemez).
+  Yalnızca aynı tarayıcıda kayıtlı oturum açıkken atlanır.
+- **G4. Kimlik gösterilmez.** Web'de ziyaretçi her zaman anonim oturumdur; `visitorUid` hiç yazılmaz. Kurallar `visitorUid`'yi yalnızca
+  kayıtlı + `showAsVisitor=true` ziyaretçiye izin verir, ama bu aşamada bu yol **kullanılmıyor** ve arayüz kimlik göstermez.
+  Kayıtlı kullanıcıların "gerçek ziyaretçi" gösterimi bu aşamanın kapsamı dışındadır.
+- **G5. Premium kilidi kural düzeyindedir.** Premium olmayan sahibin `visits` sorgusu reddedilir (arayüz "kilitli" gösterir); kilit açma yalnızca
+  yönetici/Console ile (`premium_entitlements` veya geliştirme ortamında `admin_settings/public.premiumDevMode`) yapılır. Kullanıcı
+  kendini yükseltemez (testle kanıtlandı). Kayıt YAZMA Premium'a bağlı değildir; yani Premium olmayan sahip de kayıt biriktirir (ama göremez).
+- **G6. Dondurulmuş/askıdaki hesap.** Profil "closed" döner, kayıt yazılmaz (kural da reddeder). Dondurulmuş sahip için Premium kapısı
+  `userActive` ile kapanır; istatistikler dondurma süresince görünmez.
+- **G7. Saklama.** Kayıtlar `expireAt` ile ~180 gündür; **TTL ilkesi Console'da açılmadıkça silinmez** (SETUP 11). Hesap silme akışı
+  ziyaret kayıtlarını silemez (kurallar silmeyi yalnızca listeleyebilen/Premium sahibe pratikte açar); kalan kayıtlar TTL ile düşer.
+  Sahibi Premium iken "Ziyaret kayıtlarımı sil" ile hepsini silebilir.
+- **G8. `analytics_daily` kullanılmadı.** İstatistik, `visits` kayıtlarının istemcide toplanmasıyla üretilir (en fazla 2000 kayıt; aşılırsa
+  arayüz "kısmen" uyarısı verir). Sunucu tarafı toplulaştırma (Cloud Functions) Spark'ta yok.
+- **G9. Gün sınırı.** Gün anahtarı kural gereği UTC'dir; Türkiye saatinde "bugün" ile birkaç saat kayabilir. İstemci saati gün sınırında
+  sapmışsa kayıt sessizce reddedilebilir (analitik hatası kullanıcıya yansıtılmaz).
+- **G10. Android** ziyaret kaydı yazmaz; yalnızca görüntüler. Android ↔ Firebase gerçek bağlantıyla denenmedi.
+

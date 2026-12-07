@@ -10,7 +10,16 @@ NEXUS dosyalarına ve iş akışına dokunulmaz.
 | `firebase/` | Firestore kuralları, indeksler, Hosting yapılandırması, kural testleri (Emulator) |
 | `docs/` | Mimari, kurulum, güvenlik, aşama planı |
 
-## Durum: AŞAMA 4 (anonim mesajlaşma ve gelen kutusu)
+## Durum: AŞAMA 5 (ziyaretçi analitiği — "Kim baktı?")
+
+Aşama 5: herkese açık profil (`/{kullanıcıadı}`) açılınca, sahibi izin verdiyse (`trackVisits`) ve hesap aktifse **kaba kategorilerle**
+(cihaz/işletim sistemi/tarayıcı/ekran sınıfı/kaynak + gün) bir ziyaret kaydı yazılır; hepsi **istemci beyanıdır (`client_reported`)**
+ve arayüzde "doğrulanmamış" diye etiketlenir. IP, konum, parmak izi, tam user-agent, ziyaretçi kimliği toplanmaz/gösterilmez.
+Sahibi **web ve Android'de** "Kim baktı?" ekranında toplam / bugün / 7 / 30 gün ve dağılımları görür; bu ekran Premium kapısının
+arkasındadır (kural düzeyinde; kullanıcı kendini yükseltemez). Firestore kuralları **değişmedi** (271 test aynen geçer).
+Test sonuçları: [TEST_REPORT_STAGE5](docs/TEST_REPORT_STAGE5.md). Android ziyaret **yazmaz**, yalnızca görüntüler.
+
+### Aşama 4 (anonim mesajlaşma ve gelen kutusu)
 
 Aşama 4: ziyaretçi, kayıt olmadan ve uygulama indirmeden web bağlantısından anonim mesaj gönderir (zar/hazır soru, emoji, sayaç,
 hız sınırı, istemci küfür/spam denetimi, dönüşüm ekranı). Alıcı **web ve Android'de** gerçek zamanlı gelen kutusunda okur, yanıtlar,
