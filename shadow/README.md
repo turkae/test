@@ -10,7 +10,17 @@ NEXUS dosyalarına ve iş akışına dokunulmaz.
 | `firebase/` | Firestore kuralları, indeksler, Hosting yapılandırması, kural testleri (Emulator) |
 | `docs/` | Mimari, kurulum, güvenlik, aşama planı |
 
-## Durum: AŞAMA 5 (ziyaretçi analitiği — "Kim baktı?")
+## Durum: AŞAMA 6 (Premium sistem ve geliştirme modu)
+
+Aşama 6: Premium, platform genelinde **tek yetki katmanı** altında birleşti. Gerçek yetki `firestore.rules` `isPremium(uid)`'dir
+(aktif hesap + yönetici entitlement'ı VEYA yalnızca `environment=development` iken `premiumDevMode`); web ve Android istemcileri
+aynı mantığı yansıtıp yalnızca arayüzü kilitler/açar. Kullanıcı entitlement'ı veya `admin_settings/public`'i yazamaz (testli).
+Eklenenler (web + Android): gönderen ipuçları (mesaj detayı), Premium temalar, gelen kutusu durum/cihaz/kaynak filtreleri + Premium
+rozeti, "Premium Özellikler" ekranı, "Kim baktı?" kilidiyle tam uyum; Aşama 7 için oyun/paket kilit altyapısı (web servis + testler).
+**Ödeme veya sahte ödeme yoktur.** Firestore kuralları **değişmedi** (271 test aynen geçer).
+Test sonuçları: [TEST_REPORT_STAGE6](docs/TEST_REPORT_STAGE6.md).
+
+### Aşama 5 (ziyaretçi analitiği — "Kim baktı?")
 
 Aşama 5: herkese açık profil (`/{kullanıcıadı}`) açılınca, sahibi izin verdiyse (`trackVisits`) ve hesap aktifse **kaba kategorilerle**
 (cihaz/işletim sistemi/tarayıcı/ekran sınıfı/kaynak + gün) bir ziyaret kaydı yazılır; hepsi **istemci beyanıdır (`client_reported`)**

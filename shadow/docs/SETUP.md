@@ -50,3 +50,10 @@ Ekran Premium kapısının arkasındadır ve **kullanıcı kendini yükseltemez*
 (b) `premium_entitlements/{uid}` belgesi oluşturur (`active=true, source=dev, plan=premium, grantedAt, expiresAt=null, updatedAt, auditId`).
 Üretim projesinde (a) etkisizdir. Ziyaret kayıtları için `visits.expireAt` TTL ilkesini açın (adım 11).
 
+### Premium'u denemek (Aşama 6)
+Premium'u **yalnızca yönetici** açar (kullanıcı kendini yükseltemez; ödeme yok):
+- Hesap bazlı: Console'da `premium_entitlements/{uid}` oluşturun (`active=true, source=dev|admin, plan=premium, grantedAt, expiresAt=null, updatedAt, auditId`).
+- Platform geneli (yalnızca **geliştirme** projesi): `admin_settings/public` → `environment=development`, `premiumDevMode=true`.
+  **Üretim projesinde `environment=production` olmalıdır;** orada `premiumDevMode` hiçbir yetki vermez.
+Premium durumu uygulamada "Premium Özellikler" ekranında görünür (kaynak: yönetici / geliştirme modu).
+

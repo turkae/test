@@ -124,3 +124,22 @@ Kurallar değişmedi; sınırlar Aşama 2'deki tasarımdan ve istemci tabanlı o
   sapmışsa kayıt sessizce reddedilebilir (analitik hatası kullanıcıya yansıtılmaz).
 - **G10. Android** ziyaret kaydı yazmaz; yalnızca görüntüler. Android ↔ Firebase gerçek bağlantıyla denenmedi.
 
+## H. Aşama 6 (Premium): bilinen sınırlar
+Kurallar değişmedi; Premium kapıları Aşama 2'de kuruldu ve bu aşamada testlerle doğrulandı.
+- **H1. Tek gerçek yetki kuraldır.** İstemci (web/Android) `premium` değerini yalnızca arayüz için hesaplar. İstemci değiştirilse bile
+  Premium'a bağlı okuma/yazmalar (`visits`, `message_hints`, `p_*` tema, Premium `games`) kurallarca reddedilir (testle: istemci kararı = kural kararı).
+- **H2. Geliştirme modu.** `admin_settings/public` Console/yönetici tarafından yazılır; `environment` istemciden değişmez. Yanlışlıkla
+  `production` projesinde `premiumDevMode=true` olsa bile etkisizdir. **Üretim projesinde `environment` değerinin `production` olduğunu
+  kurulumda sizin doğrulamanız gerekir** (canlı proje bu oturumdan görülemez). Emülatör testlerinde `development` kullanılır.
+- **H3. Ödeme yok.** `source='billing'` rezervdir ve yazılamaz. Gelecekte Play Billing/web ödeme, **sunucu tarafı doğrulama** olmadan
+  güvenle bağlanamaz (Spark'ta sunucu yok). `EntitlementProvider` soyutlaması yalnızca arayüz sınırıdır.
+- **H4. Ipuçları dürüst ama zayıf.** Gönderen ipuçları gönderenin tarayıcı beyanıdır (taklit edilebilir); kimlik/konum değildir. Gönderim
+  "zaman dilimi" yalnızca `sentAt` zaman damgasının yerel saatten kaba sınıflandırmasıdır; ayrı bir saat dilimi alanı toplanmaz.
+  Gönderenin ham anonim oturum UID'si `message_hints` belgesinde durur (B-1) ama hiçbir istemci katmanı onu kopyalamaz.
+- **H5. "Sınırsız erişim"** ürün kararıdır; kural zorlamaz. Bu aşamada ücretsiz kullanıcıya ek kısıt uygulanmadı (gelen kutusu herkese son 200 mesajı gösterir).
+  Gelen kutusu **filtre arayüzü** UI katmanıdır; cihaz/kaynak filtreleri dayandığı ipucu verisi kural düzeyinde Premium'dur.
+- **H6. Süresi dolan Premium.** Mevcut `p_*` tema profilde kalır (başkaları görmeye devam eder); yeni `p_*` seçilemez. Ziyaret kayıtları ve ipuçları
+  yazılmaya devam eder ama Premium olmayan sahip okuyamaz.
+- **H7. Premium oyun vitrini.** Premium olmayan kullanıcı Premium oyunların başlığını bile okuyamaz (kural). Vitrin/tanıtım metni Aşama 7'de ayrı, herkese açık bir alanla çözülmeli.
+- **H8. Android:** oyun/paket servisi bu aşamada yok (yalnızca özellik kataloğu); Android Firebase bağlantısı gerçek/emülatörle denenmedi.
+

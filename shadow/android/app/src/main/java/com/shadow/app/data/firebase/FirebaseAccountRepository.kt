@@ -17,6 +17,9 @@ import com.shadow.app.domain.model.Account
 import com.shadow.app.domain.model.AccountErrorCode
 import com.shadow.app.domain.model.AccountException
 import com.shadow.app.domain.model.AccountStatus
+import com.shadow.app.domain.model.EntitlementSnapshot
+import com.shadow.app.domain.model.PremiumPolicy
+import com.shadow.app.domain.model.PublicSettingsSnapshot
 import com.shadow.app.domain.model.PrivacySettings
 import com.shadow.app.domain.model.SessionState
 import com.shadow.app.domain.model.UserSettings
@@ -97,15 +100,22 @@ class FirebaseAccountRepository @Inject constructor(
         if (!user.exists()) return null
         val profile = d.collection("profiles").document(u.uid).get().await()
         val ent = d.collection("premium_entitlements").document(u.uid).get().await()
-        return toAccount(u, user, profile, ent)
+        // Geliştirme modu bayrağı: herkese okunur belge; okunamazsa/yoksa Premium'a katkısı yoktur (güvenli varsayılan).
+        val settings = try { d.collection("admin_settings").document("public").get().await() } catch (ignored: Exception) { null }
+        return toAccount(u, user, profile, ent, settings)
     }
 
     @Suppress("UNCHECKED_CAST")
-    private fun toAccount(u: FirebaseUser, user: DocumentSnapshot, profile: DocumentSnapshot, ent: DocumentSnapshot): Account {
+    private fun toAccount(u: FirebaseUser, user: DocumentSnapshot, profile: DocumentSnapshot, ent: DocumentSnapshot, settings: DocumentSnapshot?): Account {
         val s = (user.get("settings") as? Map<String, Any?>).orEmpty()
         val p = (profile.get("privacy") as? Map<String, Any?>).orEmpty()
         val expires = ent.getTimestamp("expiresAt")?.toDate()?.time
-        val premium = ent.exists() && ent.getBoolean("active") == true && (expires == null || expires > System.currentTimeMillis())
+        val premium = PremiumPolicy.evaluate(
+            status = AccountStatus.parse(user.getString("status")),
+            entitlement = if (ent.exists()) EntitlementSnapshot(ent.getBoolean("active") == true, expires) else null,
+            settings = if (settings != null && settings.exists()) PublicSettingsSnapshot(settings.getString("environment"), settings.getBoolean("premiumDevMode")) else null,
+            nowMillis = System.currentTimeMillis(),
+        )
         return Account(
             uid = u.uid,
             username = user.getString("username").orEmpty(),
@@ -130,7 +140,8 @@ class FirebaseAccountRepository @Inject constructor(
             createdAtMillis = user.getTimestamp("createdAt")?.toDate()?.time,
             lastActiveAtMillis = user.getTimestamp("lastActiveAt")?.toDate()?.time,
             usernameChangedAtMillis = user.getTimestamp("usernameChangedAt")?.toDate()?.time,
-            premium = premium,
+            premium = premium.active,
+            premiumSource = premium.source,
             emailVerified = u.isEmailVerified,
             email = u.email,
         )

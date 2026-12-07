@@ -7,8 +7,8 @@
 | 2 | Firestore veri modeli + Rules + Emulator testleri | Tamamlandı, onaylandı |
 | 3 | Kimlik ve profil (kayıt, giriş, kullanıcı adı, avatar, hesap işlemleri) — web + Android | Tamamlandı, onaylandı |
 | 4 | Anonim mesajlaşma, gelen kutusu, engelleme, raporlama, limitler, filtre — web gönderme + web/Android gelen kutusu | Tamamlandı, onaylandı |
-| 5 | Ziyaretçi analitiği ("Kim baktı?"): ziyaret kaydı, istatistikler, Premium kilidi — web + Android görüntüleme | **Tamamlandı, onay bekliyor** |
-| 6 | Premium (entitlement, geliştirme modu) | Bekliyor |
+| 5 | Ziyaretçi analitiği ("Kim baktı?"): ziyaret kaydı, istatistikler, Premium kilidi — web + Android görüntüleme | Tamamlandı, onaylandı |
+| 6 | Premium yetki katmanı + geliştirme modu; Premium modüller (ipuçları, temalar, filtreler, Premium ekranı, oyun kilit altyapısı) — web + Android | **Tamamlandı, onay bekliyor** |
 | 7 | Oyun merkezi (10 oyun) | Bekliyor |
 | 8 | Super Admin paneli (12 modül) + audit log | Bekliyor |
 | 9 | Android tam özellik + uygulama içi bildirimler | Bekliyor |

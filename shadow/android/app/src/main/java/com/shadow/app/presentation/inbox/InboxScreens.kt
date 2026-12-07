@@ -15,7 +15,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -50,7 +52,12 @@ import com.shadow.app.domain.model.AccountErrorCode
 import com.shadow.app.domain.model.AccountStatus
 import com.shadow.app.domain.model.InboxMessage
 import com.shadow.app.domain.model.ReportReason
+import com.shadow.app.domain.model.DayPart
+import com.shadow.app.domain.model.StatusFilter
+import com.shadow.app.domain.model.applyInboxFilters
+import com.shadow.app.domain.model.dayPartOf
 import com.shadow.app.presentation.components.ErrorText
+import com.shadow.app.presentation.components.categoryLabel
 import com.shadow.app.presentation.components.PrimaryButton
 import com.shadow.app.presentation.components.ShadowField
 import com.shadow.app.presentation.profile.ActionDone
@@ -72,10 +79,13 @@ private fun Page(content: @Composable () -> Unit) {
 }
 
 @Composable
-fun InboxScreen(account: Account, vm: InboxViewModel, onOpen: (String) -> Unit, onBack: () -> Unit) {
+fun InboxScreen(account: Account, vm: InboxViewModel, onOpen: (String) -> Unit, onBack: () -> Unit, onPremium: () -> Unit) {
     val st by vm.state.collectAsStateWithLifecycle()
     var tab by remember { mutableStateOf(0) }
-    val shown = st.messages.filter { m -> when (tab) { 0 -> !m.archived; 1 -> m.favorite; else -> m.archived } }
+    var fStatus by remember { mutableStateOf(StatusFilter.ALL) }
+    var fDevice by remember { mutableStateOf<String?>(null) }
+    var fSource by remember { mutableStateOf<String?>(null) }
+    val shown = applyInboxFilters(st.messages.filter { m -> when (tab) { 0 -> !m.archived; 1 -> m.favorite; else -> m.archived } }, st.hints, fStatus, fDevice, fSource)
     val unread = st.messages.count { !it.read && !it.archived }
     val titles = listOf(R.string.inbox_tab_inbox, R.string.inbox_tab_favorites, R.string.inbox_tab_archive)
 
@@ -84,12 +94,27 @@ fun InboxScreen(account: Account, vm: InboxViewModel, onOpen: (String) -> Unit, 
             TextButton(onClick = onBack) { Text("← " + stringResource(R.string.nav_profile)) }
             if (unread > 0) Text(stringResource(R.string.inbox_unread_count, unread), color = MaterialTheme.colorScheme.secondary)
         }
-        Text(stringResource(R.string.inbox_title), color = MaterialTheme.colorScheme.onBackground, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        Text(stringResource(R.string.inbox_title) + if (account.premium) " · Premium" else "", color = MaterialTheme.colorScheme.onBackground, fontSize = 22.sp, fontWeight = FontWeight.Bold)
         if (account.status == AccountStatus.FROZEN) Text(stringResource(R.string.inbox_readonly), color = MaterialTheme.colorScheme.tertiary)
         // Doğrulanmamış hesap da mesaj alır; yalnızca hatırlatma gösterilir (engelleyici DEĞİL).
         if (!account.emailVerified) Text(stringResource(R.string.verify_banner), color = MaterialTheme.colorScheme.tertiary)
         TabRow(selectedTabIndex = tab) {
             titles.forEachIndexed { i, r -> Tab(selected = tab == i, onClick = { tab = i }, text = { Text(stringResource(r)) }) }
+        }
+        // Filtreler: durum herkese açık; cihaz/kaynak Premium (ipuçlarına dayanır). Kilitliyse bilgi + Premium ekranı.
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+            listOf(StatusFilter.ALL to R.string.inbox_filter_all, StatusFilter.UNREAD to R.string.inbox_filter_unread, StatusFilter.REPLIED to R.string.inbox_filter_replied).forEach { (f, label) ->
+                FilterChip(selected = fStatus == f, onClick = { fStatus = f }, label = { Text(stringResource(label)) })
+            }
+        }
+        if (st.hintsLocked) {
+            Text(stringResource(R.string.inbox_filter_locked), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+            TextButton(onClick = onPremium) { Text(stringResource(R.string.premium_see_all)) }
+        } else {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
+                listOf("mobile", "desktop", "tablet").forEach { k -> FilterChip(selected = fDevice == k, onClick = { fDevice = if (fDevice == k) null else k }, label = { Text(categoryLabel(k)) }) }
+                listOf("instagram", "snapchat", "whatsapp", "twitter", "tiktok", "telegram", "direct").forEach { k -> FilterChip(selected = fSource == k, onClick = { fSource = if (fSource == k) null else k }, label = { Text(categoryLabel(k)) }) }
+            }
         }
         ErrorText(st.error)
         if (st.loaded && st.error == null && shown.isEmpty()) {
@@ -115,7 +140,7 @@ private fun MessageRow(m: InboxMessage, onClick: () -> Unit) {
 }
 
 @Composable
-fun MessageDetailScreen(account: Account, messageId: String, vm: InboxViewModel, onBack: () -> Unit) {
+fun MessageDetailScreen(account: Account, messageId: String, vm: InboxViewModel, onBack: () -> Unit, onPremium: () -> Unit) {
     val st by vm.state.collectAsStateWithLifecycle()
     val action by vm.action.collectAsStateWithLifecycle()
     val m = st.messages.firstOrNull { it.id == messageId }
@@ -149,6 +174,29 @@ fun MessageDetailScreen(account: Account, messageId: String, vm: InboxViewModel,
             if (question != null) Text(stringResource(R.string.inbox_question) + ": " + question, color = MaterialTheme.colorScheme.tertiary)
             Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = MaterialTheme.shapes.medium) {
                 Text(if (m.removed) stringResource(R.string.inbox_removed) else m.body, color = MaterialTheme.colorScheme.onSurface, fontSize = 18.sp, modifier = Modifier.padding(14.dp).fillMaxWidth())
+            }
+            // Gönderen ipuçları (Premium): kaba, doğrulanmamış kategoriler; kimlik/isim/konum YOK.
+            Text(stringResource(R.string.hints_title), color = MaterialTheme.colorScheme.onBackground, fontWeight = FontWeight.SemiBold)
+            val hint = st.hints[m.id]
+            if (st.hintsLocked) {
+                Text(stringResource(R.string.hints_locked), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                OutlinedButton(onClick = onPremium) { Text(stringResource(R.string.premium_see_all)) }
+            } else if (hint == null) {
+                Text(stringResource(R.string.hints_none), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            } else {
+                listOf(R.string.hints_device to hint.deviceCat, R.string.hints_os to hint.osCat, R.string.hints_browser to hint.browserCat,
+                    R.string.hints_screen to hint.screenCat, R.string.hints_source to hint.source).forEach { (label, value) ->
+                    Text(stringResource(label) + ": " + categoryLabel(value), color = MaterialTheme.colorScheme.onSurface)
+                }
+                hint.sentAtMillis?.let { ms ->
+                    val cal = java.util.Calendar.getInstance().apply { timeInMillis = ms }
+                    val part = when (dayPartOf(cal.get(java.util.Calendar.HOUR_OF_DAY))) {
+                        DayPart.NIGHT -> R.string.hints_part_night; DayPart.MORNING -> R.string.hints_part_morning
+                        DayPart.AFTERNOON -> R.string.hints_part_afternoon; DayPart.EVENING -> R.string.hints_part_evening
+                    }
+                    Text(stringResource(R.string.hints_time) + ": " + stringResource(part) + " (" + fmt(ms) + ")", color = MaterialTheme.colorScheme.onSurface)
+                }
+                Text(stringResource(R.string.hints_untrusted), color = MaterialTheme.colorScheme.tertiary, fontSize = 12.sp)
             }
             if (!m.removed) {
                 ShadowField(stringResource(R.string.inbox_reply_label), reply, { reply = it.take(500) }, singleLine = false, supporting = "${reply.codePointCount(0, reply.length)}/500")

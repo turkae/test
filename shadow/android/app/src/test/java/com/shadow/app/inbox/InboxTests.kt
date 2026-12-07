@@ -5,6 +5,7 @@ import com.shadow.app.domain.Questions
 import com.shadow.app.domain.TextWrap
 import com.shadow.app.domain.model.AccountErrorCode
 import com.shadow.app.domain.model.AccountException
+import com.shadow.app.domain.model.HintsLoad
 import com.shadow.app.domain.model.InboxMessage
 import com.shadow.app.domain.model.Reply
 import com.shadow.app.domain.model.ReportReason
@@ -16,6 +17,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
@@ -34,8 +36,11 @@ class FakeMessageRepository : MessageRepository {
     val calls = mutableListOf<String>()
     var failWith: AccountException? = null
     var inboxError: Throwable? = null
+    val hintsFlow = MutableStateFlow<HintsLoad>(HintsLoad.Data(emptyMap()))
+    var hintsCollections = 0
     private fun hit(n: String) { calls += n; failWith?.let { throw it } }
     override fun inbox(uid: String): Flow<List<InboxMessage>> = inboxError?.let { e -> flow { throw e } } ?: box
+    override fun hints(uid: String): Flow<HintsLoad> = flow { hintsCollections++; emitAll(hintsFlow) }
     override suspend fun markRead(id: String) = hit("read:$id")
     override suspend fun setFavorite(id: String, value: Boolean) = hit("fav:$id:$value")
     override suspend fun setArchived(id: String, value: Boolean) = hit("arc:$id:$value")

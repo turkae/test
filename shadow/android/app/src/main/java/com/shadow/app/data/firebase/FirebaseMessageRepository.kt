@@ -11,7 +11,9 @@ import com.google.firebase.firestore.Query
 import com.shadow.app.domain.MessageRepository
 import com.shadow.app.domain.model.AccountErrorCode
 import com.shadow.app.domain.model.AccountException
+import com.shadow.app.domain.model.HintsLoad
 import com.shadow.app.domain.model.InboxMessage
+import com.shadow.app.domain.model.SenderHint
 import com.shadow.app.domain.model.Reply
 import com.shadow.app.domain.model.ReportReason
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -83,6 +85,26 @@ class FirebaseMessageRepository @Inject constructor(
                 )
             }
         }
+    }
+
+    /** Premium değilse kurallar sorguyu reddeder → Locked. Yalnızca kaba kategoriler kopyalanır; senderSession/recipientUid kopyalanmaz. */
+    override fun hints(uid: String): Flow<HintsLoad> = callbackFlow {
+        val reg = db().collection("message_hints").whereEqualTo("recipientUid", uid).limit(INBOX_LIMIT)
+            .addSnapshotListener { snap, e ->
+                if (e != null) {
+                    if (mapFirebaseError(e).code == AccountErrorCode.PERMISSION) { trySend(HintsLoad.Locked) } else { close(mapFirebaseError(e)) }
+                    return@addSnapshotListener
+                }
+                if (snap != null) trySend(HintsLoad.Data(snap.documents.associate { d ->
+                    d.id to SenderHint(
+                        messageId = d.id, deviceCat = d.getString("deviceCat") ?: "other", osCat = d.getString("osCat") ?: "other",
+                        browserCat = d.getString("browserCat") ?: "other", screenCat = d.getString("screenCat") ?: "medium",
+                        source = d.getString("source") ?: "other",
+                        sentAtMillis = d.getTimestamp("sentAt", ServerTimestampBehavior.ESTIMATE)?.toDate()?.time,
+                    )
+                }))
+            }
+        awaitClose { reg.remove() }
     }
 
     private fun ref(id: String) = db().collection("messages").document(id)

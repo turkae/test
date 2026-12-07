@@ -39,6 +39,8 @@ data class Account(
     val premium: Boolean,
     val emailVerified: Boolean,
     val email: String?,
+    /** Premium kaynağı (entitlement / geliştirme modu / yok). */
+    val premiumSource: PremiumSource = PremiumSource.NONE,
 )
 
 /** Oturum durumu. Gerçek Firebase yokken NotConfigured; sahte "bağlı" durumu yoktur. */

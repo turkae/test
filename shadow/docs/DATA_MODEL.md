@@ -152,6 +152,9 @@ Sayaçlar **doğrulanmamış önbelleklerdir**; gerçek sayılar için admin `co
    `environment` alanı Console'dan belirlenir ve **istemciden değiştirilemez**; üretim projesinde (`environment:'production'`) bayrak yazılamaz ve yanlışlıkla `true` olsa bile etkisizdir.
 Kullanıcı tarafından yazılabilen hiçbir alan Premium vermez.
 
+### Aşama 6: istemci Premium durumu
+`isPremium` mantığı web (`shared/premium/premium.ts`) ve Android (`PremiumPolicy`) tarafında aynen yansıtılır: `userActive && (entitlement aktif ve süresi dolmamış || (premiumDevMode && environment==development))`. `Account.premiumSource`: `entitlement | dev_mode | none`.
+
 ### Premium'a bağlı kapılar (kural düzeyinde)
 `message_hints` okuma (gönderen ipuçları), `visits` okuma (Kim baktı? / ziyaretçi istatistikleri), `analytics_daily` profil kapsamı,
 Premium oyun/soru paketi okuma ve oturum açma, `p_*` temalar. Sınırsız erişim, reklamsız kullanım vb. UI/ürün katmanıdır; kural zorlamaz.

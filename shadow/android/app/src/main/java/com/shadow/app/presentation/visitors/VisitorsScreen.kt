@@ -29,19 +29,7 @@ import com.shadow.app.R
 import com.shadow.app.domain.model.Account
 import com.shadow.app.domain.model.DistributionItem
 import com.shadow.app.presentation.components.ErrorText
-
-@Composable
-private fun categoryLabel(key: String): String = when (key) {
-    "mobile" -> stringResource(R.string.visitors_cat_mobile)
-    "desktop" -> stringResource(R.string.visitors_cat_desktop)
-    "tablet" -> stringResource(R.string.visitors_cat_tablet)
-    "android" -> "Android"; "ios" -> "iOS"; "windows" -> "Windows"; "macos" -> "macOS"; "linux" -> "Linux"
-    "chrome" -> "Chrome"; "safari" -> "Safari"; "firefox" -> "Firefox"; "edge" -> "Edge"
-    "direct" -> stringResource(R.string.visitors_cat_direct)
-    "instagram" -> "Instagram"; "snapchat" -> "Snapchat"; "whatsapp" -> "WhatsApp"
-    "twitter" -> "X / Twitter"; "tiktok" -> "TikTok"; "telegram" -> "Telegram"
-    else -> stringResource(R.string.visitors_cat_other)
-}
+import com.shadow.app.presentation.components.categoryLabel
 
 @Composable
 private fun Distribution(title: String, rows: List<DistributionItem>) {
@@ -56,7 +44,7 @@ private fun Distribution(title: String, rows: List<DistributionItem>) {
 }
 
 @Composable
-fun VisitorsScreen(account: Account, onBack: () -> Unit, vm: VisitorsViewModel = hiltViewModel()) {
+fun VisitorsScreen(account: Account, onBack: () -> Unit, onPremium: () -> Unit, vm: VisitorsViewModel = hiltViewModel()) {
     val st by vm.state.collectAsStateWithLifecycle()
     LaunchedEffect(account.uid) { vm.load(account.uid) }
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -74,6 +62,7 @@ fun VisitorsScreen(account: Account, onBack: () -> Unit, vm: VisitorsViewModel =
             if (st.locked) {
                 Text(stringResource(R.string.visitors_locked_title), color = MaterialTheme.colorScheme.onBackground, fontWeight = FontWeight.SemiBold)
                 Text(stringResource(R.string.visitors_locked_body), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                OutlinedButton(onClick = onPremium) { Text(stringResource(R.string.premium_see_all)) }
             }
             st.stats?.let { s ->
                 if (st.truncated) Text(stringResource(R.string.visitors_truncated), color = MaterialTheme.colorScheme.tertiary)

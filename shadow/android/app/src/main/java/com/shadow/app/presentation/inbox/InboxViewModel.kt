@@ -4,7 +4,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.shadow.app.domain.MessageRepository
 import com.shadow.app.domain.model.AccountErrorCode
+import com.shadow.app.domain.model.HintsLoad
 import com.shadow.app.domain.model.InboxMessage
+import com.shadow.app.domain.model.SenderHint
 import com.shadow.app.domain.model.ReportReason
 import com.shadow.app.domain.usecase.ReplyUseCase
 import com.shadow.app.domain.usecase.ReportUseCase
@@ -18,10 +20,15 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
-data class InboxUiState(val messages: List<InboxMessage> = emptyList(), val loaded: Boolean = false, val error: AccountErrorCode? = null)
+data class InboxUiState(
+    val messages: List<InboxMessage> = emptyList(), val loaded: Boolean = false, val error: AccountErrorCode? = null,
+    /** Premium: gönderen ipuçları (kaba, doğrulanmamış). Kilitliyse boş ve [hintsLocked] true. */
+    val hints: Map<String, SenderHint> = emptyMap(), val hintsLocked: Boolean = true,
+)
 
 /** Gelen kutusu ve mesaj eylemleri. Gönderen oturum kimliği bu katmana HİÇ ulaşmaz (InboxMessage'ta alan yok). */
 @HiltViewModel
@@ -36,19 +43,41 @@ class InboxViewModel @Inject constructor(
     val action: StateFlow<ActionState> = _action.asStateFlow()
 
     private var job: Job? = null
+    private var hintsJob: Job? = null
     private var currentUid: String? = null
+    private var currentPremium: Boolean? = null
     private val readTried = mutableSetOf<String>()
 
     /** Aynı kullanıcı için tekrar çağrılırsa dinlemeyi yeniden başlatmaz. */
-    fun start(uid: String) {
-        if (uid == currentUid && job?.isActive == true) return
+    fun start(uid: String, premium: Boolean = false) {
+        if (uid == currentUid && job?.isActive == true) {
+            if (premium != currentPremium) startHints(uid, premium)
+            return
+        }
         currentUid = uid
         job?.cancel()
         _state.value = InboxUiState()
         job = viewModelScope.launch {
             repo.inbox(uid)
-                .catch { e -> _state.value = InboxUiState(loaded = true, error = e.toCode()) }
-                .collect { list -> _state.value = InboxUiState(messages = list, loaded = true) }
+                .catch { e -> _state.update { it.copy(loaded = true, error = e.toCode()) } }
+                .collect { list -> _state.update { it.copy(messages = list, loaded = true, error = null) } }
+        }
+        startHints(uid, premium)
+    }
+
+    /** Premium değilse ipucu sorgusu HİÇ atılmaz (kural zaten reddeder). */
+    private fun startHints(uid: String, premium: Boolean) {
+        currentPremium = premium
+        hintsJob?.cancel()
+        if (!premium) { _state.update { it.copy(hints = emptyMap(), hintsLocked = true) }; return }
+        _state.update { it.copy(hintsLocked = false) }
+        hintsJob = viewModelScope.launch {
+            repo.hints(uid)
+                .catch { _state.update { s -> s.copy(hints = emptyMap()) } }
+                .collect { r -> when (r) {
+                    is HintsLoad.Locked -> _state.update { it.copy(hints = emptyMap(), hintsLocked = true) }
+                    is HintsLoad.Data -> _state.update { it.copy(hints = r.byMessageId, hintsLocked = false) }
+                } }
         }
     }
 
