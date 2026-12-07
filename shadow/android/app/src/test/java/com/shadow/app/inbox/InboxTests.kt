@@ -95,7 +95,7 @@ class InboxViewModelTest {
         assertEquals(listOf("fav:a:true", "arc:a:true", "block:u1:a", "unblock:u1:a"), repo.calls)
     }
 
-    @Test fun `rapor notu 300 karakteri asarsa reddedilir; gecerli rapor delil icin depoya gider`() {
+    @Test fun `rapor notu 300 karakteri asarsa reddedilir, gecerli rapor delil icin depoya gider`() {
         val repo = FakeMessageRepository(); val vm = vm(repo)
         vm.report("u1", "a", ReportReason.SPAM, "x".repeat(301)); assertEquals(AccountErrorCode.INVALID_REPORT, vm.action.value.error)
         assertTrue(repo.calls.isEmpty())
