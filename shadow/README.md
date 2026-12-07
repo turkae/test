@@ -10,7 +10,15 @@ NEXUS dosyalarına ve iş akışına dokunulmaz.
 | `firebase/` | Firestore kuralları, indeksler, Hosting yapılandırması, kural testleri (Emulator) |
 | `docs/` | Mimari, kurulum, güvenlik, aşama planı |
 
-## Durum: AŞAMA 3 (kullanıcı / hesap sistemi)
+## Durum: AŞAMA 4 (anonim mesajlaşma ve gelen kutusu)
+
+Aşama 4: ziyaretçi, kayıt olmadan ve uygulama indirmeden web bağlantısından anonim mesaj gönderir (zar/hazır soru, emoji, sayaç,
+hız sınırı, istemci küfür/spam denetimi, dönüşüm ekranı). Alıcı **web ve Android'de** gerçek zamanlı gelen kutusunda okur, yanıtlar,
+favori/arşiv/sil/engelle/raporla yapar, yanıtı dikey 1080×1920 PNG hikâye kartı olarak paylaşır. Gönderen oturum kimliği arayüze
+ulaşmaz. Firestore kuralları **değişmedi** (271 test aynen geçer). Test sonuçları: [TEST_REPORT_STAGE4](docs/TEST_REPORT_STAGE4.md).
+Android'de mesaj **gönderme** yoktur (bilinçli: gönderme web bağlantısı üzerindendir).
+
+### Aşama 3 (kullanıcı / hesap sistemi)
 
 Aşama 3: e-posta ile kayıt, giriş, şifre sıfırlama, e-posta doğrulama, profil (avatar, tema, gizlilik), benzersiz
 kullanıcı adı ve güvenli değişimi, hesap dondurma ve silme — **web ve Android aynı Firebase hesabını** kullanır.

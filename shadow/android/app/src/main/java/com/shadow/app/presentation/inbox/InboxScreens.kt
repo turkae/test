@@ -86,6 +86,8 @@ fun InboxScreen(account: Account, vm: InboxViewModel, onOpen: (String) -> Unit, 
         }
         Text(stringResource(R.string.inbox_title), color = MaterialTheme.colorScheme.onBackground, fontSize = 22.sp, fontWeight = FontWeight.Bold)
         if (account.status == AccountStatus.FROZEN) Text(stringResource(R.string.inbox_readonly), color = MaterialTheme.colorScheme.tertiary)
+        // Doğrulanmamış hesap da mesaj alır; yalnızca hatırlatma gösterilir (engelleyici DEĞİL).
+        if (!account.emailVerified) Text(stringResource(R.string.verify_banner), color = MaterialTheme.colorScheme.tertiary)
         TabRow(selectedTabIndex = tab) {
             titles.forEachIndexed { i, r -> Tab(selected = tab == i, onClick = { tab = i }, text = { Text(stringResource(r)) }) }
         }

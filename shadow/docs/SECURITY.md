@@ -1,4 +1,4 @@
-# Güvenlik: neyin garantisi var, neyin yok (Aşama 2–3)
+# Güvenlik: neyin garantisi var, neyin yok (Aşama 2–4)
 
 Spark planında sunucu kodumuz yoktur. Güvenlik sınırı **Firestore Security Rules + App Check**'tir. Bu belge, kuralların **gerçekten garanti ettiklerini**
 ve **garanti edemediklerini** ayrı ayrı listeler. Kanıt: `firebase/tests/` (271 emulator testi, [TEST_REPORT.md](TEST_REPORT.md)) ve
@@ -78,3 +78,22 @@ Auth+Firestore emülatörüne karşı hesap servisi entegrasyon testleri (TEST_R
 | E9 | **Admin yetkisi** | Ayrı admin hesabı yoktur: aynı Firebase hesabı `admin_allowlist/{uid}` ile (yalnızca Console) yetkilenir; kullanıcı kendini admin yapamaz (testli) |
 | E10 | **Android doğrulaması** | Android kodu yerelde derlenemedi (bu ortamda `dl.google.com` erişimi yok); derleme ve birim testleri **yalnızca GitHub Actions'ta** doğrulanır. Android'in Firebase emülatörüne/canlıya karşı çalıştırıldığı iddia edilmez |
 | E11 | **App Check kapalı olabilir** | Yapılandırılmadıysa (SETUP 12) anonim hesap açarak kötüye kullanım sınırlanamaz (B-2) |
+
+## F. Aşama 4 (mesajlaşma): bilinen sınırlar
+Aşama 4'te `firestore.rules` **değiştirilmedi**. Gönderme, gelen kutusu, engelleme ve raporlama Aşama 2 kurallarının üstünde çalışır;
+emülatör entegrasyon testleri (TEST_REPORT_STAGE4) bu kuralların gerçek istemci kodu ile birlikte çalıştığını gösterir.
+
+| # | Konu | Gerçek durum |
+|---|---|---|
+| F1 | **Gönderen oturum kimliği belgede durur** | `messages.senderSession` alıcı tarafından okunabilir (B-1). Arayüz modelleri (`MessageView`, `InboxMessage`) bu alanı **taşımaz**, yani normal kullanımda görünmez; ancak alıcı kendi tarayıcı/ağ araçlarıyla ham belgeyi okuyabilir. Bu bir anonim Firebase UID'sidir (gerçek kimlik değil); tam gizleme sunucu gerektirir |
+| F2 | **İçerik filtresi atlatılabilir** | Küfür/spam denetimi yalnızca istemcidedir; kelime listesi bilerek kısadır (yanlış pozitif riski). Boşluklu yazım ("f u c k"), farklı yazım/dil ve sembol karışımı geçebilir. Değiştirilmiş istemci filtreyi hiç çalıştırmaz. Asıl koruma raporlama, engelleme ve yönetici moderasyonudur |
+| F3 | **Hız sınırı oturum bazlıdır** | 20 sn / günde 30 sınırı kurallarla zorlanır (sunucu zamanı; istemci saatini oynatma testlidir). Yeni anonim oturum açan kişi sayacı sıfırlar (B-2); IP sınırı Spark'ta yoktur. App Check açılmalıdır |
+| F4 | **Engelleme oturum bazlıdır** | Engellenen kişi tarayıcı verisini silip yeni anonim oturum alırsa tekrar yazabilir. Engellenen kişiye nedeni söylenmez (genel "gönderilemedi" mesajı). **Mesajı silmek engeli kaldırmaz ama engeli kaldırma yolunu da kapatır:** engeli kaldırma işlemi mesajın gönderen oturumunu mesajdan çözer; mesaj silinmişse "engeli kaldır" çalışmaz. Engellenenler listesi ekranı yoktur (sonraki aşama önerisi) |
+| F5 | **Raporların incelenmesi yok** | Raporlar delil kopyasıyla (`bodySnapshot`, `senderSession`) kaydedilir; inceleme/işlem arayüzü Aşama 8'dedir. O zamana kadar raporlar yalnızca Console'dan görülür |
+| F6 | **Hikâye kartı** | Kart, anonim mesajın METNİNİ ve alıcının yanıtını içerir; alıcı paylaşmayı kendisi seçer. Karta gönderen kimliği yazılmaz. Mesajın gönderen tarafından alıntılanıp paylaşılmasına teknik engel yoktur |
+| F7 | **Gönderen ipuçları** | Yalnızca kaba kategoriler (cihaz/işletim sistemi/tarayıcı/ekran sınıfı/kaynak), `client_reported` (doğrulanmamış). IP, tam user-agent, konum, parmak izi YAZILMAZ (kurallar alan beyaz listesiyle reddeder). Bölge ipucu (`regionConsent`) hiç gönderilmez. Premium olmayan alıcı ipuçlarını okuyamaz (testli); Premium ekranı Aşama 5–6'dadır |
+| F8 | **E-posta doğrulaması zorunlu değil** | Karar: gönderenler için hiç gerekmez; alıcılar için ilk sürümde engelleyici değildir. Doğrulanmamış hesap mesaj alır; profil ve gelen kutusunda hatırlatma gösterilir |
+| F9 | **Gelen kutusu sınırı** | En yeni 200 mesaj dinlenir (sayfalama yok). Daha eski mesajlar arayüzde görünmez (silinmez) |
+| F10 | **Mesaj silme ve ilişkili kayıtlar** | Silme mesajı ve ipucunu kaldırır; mesaja bırakılmış rapor/engel kayıtları (delil) kalır. Alıcı silince başkasının tepkileri (varsa) kalır (E2) |
+| F11 | **Android** | Gönderme yoktur (web bağlantısı). Gelen kutusu + kart derlemesi CI'da doğrulanır; cihazda/emülatörde ELLE denenmedi, kart Bitmap çizimi JVM'de test edilemez (yalnızca metin yerleşimi testlidir) |
+| F12 | **Kural kaynaklı reddetme nedeni gösterilmez** | Gönderen "engellendin mi, sınıra mı takıldın, alıcı mı kapalı" ayrımını öğrenemez (gizlilik). Bu, dürüst kullanıcı için daha az açıklayıcı hata demektir |

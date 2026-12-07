@@ -19,16 +19,16 @@ const fmt = (d: Date | null) => (d ? d.toLocaleString(getLocale() === "tr" ? "tr
 
 /** Alıcının gelen kutusu. Gönderen kimliği (anonim oturum UID'si) bu katmana HİÇ ulaşmaz (MessageView'da alan yoktur). */
 export function InboxPage() {
-  const { phase, account, deps } = useAuth();
+  const { phase, account, deps, user } = useAuth();
   if (phase === "signedOut") return <Navigate to="/app/login" replace />;
   if (phase === "needsProfile") return <Navigate to="/app/me" replace />;
   if (phase !== "ready" || !account || !deps) return <p className="sh-muted">{t("common.loading")}</p>;
   const st = account.user.status;
   if (st === "suspended" || st === "banned" || st === "deleted") return <Navigate to="/app/me" replace />;
-  return <Inbox deps={deps} account={account} />;
+  return <Inbox deps={deps} account={account} unverified={!!user && !user.emailVerified} />;
 }
 
-function Inbox({ deps, account }: { deps: Deps; account: Account }) {
+function Inbox({ deps, account, unverified }: { deps: Deps; account: Account; unverified: boolean }) {
   const uid = account.uid;
   const [msgs, setMsgs] = useState<MessageView[] | null>(null);
   const [loadErr, setLoadErr] = useState<string | null>(null);
@@ -59,6 +59,8 @@ function Inbox({ deps, account }: { deps: Deps; account: Account }) {
           {unread > 0 ? <span className="sh-badge" data-testid="unread-count">{tf("inbox.unread", { n: unread })}</span> : null}
         </div>
         {account.user.status === "frozen" ? <Alert kind="info">{t("inbox.readonly")}</Alert> : null}
+        {/* Doğrulanmamış hesap da mesaj alır; yalnızca hatırlatma gösterilir (engelleyici DEĞİL). */}
+        {unverified ? <Alert kind="info"><span data-testid="verify-reminder">{t("inbox.verify")}</span> <Link to="/app/me">{t("nav.profile")}</Link></Alert> : null}
         <div className="tabs" role="tablist">
           {(["inbox", "favorites", "archive"] as Tab[]).map((x) => (
             <button key={x} role="tab" aria-selected={tab === x} className={`tab${tab === x ? " on" : ""}`} onClick={() => { setTab(x); setSelected(null); }}>{t(`inbox.tab.${x}` as MessageKey)}</button>
