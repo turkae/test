@@ -64,7 +64,7 @@ jobs:
           retention-days: 30
 
       - name: Birim testleri
-        run: ./gradlew :core:test :ai-anthropic:test :app:testDebugUnitTest --no-daemon
+        run: ./gradlew :core:test :ai-anthropic:test :ai-gemini:test :app:testDebugUnitTest --no-daemon
 
       - name: Test raporlarını yükle (hata durumunda)
         if: failure()

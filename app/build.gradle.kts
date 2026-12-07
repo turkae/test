@@ -72,6 +72,7 @@ ksp {
 dependencies {
     implementation(project(":core"))
     implementation(project(":ai-anthropic"))
+    implementation(project(":ai-gemini"))
     implementation(kotlin("reflect"))
 
     implementation(libs.androidx.core.ktx)

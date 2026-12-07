@@ -22,13 +22,15 @@ yazar; bu değer değişirse telefondaki uygulamayı bir kez kaldırıp yeniden 
 ## İlk kurulumdan sonra
 
 1. **Ayarlar › İzin merkezi**: her iznin ne için kullanıldığı yazar; yalnızca kullanacağınız özelliklerin izinlerini verin.
-2. **Ayarlar › Yapay zekâ** (isteğe bağlı): kendi Anthropic API anahtarınızı girip yapay zekâ planlamayı açın.
-   Anahtar olmadan da tüm klasik özellikler ve cihaz içi Türkçe komut çözümleyici çalışır.
+2. **Ayarlar › Yapay zekâ** (isteğe bağlı): sağlayıcı olarak **Claude** (ücretli) veya **Gemini** (ücretsiz katmanı var)
+   seçin, kendi API anahtarınızı yapıştırıp kaydedin ve yapay zekâ planlamayı açın. Anahtarı istediğiniz zaman
+   aynı ekrandan değiştirebilir veya silebilirsiniz. Anahtar olmadan da tüm klasik özellikler ve cihaz içi
+   Türkçe komut çözümleyici çalışır.
 
 ## Derleme ve testler
 
 Her push'ta: debug APK derlenir → imza parmak izi yazdırılır → APK Artifacts'e yüklenir →
-`:core`, `:ai-anthropic` ve `:app` birim testleri çalışır. Elle başlatmak için:
+`:core`, `:ai-anthropic`, `:ai-gemini` ve `:app` birim testleri çalışır. Elle başlatmak için:
 Actions → **Debug APK Derle** → **Run workflow**.
 
 ## Notlar

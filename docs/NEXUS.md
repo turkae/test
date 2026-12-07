@@ -6,6 +6,7 @@
 |---|---|---|
 | `core` | Saf Kotlin/JVM | Adım, koşul ve tetikleyici modeli (kotlinx.serialization), otomasyon motoru, plan doğrulayıcı, Türkçe komut çözümleyici, zamanlama hesapları, yapay zekâ sağlayıcı arayüzü ve istem (prompt) |
 | `ai-anthropic` | Saf Kotlin/JVM | `AiPlanProvider` uygulaması: resmi Anthropic Java SDK ile Claude |
+| `ai-gemini` | Saf Kotlin/JVM | `AiPlanProvider` uygulaması: Google Gemini REST API (`generateContent`, anahtar `x-goog-api-key` başlığında), ek bağımlılık yok |
 | `app` | Android | Compose arayüzü (MVVM), Room + DataStore, WorkManager/AlarmManager, erişilebilirlik hizmeti, bildirim dinleyici, izin merkezi, hızlı ayar kutucuğu, kısayollar |
 
 `core` Android'e bağımlı değildir; motor, çözümleyici ve doğrulayıcı JVM üzerinde birim testleriyle doğrulanır.
@@ -13,13 +14,14 @@ Bağımlılıklar `AppContainer` içinde elle kurulur (ek DI kütüphanesi yok).
 
 ## Önemli kararlar
 
-- **Yapay zekâ asla doğrudan çalıştırmaz.** Claude yalnızca JSON adım planı önerir. Plan; izinli adım
+- **Sağlayıcı seçimi:** Ayarlar'dan Claude veya Gemini seçilir; her sağlayıcının anahtarı ayrı saklanır ve istendiğinde değiştirilir/silinir.
+- **Yapay zekâ asla doğrudan çalıştırmaz.** Claude/Gemini yalnızca JSON adım planı önerir. Plan; izinli adım
   türleri, sayı sınırları, paket adı biçimi ve yalnızca `https` bağlantılar açısından `PlanValidator` ile
   doğrulanır, kullanıcıya gösterilir ve yapay zekâ planları için her seferinde ayrıca onay istenir.
 - **API anahtarı koda gömülmez.** Kullanıcı kendi anahtarını girer; anahtar Android Keystore'daki
   AES-256-GCM anahtarıyla şifrelenip yalnızca cihazda saklanır.
 - **Yapay zekâya giden veri:** yalnızca komut metni ve otomasyon adları. Uygulama adları cihazda eşleştirilir.
-- **Sunucu tarafı yedek model (fallback) etkin:** birincil model kullanılamazsa istek otomatik olarak yedek modele yönlendirilir.
+- **Claude için sunucu tarafı yedek model (fallback) etkin:** birincil model kullanılamazsa istek otomatik olarak yedek modele yönlendirilir.
 - **Erişilebilirlik hizmeti** yalnızca kullanıcının oluşturduğu/onayladığı adımları uygular; parola alanlarını
   okumaz ve bu alanlara yazmaz; ekran içeriğini saklamaz veya göndermez.
 - **Kalıcı arka plan hizmeti yok.** Zaman tetikleyicileri AlarmManager, pil/şarj/ağ değişimleri sistem olayları +
@@ -47,6 +49,7 @@ Durum etiketleri:
 | Plan doğrulayıcı, JSON içe/dışa aktarma biçimi | 1 | `ValidationAndJsonTest` |
 | Adım kataloğu ve izin eşlemesi | 1 | `StepCatalogTest` (app birim testi) |
 | Claude plan sağlayıcısı | 2 | Derleniyor; gerçek anahtarla istek denenmedi |
+| Gemini plan sağlayıcısı (istek/yanıt/hata çözümleme, model listesi) | 1 + 2 | Ayrıştırma ve hata eşlemesi `GeminiPlanProviderTest` ile test edildi; gerçek Google sunucusuna istek denenmedi |
 | Pano (saat, pil, ağ, hızlı kontroller, kaydırıcılar, favoriler, son çalıştırmalar, sağlık, izinler, bildirimler) | 2 | |
 | Pano düzenini özelleştirme (sıralama, gizleme) | 2 | |
 | Ses, zil modu, rahatsız etmeyin, fener | 2 | Rahatsız etmeyin ve sessiz mod için izin gerekir |
@@ -67,7 +70,7 @@ Durum etiketleri:
 | Wi-Fi, Bluetooth, uçak modu, mobil veri, NFC açma/kapama | 3 | Android 10+ normal uygulamalara izin vermez; ilgili sistem paneli açılır |
 | Sistem karanlık modunu değiştirme | 3 | Ayar ekranı açılır |
 | Başka uygulamaları zorla kapatma, RAM temizleme, arka plan süreçlerini yönetme | 3 | Normal uygulamalara izin verilmez; uygulama bilgisi ekranı açılır |
-| Diğer yapay zekâ sağlayıcıları | 4 | Arayüz (`AiPlanProvider`) hazır; yalnızca Anthropic uygulandı |
+| Claude ve Gemini dışındaki yapay zekâ sağlayıcıları | 4 | Arayüz (`AiPlanProvider`) hazır |
 | Ana ekran widget'ı, yüzen düğme (overlay) | 4 | |
 | Konum tabanlı tetikleyiciler | 4 | Ek konum izni gerektireceği için bilinçli olarak eklenmedi |
 | İngilizce arayüz | 4 | Altyapı hazır (`values-en/strings.xml` eklenmesi yeterli) |

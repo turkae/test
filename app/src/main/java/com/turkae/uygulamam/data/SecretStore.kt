@@ -23,6 +23,15 @@ class SecretStore(context: Context) {
 
     private val _hasAnthropicKey = MutableStateFlow(prefs.contains(ANTHROPIC_KEY))
     val hasAnthropicKey: StateFlow<Boolean> = _hasAnthropicKey
+    private val _hasGeminiKey = MutableStateFlow(prefs.contains(GEMINI_KEY))
+    val hasGeminiKey: StateFlow<Boolean> = _hasGeminiKey
+
+    private fun flag(name: String, present: Boolean) {
+        when (name) {
+            ANTHROPIC_KEY -> _hasAnthropicKey.value = present
+            GEMINI_KEY -> _hasGeminiKey.value = present
+        }
+    }
 
     private fun secretKey(): SecretKey {
         val ks = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
@@ -48,7 +57,7 @@ class SecretStore(context: Context) {
             val packed = Base64.encodeToString(cipher.iv, Base64.NO_WRAP) + ":" + Base64.encodeToString(encrypted, Base64.NO_WRAP)
             prefs.edit().putString(name, packed).apply()
         }
-        if (name == ANTHROPIC_KEY) _hasAnthropicKey.value = !value.isNullOrBlank()
+        flag(name, !value.isNullOrBlank())
     }
 
     /** Çözülemeyen değer (ör. Keystore sıfırlandıysa) silinir ve null döner. */
@@ -61,13 +70,14 @@ class SecretStore(context: Context) {
             String(cipher.doFinal(data), Charsets.UTF_8)
         } catch (e: Exception) {
             prefs.edit().remove(name).apply()
-            if (name == ANTHROPIC_KEY) _hasAnthropicKey.value = false
+            flag(name, false)
             null
         }
     }
 
     companion object {
         const val ANTHROPIC_KEY = "anthropic_api_key"
+        const val GEMINI_KEY = "gemini_api_key"
         private const val ANDROID_KEYSTORE = "AndroidKeyStore"
         private const val ALIAS = "nexus_secret_key_v1"
         private const val TRANSFORMATION = "AES/GCM/NoPadding"

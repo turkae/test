@@ -1,6 +1,7 @@
 package com.turkae.uygulamam.ai
 
 import com.turkae.nexus.ai.anthropic.AnthropicPlanProvider
+import com.turkae.nexus.ai.gemini.GeminiPlanProvider
 import com.turkae.nexus.core.ai.AiPlanProvider
 import com.turkae.nexus.core.ai.AiPlanRequest
 import com.turkae.nexus.core.ai.AiPlanResult
@@ -11,6 +12,7 @@ import com.turkae.nexus.core.engine.ValidationIssue
 import com.turkae.nexus.core.model.Step
 import com.turkae.nexus.core.model.StepNode
 import com.turkae.uygulamam.automation.StepTexts
+import com.turkae.uygulamam.data.AiProviderId
 import com.turkae.uygulamam.data.AutomationRepository
 import com.turkae.uygulamam.data.SecretStore
 import com.turkae.uygulamam.data.SettingsStore
@@ -52,14 +54,30 @@ class CommandCenter(
 ) {
     private var provider: Pair<String, AiPlanProvider>? = null
 
+    /** Seçili sağlayıcı; yapay zekâ kapalıysa veya seçili sağlayıcının anahtarı yoksa null. */
     private suspend fun aiProvider(): AiPlanProvider? {
         val s = settings.current()
-        if (!s.aiEnabled || !secrets.hasAnthropicKey.value) return null
-        provider?.let { (model, p) -> if (model == s.aiModel) return p }
-        val created = AnthropicPlanProvider(apiKeyProvider = { secrets.get(SecretStore.ANTHROPIC_KEY) }, model = s.aiModel)
-        provider = s.aiModel to created
+        if (!s.aiEnabled) return null
+        val cacheKey = "${s.aiProvider}:${if (s.aiProvider == AiProviderId.GEMINI) s.geminiModel else s.aiModel}"
+        val created: AiPlanProvider = when (s.aiProvider) {
+            AiProviderId.CLAUDE -> {
+                if (!secrets.hasAnthropicKey.value) return null
+                provider?.let { (k, p) -> if (k == cacheKey) return p }
+                AnthropicPlanProvider(apiKeyProvider = { secrets.get(SecretStore.ANTHROPIC_KEY) }, model = s.aiModel)
+            }
+            AiProviderId.GEMINI -> {
+                if (!secrets.hasGeminiKey.value) return null
+                provider?.let { (k, p) -> if (k == cacheKey) return p }
+                GeminiPlanProvider(apiKeyProvider = { secrets.get(SecretStore.GEMINI_KEY) }, model = s.geminiModel)
+            }
+        }
+        provider = cacheKey to created
         return created
     }
+
+    /** Ayarlar ekranı: Gemini anahtarının erişebildiği modeller. */
+    suspend fun listGeminiModels(): Result<List<String>> =
+        GeminiPlanProvider(apiKeyProvider = { secrets.get(SecretStore.GEMINI_KEY) }).listModels()
 
     suspend fun aiAvailable(): Boolean = aiProvider() != null
 
@@ -114,7 +132,7 @@ class CommandCenter(
 
     /** Ayarlar ekranındaki "Bağlantıyı test et". */
     suspend fun testConnection(): String? {
-        val ai = aiProvider() ?: return "Yapay zekâ kapalı veya API anahtarı yok"
+        val ai = aiProvider() ?: return "Yapay zekâ kapalı veya seçili sağlayıcının API anahtarı yok"
         return when (val r = ai.plan(AiPlanRequest("Pil durumumu göster", emptyList()))) {
             is AiPlanResult.Plan -> null
             is AiPlanResult.Error -> r.message

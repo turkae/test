@@ -17,4 +17,5 @@ dependencyResolutionManagement {
 rootProject.name = "Nexus"
 include(":core")
 include(":ai-anthropic")
+include(":ai-gemini")
 include(":app")

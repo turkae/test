@@ -48,6 +48,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import com.turkae.uygulamam.BuildConfig
 import com.turkae.uygulamam.R
+import com.turkae.uygulamam.data.AiProviderId
 import com.turkae.uygulamam.data.NexusSettings
 import com.turkae.uygulamam.data.SecretStore
 import com.turkae.uygulamam.ui.LocalContainer
@@ -72,7 +73,9 @@ fun SettingsScreen(nav: NavHostController) {
     val c = LocalContainer.current
     val settings by c.settings.settings.collectAsStateWithLifecycle()
     val active by c.runner.active.collectAsStateWithLifecycle()
-    val hasKey by c.secrets.hasAnthropicKey.collectAsStateWithLifecycle()
+    val hasClaude by c.secrets.hasAnthropicKey.collectAsStateWithLifecycle()
+    val hasGemini by c.secrets.hasGeminiKey.collectAsStateWithLifecycle()
+    val hasKey = if (settings.aiProvider == AiProviderId.GEMINI) hasGemini else hasClaude
     val scope = rememberCoroutineScope()
     var confirmClear by remember { mutableStateOf(false) }
     val arrow: @Composable () -> Unit = { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = Nx.TextFaint) }
@@ -131,21 +134,28 @@ fun SettingsScreen(nav: NavHostController) {
     }
 }
 
-private val modelChoices = listOf("claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5")
+private val claudeModels = listOf("claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5")
 
 @Composable
 fun AiSettingsScreen(nav: NavHostController) {
     val c = LocalContainer.current
     val settings by c.settings.settings.collectAsStateWithLifecycle()
-    val hasKey by c.secrets.hasAnthropicKey.collectAsStateWithLifecycle()
+    val hasClaudeKey by c.secrets.hasAnthropicKey.collectAsStateWithLifecycle()
+    val hasGeminiKey by c.secrets.hasGeminiKey.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var key by remember { mutableStateOf("") }
+    val gemini = settings.aiProvider == AiProviderId.GEMINI
+    val hasKey = if (gemini) hasGeminiKey else hasClaudeKey
+    val secretName = if (gemini) SecretStore.GEMINI_KEY else SecretStore.ANTHROPIC_KEY
+    var key by remember(settings.aiProvider) { mutableStateOf("") }
     var showKey by remember { mutableStateOf(false) }
     var testing by remember { mutableStateOf(false) }
-    var testResult by remember { mutableStateOf<String?>(null) }
+    var testResult by remember(settings.aiProvider) { mutableStateOf<String?>(null) }
     var testOk by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
+    var geminiModels by remember { mutableStateOf<List<String>?>(null) }
+    var modelsError by remember { mutableStateOf<String?>(null) }
+    var loadingModels by remember { mutableStateOf(false) }
 
     LazyColumn(contentPadding = bottomInsetPadding(24), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
         item { ScreenHeader(stringResource(R.string.ai_settings), subtitle = stringResource(R.string.ai_settings_subtitle), onBack = { nav.popBackStack() }) }
@@ -157,7 +167,18 @@ fun AiSettingsScreen(nav: NavHostController) {
             }
         }
         item {
-            SectionTitle(stringResource(R.string.api_key), accent = Nx.Violet)
+            SectionTitle(stringResource(R.string.ai_provider), accent = Nx.Violet)
+            NeonCard(accent = Nx.Line) {
+                ChoiceChips(
+                    AiProviderId.entries.toList(), settings.aiProvider,
+                    { stringResource(if (it == AiProviderId.GEMINI) R.string.provider_gemini else R.string.provider_claude) },
+                    { p -> scope.launch { c.settings.setAiProvider(p) } }, accent = Nx.Violet,
+                )
+                Text(stringResource(if (gemini) R.string.provider_gemini_note else R.string.provider_claude_note), style = MaterialTheme.typography.bodySmall, color = Nx.TextDim)
+            }
+        }
+        item {
+            SectionTitle(stringResource(if (gemini) R.string.api_key_gemini else R.string.api_key), accent = Nx.Violet)
             NeonCard(accent = Nx.Line) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Rounded.Key, null, tint = if (hasKey) Nx.Green else Nx.TextFaint)
@@ -177,28 +198,51 @@ fun AiSettingsScreen(nav: NavHostController) {
                     colors = nexusFieldColors(),
                 )
                 Spacer(Modifier.height(Space.sm))
-                NeonButton(stringResource(R.string.save_key), {
+                NeonButton(stringResource(if (hasKey) R.string.change_key else R.string.save_key), {
                     scope.launch {
-                        c.secrets.put(SecretStore.ANTHROPIC_KEY, key)
+                        c.secrets.put(secretName, key)
                         key = ""
                         testResult = null
+                        geminiModels = null
                         Toast.makeText(context, R.string.key_saved, Toast.LENGTH_SHORT).show()
                     }
                 }, Modifier.fillMaxWidth(), accent = Nx.Violet, enabled = key.length >= 20)
                 Spacer(Modifier.height(Space.sm))
-                Text(stringResource(R.string.key_storage_note), style = MaterialTheme.typography.bodySmall, color = Nx.TextFaint)
+                Text(stringResource(if (gemini) R.string.key_storage_note_gemini else R.string.key_storage_note), style = MaterialTheme.typography.bodySmall, color = Nx.TextFaint)
             }
         }
         item {
             SectionTitle(stringResource(R.string.model), accent = Nx.Violet)
             NeonCard(accent = Nx.Line) {
-                ChoiceChips(modelChoices, settings.aiModel, { it }, { m -> scope.launch { c.settings.setAiModel(m) } }, accent = Nx.Violet)
-                var custom by remember(settings.aiModel) { mutableStateOf(settings.aiModel) }
-                NexusField(custom, { custom = it }, stringResource(R.string.model_id))
-                if (custom.isNotBlank() && custom != settings.aiModel) {
-                    NeonButton(stringResource(R.string.apply), { scope.launch { c.settings.setAiModel(custom) } }, Modifier.fillMaxWidth(), accent = Nx.Violet, filled = false)
+                if (gemini) {
+                    val choices = (geminiModels.orEmpty() + settings.geminiModel).distinct()
+                    ChoiceChips(choices, settings.geminiModel, { it }, { m -> scope.launch { c.settings.setGeminiModel(m) } }, accent = Nx.Violet)
+                    NeonButton(stringResource(R.string.fetch_models), {
+                        loadingModels = true; modelsError = null
+                        scope.launch {
+                            c.commands.listGeminiModels().fold(
+                                onSuccess = { geminiModels = it; if (it.isEmpty()) modelsError = context.getString(R.string.no_models) },
+                                onFailure = { modelsError = it.message },
+                            )
+                            loadingModels = false
+                        }
+                    }, Modifier.fillMaxWidth(), accent = Nx.Violet, filled = false, enabled = hasGeminiKey && !loadingModels)
+                    modelsError?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Nx.Red) }
+                    var custom by remember(settings.geminiModel) { mutableStateOf(settings.geminiModel) }
+                    NexusField(custom, { custom = it }, stringResource(R.string.model_id))
+                    if (custom.isNotBlank() && custom != settings.geminiModel) {
+                        NeonButton(stringResource(R.string.apply), { scope.launch { c.settings.setGeminiModel(custom) } }, Modifier.fillMaxWidth(), accent = Nx.Violet, filled = false)
+                    }
+                    TextLink(stringResource(R.string.reset_default)) { scope.launch { c.settings.setGeminiModel(NexusSettings.DEFAULT_GEMINI_MODEL) } }
+                } else {
+                    ChoiceChips(claudeModels, settings.aiModel, { it }, { m -> scope.launch { c.settings.setAiModel(m) } }, accent = Nx.Violet)
+                    var custom by remember(settings.aiModel) { mutableStateOf(settings.aiModel) }
+                    NexusField(custom, { custom = it }, stringResource(R.string.model_id))
+                    if (custom.isNotBlank() && custom != settings.aiModel) {
+                        NeonButton(stringResource(R.string.apply), { scope.launch { c.settings.setAiModel(custom) } }, Modifier.fillMaxWidth(), accent = Nx.Violet, filled = false)
+                    }
+                    TextLink(stringResource(R.string.reset_default)) { scope.launch { c.settings.setAiModel(NexusSettings.DEFAULT_MODEL) } }
                 }
-                TextLink(stringResource(R.string.reset_default)) { scope.launch { c.settings.setAiModel(NexusSettings.DEFAULT_MODEL) } }
             }
         }
         item {
@@ -212,6 +256,7 @@ fun AiSettingsScreen(nav: NavHostController) {
                         testing = false
                     }
                 }, Modifier.fillMaxWidth(), accent = Nx.Violet, enabled = !testing && hasKey && settings.aiEnabled)
+                if (!settings.aiEnabled) Text(stringResource(R.string.enable_ai_first), style = MaterialTheme.typography.bodySmall, color = Nx.TextFaint)
                 if (testing) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) { ScanLoader(size = 40.dp, color = Nx.Violet) }
                 testResult?.let {
                     Spacer(Modifier.height(Space.sm))
@@ -220,17 +265,17 @@ fun AiSettingsScreen(nav: NavHostController) {
             }
         }
         item {
-            InfoCard(Icons.Rounded.Security, Nx.Cyan, stringResource(R.string.privacy_title), stringResource(R.string.ai_privacy_body))
+            InfoCard(Icons.Rounded.Security, Nx.Cyan, stringResource(R.string.privacy_title), stringResource(if (gemini) R.string.ai_privacy_body_gemini else R.string.ai_privacy_body))
         }
         item {
-            InfoCard(Icons.Rounded.Info, Nx.Violet, stringResource(R.string.ai_safety_title), stringResource(R.string.ai_safety_body))
+            InfoCard(Icons.Rounded.Info, Nx.Violet, stringResource(R.string.ai_safety_title), stringResource(if (gemini) R.string.ai_safety_body_gemini else R.string.ai_safety_body))
         }
     }
 
     if (confirmDelete) {
         ConfirmDialog(
             stringResource(R.string.delete_key_title), stringResource(R.string.delete_key_body), stringResource(R.string.delete),
-            onConfirm = { scope.launch { c.secrets.put(SecretStore.ANTHROPIC_KEY, null) } }, onDismiss = { confirmDelete = false }, danger = true,
+            onConfirm = { scope.launch { c.secrets.put(secretName, null) } }, onDismiss = { confirmDelete = false }, danger = true,
         )
     }
 }

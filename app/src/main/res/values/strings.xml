@@ -234,7 +234,7 @@
     <string name="confirm_run_ai_body">Bu plan yapay zekâ tarafından oluşturuldu. Adımları kontrol ettiyseniz çalıştırın. Hiçbir yapay zekâ planı onayınız olmadan çalışmaz.</string>
     <string name="confirm_run_sensitive_body">Plan ekranla etkileşen veya bağlantı açan adımlar içeriyor. Çalıştırmak istediğinize emin misiniz?</string>
     <string name="command_intro_title">Ne yapmak istiyorsunuz?</string>
-    <string name="command_intro_body">Türkçe yazın veya söyleyin. Komut önce cihaz içinde çözülür; anlaşılmayan kısımlar, yalnızca siz yapay zekâyı açtıysanız Claude ile planlanır. Her plan çalışmadan önce size gösterilir.</string>
+    <string name="command_intro_body">Türkçe yazın veya söyleyin. Komut önce cihaz içinde çözülür; anlaşılmayan kısımlar, yalnızca siz yapay zekâyı açtıysanız seçtiğiniz sağlayıcıyla (Claude veya Gemini) planlanır. Her plan çalışmadan önce size gösterilir.</string>
     <string name="try_these">Şunları deneyin</string>
     <string name="ex_1" formatted="false">Sesi %40 yap ve rahatsız etmeyi aç</string>
     <string name="ex_2">Feneri aç</string>
@@ -251,8 +251,8 @@
     <string name="plan_invalid">Plan doğrulamadan geçmedi</string>
     <string name="ai_error_title">Yapay zekâ yanıt veremedi</string>
     <string name="nothing_to_do">Bu komuttan çalıştırılabilir bir adım çıkarılamadı.</string>
-    <string name="ask_ai">Claude ile yeniden planla</string>
-    <string name="ai_suggest_enable">Daha karmaşık komutlar için Ayarlar › Yapay zekâ bölümünden kendi Anthropic API anahtarınızı ekleyebilirsiniz.</string>
+    <string name="ask_ai">Yapay zekâ ile yeniden planla</string>
+    <string name="ai_suggest_enable">Daha karmaşık komutlar için Ayarlar › Yapay zekâ bölümünden kendi Claude veya Gemini API anahtarınızı ekleyebilirsiniz.</string>
     <string name="ai_settings">Yapay zekâ</string>
     <string name="device_subtitle">Canlı sistem durumu</string>
     <string name="power_source">Güç kaynağı</string>
@@ -323,9 +323,9 @@
     <string name="version">Sürüm</string>
     <string name="package_name">Paket</string>
     <string name="android_limits_note">Android güvenlik kuralları gereği normal bir uygulama Wi-Fi, Bluetooth, uçak modu ve mobil veriyi doğrudan açıp kapatamaz, başka uygulamaları zorla kapatamaz ve sistem karanlık modunu değiştiremez. NEXUS bu durumlarda ilgili sistem panelini açar ve işlemi yapılmış gibi göstermez.</string>
-    <string name="ai_settings_subtitle">Claude ile komut planlama</string>
+    <string name="ai_settings_subtitle">Claude veya Gemini ile komut planlama</string>
     <string name="ai_enable">Yapay zekâ ile planlama</string>
-    <string name="ai_enable_desc">Cihaz içinde anlaşılamayan komutlar Claude\'a gönderilir</string>
+    <string name="ai_enable_desc">Cihaz içinde anlaşılamayan komutlar seçili sağlayıcıya gönderilir</string>
     <string name="api_key">Anthropic API anahtarı</string>
     <string name="key_saved">Anahtar kayıtlı (Android Keystore ile şifreli)</string>
     <string name="key_missing">Anahtar kayıtlı değil</string>
@@ -578,6 +578,19 @@
     <string name="perm_overlay_purpose">Arka plandan uygulama açmanın güvenilirliği</string>
     <string name="perm_overlay_features">Erişilebilirlik hizmeti kapalıyken tetikleyicilerle uygulama açma. Erişilebilirlik açıksa gerekmez.</string>
     <string name="perm_overlay_how">Açılan ekranda NEXUS için izni açın.</string>
+    <string name="ai_provider">Sağlayıcı</string>
+    <string name="provider_claude">Claude (Anthropic)</string>
+    <string name="provider_gemini">Gemini (Google)</string>
+    <string name="provider_claude_note">Ücretli, kullandığınız kadar ödersiniz. Anahtar: console.anthropic.com</string>
+    <string name="provider_gemini_note">Google AI Studio\'nun ücretsiz kullanım katmanı vardır (istek sınırlı). Anahtar: aistudio.google.com › Get API key</string>
+    <string name="api_key_gemini">Gemini API anahtarı</string>
+    <string name="change_key">Anahtarı değiştir</string>
+    <string name="key_storage_note_gemini">Anahtar uygulamaya gömülmez; yalnızca bu cihazda, Android Keystore anahtarıyla AES-256-GCM şifreli olarak saklanır ve yalnızca generativelanguage.googleapis.com adresine istek başlığında gönderilir. İstediğiniz zaman yeni anahtar yapıştırıp „Anahtarı değiştir” ile değiştirebilir veya silebilirsiniz.</string>
+    <string name="fetch_models">Kullanılabilir modelleri getir</string>
+    <string name="no_models">Bu anahtarla kullanılabilir Gemini modeli bulunamadı</string>
+    <string name="enable_ai_first">Test için önce yukarıdan „Yapay zekâ ile planlama”yı açın.</string>
+    <string name="ai_privacy_body_gemini">Gemini\'ye yalnızca yazdığınız komut metni ve otomasyonlarınızın adları gönderilir. Ekran içeriği, bildirimler, uygulama listesi, konum veya kişisel veriler gönderilmez. Not: Google, ücretsiz katmanda gönderilen içeriği ürünlerini geliştirmek için kullanabileceğini belirtir.</string>
+    <string name="ai_safety_body_gemini">Gemini yalnızca bir plan önerir. Plan cihazda doğrulanır (izinli adım türleri, sınırlar, güvenli bağlantılar) ve siz onaylamadan çalıştırılmaz. Yapay zekâ kapalıyken tüm klasik özellikler çalışmaya devam eder.</string>
     <string name="seed_night_name">Gece Modu</string>
     <string name="seed_night_desc">Rahatsız etmeyin açılır, parlaklık ve medya sesi düşer.</string>
     <string name="seed_work_name">Çalışma Modu</string>
