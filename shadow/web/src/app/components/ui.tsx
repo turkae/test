@@ -1,11 +1,18 @@
 import { type ReactNode, type InputHTMLAttributes, useId } from "react";
 import { AccountError } from "../../shared/auth/errors";
-import { t, type MessageKey } from "../../shared/i18n";
+import { t, tf, type MessageKey } from "../../shared/i18n";
+import { MessageError } from "../../shared/messages/errors";
 import { AVATAR_IDS } from "../../shared/domain/validators";
 
 export function errorText(e: unknown): string {
   const code = e instanceof AccountError ? e.code : "unknown";
   return t(`err.${code}` as MessageKey);
+}
+
+/** Mesaj işlemleri hatası (içerik denetimi, hız sınırı, reddedilme...). */
+export function messageErrorText(e: unknown): string {
+  if (e instanceof MessageError) return tf(`msgerr.${e.code}` as MessageKey, { n: e.retryAfterSec ?? 0 });
+  return errorText(e);
 }
 
 export function Field({ label, hint, ...props }: { label: string; hint?: string } & InputHTMLAttributes<HTMLInputElement>) {

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Navigate } from "react-router-dom";
+import { Link, Navigate } from "react-router-dom";
 import { refreshEmailVerified, resendVerification, unfreezeAccount, updateProfile } from "../../shared/auth/accountService";
 import type { PrivacySettings } from "../../shared/domain/types";
 import { BIO_MAX, THEMES } from "../../shared/domain/validators";
@@ -73,6 +73,7 @@ export function MePage() {
         <code className="link-box" data-testid="profile-link">{url}</code>
         <div className="row">
           <Button variant="ghost" onClick={async () => { await navigator.clipboard?.writeText(url); setCopied(true); }}>{copied ? t("common.copied") : t("common.copy")}</Button>
+          <Link to="/app/inbox" className="btn btn-primary">{t("profile.openInbox")}</Link>
         </div>
         <small className="sh-muted">{t("profile.linkHint")}</small>
       </section>

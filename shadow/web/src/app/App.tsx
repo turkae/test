@@ -6,6 +6,7 @@ import { Header } from "./components/Chrome";
 import { Landing } from "./pages/Landing";
 import { ForgotPage, LoginPage, RegisterPage } from "./pages/AuthPages";
 import { MePage } from "./pages/MePage";
+import { InboxPage } from "./pages/InboxPage";
 import { SettingsPage } from "./pages/SettingsPage";
 import { PublicProfilePage } from "./pages/PublicProfilePage";
 import { PrivacyPage } from "./pages/PrivacyPage";
@@ -26,6 +27,7 @@ export function App() {
           <Route path="/app/register" element={<RegisterPage />} />
           <Route path="/app/forgot" element={<ForgotPage />} />
           <Route path="/app/me" element={<MePage />} />
+          <Route path="/app/inbox" element={<InboxPage />} />
           <Route path="/app/settings" element={<SettingsPage />} />
           <Route path="/app/privacy" element={<PrivacyPage />} />
           <Route path="/app/*" element={<NotFound />} />

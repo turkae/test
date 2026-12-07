@@ -16,6 +16,7 @@ export function Header() {
         {phase === "ready" || phase === "needsProfile" ? (
           <>
             {phase === "ready" ? <Link to="/app/me">{t("nav.profile")}</Link> : null}
+            {phase === "ready" ? <Link to="/app/inbox">{t("nav.inbox")}</Link> : null}
             {phase === "ready" ? <Link to="/app/settings">{t("nav.settings")}</Link> : null}
             <Button variant="ghost" onClick={async () => { if (deps) await logout(deps); nav("/"); }}>{t("common.logout")}</Button>
           </>

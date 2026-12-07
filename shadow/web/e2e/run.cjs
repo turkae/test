@@ -1,6 +1,7 @@
 // Uçtan uca (E2E) doğrulama: GERÇEK tarayıcı (Chromium) + GERÇEK arayüz + Auth/Firestore EMULATOR'leri + GERÇEK firestore.rules.
 // CANLI Firebase DEĞİLDİR. Çalıştırma: cd ../firebase && npm run test:e2e
 const { chromium } = require("playwright");
+const fs = require("node:fs");
 const { spawn } = require("node:child_process");
 const assert = require("node:assert/strict");
 
@@ -26,7 +27,10 @@ async function fillRegister(page, u, consent = true) {
   await new Promise((r) => setTimeout(r, 2500));
   const browser = await chromium.launch();
   try {
-    const ctxA = await browser.newContext(); const pa = await ctxA.newPage();
+    const ctxA = await browser.newContext();
+    // Paylaşım API'sini kapat: kart "indir" yoluna düşsün (headless'ta deterministik).
+    await ctxA.addInitScript(() => { try { Object.defineProperty(Navigator.prototype, "canShare", { value: undefined }); Object.defineProperty(Navigator.prototype, "share", { value: undefined }); } catch { /* yoksay */ } });
+    const pa = await ctxA.newPage();
     const errors = []; pa.on("pageerror", (e) => errors.push(e.message));
 
     await step("rıza olmadan kayıt engellenir", async () => {
@@ -57,11 +61,11 @@ async function fillRegister(page, u, consent = true) {
       await pa.getByRole("button", { name: "Kaydet" }).click();
       await pa.getByText("Gölgelerden selam").waitFor(); await pa.getByText("Ali V.").first().waitFor();
     });
-    await step("genel profil, ziyaretçiye (giriş yapmamış, başka tarayıcı) görünür; mesaj formu YOK", async () => {
+    await step("genel profil, ziyaretçiye (giriş yapmamış, başka tarayıcı) görünür; gönderme formu VAR, gelen kutusu YOK", async () => {
       const p3 = await (await browser.newContext()).newPage();
       await p3.goto(`${BASE}/${A.user}`);
-      await p3.getByText("Ali V.").waitFor(); await p3.getByText("Gölgelerden selam").waitFor();
-      assert.equal(await p3.getByRole("textbox").count(), 0); await p3.context().close();
+      await p3.getByRole("heading", { name: "Ali V.", level: 2 }).waitFor(); await p3.getByText("Gölgelerden selam").waitFor();
+      await p3.getByLabel("Mesajın").waitFor(); assert.equal(await p3.getByText("Gelen kutusu").count(), 0); await p3.context().close();
     });
     await step("sayfa yenilenince oturum korunur", async () => { await pa.reload(); await pa.getByText("Ali V.").first().waitFor(); });
     await step("çıkış yapılır; korumalı sayfa girişe yönlendirir", async () => {
@@ -91,20 +95,115 @@ async function fillRegister(page, u, consent = true) {
       await pa.getByRole("button", { name: "Kullanıcı adını değiştir" }).click(); await pa.getByText("Kaydedildi.").first().waitFor();
       A.user = nn;
       const p5 = await (await browser.newContext()).newPage();
-      await p5.goto(`${BASE}/${nn}`); await p5.getByText("Ali V.").waitFor(); await p5.context().close();
+      await p5.goto(`${BASE}/${nn}`); await p5.getByRole("heading", { name: "Ali V.", level: 2 }).waitFor(); await p5.context().close();
     });
     await step("ikinci değişim 7 gün kuralıyla reddedilir", async () => {
       await pa.getByLabel("Kullanıcı adı", { exact: true }).fill(`ikinci${uniq}`.slice(0, 20));
       await pa.getByRole("button", { name: "Kullanıcı adını değiştir" }).click();
       await pa.getByRole("alert").waitFor(); assert.match(await pa.getByRole("alert").innerText(), /7 günde bir/);
     });
+
+    // ----------------------------------------------------------------------------------- Aşama 4: mesajlaşma
+    const UA = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Mobile Safari/537.36";
+    const v1 = await (await browser.newContext({ userAgent: UA, viewport: { width: 390, height: 800 } })).newPage();
+    const v2 = await (await browser.newContext()).newPage();
+    v1.on("pageerror", (e) => errors.push("v1:" + e.message)); v2.on("pageerror", (e) => errors.push("v2:" + e.message));
+    const MSG1 = "Selam, seni çok merak ediyorum";
+    let t2 = 0;
+    const items = () => pa.getByTestId("inbox-item");
+
+    await step("gelen kutusu boş açılır ve bağlantı paylaşımı önerir", async () => {
+      await pa.goto(BASE + "/app/inbox"); await pa.getByText(/henüz mesaj yok/).waitFor(); assert.equal(await items().count(), 0);
+    });
+    await step("kayıtsız ziyaretçi (mobil) zar + emoji + sayaçla anonim mesaj gönderir; teşekkür ve dönüşüm ekranı çıkar", async () => {
+      await v1.goto(`${BASE}/${A.user}?utm_source=instagram`);
+      await v1.getByLabel("Mesajın").waitFor();
+      await v1.getByRole("button", { name: /Rastgele soru/ }).click(); await v1.getByTestId("chosen-question").waitFor();
+      await v1.getByLabel("Mesajın").fill(MSG1); await v1.getByRole("button", { name: "💜" }).click();
+      assert.equal(await v1.getByTestId("char-count").innerText(), `${[...(MSG1 + "💜")].length}/500`);
+      await v1.getByRole("button", { name: "Anonim gönder" }).click();
+      await v1.getByTestId("send-done").waitFor(); await v1.getByText("Sen de kendi SHADOW bağlantını oluştur").waitFor();
+      assert.ok(await v1.getByRole("link", { name: "Bağlantımı oluştur" }).isVisible());
+    });
+    await step("alıcı mesajı SAYFAYI YENİLEMEDEN (gerçek zamanlı) görür; açınca okundu olur; gönderen kimliği görünmez", async () => {
+      await items().first().waitFor(); assert.equal(await items().count(), 1);
+      await pa.getByTestId("unread-count").waitFor();
+      await items().first().click();
+      assert.equal(await pa.getByTestId("msg-body").innerText(), MSG1 + "💜");
+      await pa.locator(".question-box").waitFor();
+      await pa.getByTestId("unread-count").waitFor({ state: "detached" });
+      assert.doesNotMatch(await pa.locator("body").innerText(), /senderSession|[A-Za-z0-9]{28}/);
+    });
+    await step("yanıt yazılır; hikâye kartı 1080×1920 PNG olarak indirilir", async () => {
+      await pa.getByLabel("Yanıtın").fill("Merak ettiğin için sağ ol 💜");
+      await pa.getByRole("button", { name: "Yanıtla" }).click(); await pa.getByText("Kaydedildi.").first().waitFor();
+      const [dl] = await Promise.all([pa.waitForEvent("download"), pa.getByRole("button", { name: "Hikâye kartı oluştur" }).click()]);
+      const path = await dl.path(); const buf = fs.readFileSync(path);
+      assert.equal(buf.subarray(1, 4).toString(), "PNG");
+      assert.equal(buf.readUInt32BE(16), 1080); assert.equal(buf.readUInt32BE(20), 1920);
+      assert.ok(buf.length > 20000, "kart boş görünüyor: " + buf.length);
+      assert.match(dl.suggestedFilename(), /^shadow-.*\.png$/);
+      await pa.getByText("Kart indirildi.").waitFor();
+    });
+    await step("ikinci ziyaretçi gönderince kutu anında 2 mesaj olur", async () => {
+      await v2.goto(`${BASE}/${A.user}`); await v2.getByLabel("Mesajın").fill("İkinci kişiden mesaj");
+      await v2.getByRole("button", { name: "Anonim gönder" }).click(); await v2.getByTestId("send-done").waitFor(); t2 = Date.now();
+      await pa.waitForFunction(() => document.querySelectorAll('[data-testid="inbox-item"]').length === 2);
+    });
+    await step("aynı ziyaretçi hemen tekrar yazarsa hız sınırı uyarısı alır", async () => {
+      await v1.getByRole("button", { name: "Başka bir mesaj gönder" }).click();
+      await v1.getByLabel("Mesajın").fill("hemen bir tane daha"); await v1.getByRole("button", { name: "Anonim gönder" }).click();
+      await v1.getByRole("alert").waitFor(); assert.match(await v1.getByRole("alert").innerText(), /Çok hızlısın/);
+    });
+    await step("favori, arşiv ve sekmeler çalışır", async () => {
+      await items().first().click(); await pa.getByText("İkinci kişiden mesaj").first().waitFor();
+      await pa.getByRole("button", { name: /Favorilere ekle/ }).click(); await pa.getByRole("button", { name: /Favoriden çıkar/ }).waitFor();
+      await pa.getByRole("tab", { name: "Favoriler" }).click(); assert.equal(await items().count(), 1);
+      await pa.getByRole("tab", { name: "Gelen" }).click(); await items().first().click();
+      await pa.getByRole("button", { name: "Arşivle" }).click();
+      await pa.waitForFunction(() => document.querySelectorAll('[data-testid="inbox-item"]').length === 1);
+      await pa.getByRole("tab", { name: "Arşiv" }).click(); assert.equal(await items().count(), 1);
+      await items().first().click(); await pa.getByRole("button", { name: "Arşivden çıkar" }).click();
+      await pa.getByRole("tab", { name: "Gelen" }).click(); await pa.waitForFunction(() => document.querySelectorAll('[data-testid="inbox-item"]').length === 2);
+    });
+    await step("gönderen engellenir ve raporlanır; engellenen kişi tekrar yazamaz (nedeni öğrenmez)", async () => {
+      await items().first().click(); await pa.getByText("İkinci kişiden mesaj").first().waitFor();
+      await pa.getByRole("button", { name: "Raporla" }).click(); await pa.getByLabel("Neden").selectOption("spam");
+      await pa.getByRole("button", { name: "Raporu gönder" }).click(); await pa.getByText("Raporun alındı. Teşekkürler.").waitFor();
+      await pa.getByRole("button", { name: "Göndereni engelle" }).click(); await pa.getByRole("button", { name: "Engeli kaldır" }).waitFor();
+      assert.match(await items().first().innerText(), /engelli/);
+      await v2.waitForTimeout(Math.max(0, 21000 - (Date.now() - t2)));                    // 20 sn istemci bekleme süresi dolsun
+      await v2.getByRole("button", { name: "Başka bir mesaj gönder" }).click();
+      await v2.getByLabel("Mesajın").fill("engele rağmen yazıyorum"); await v2.getByRole("button", { name: "Anonim gönder" }).click();
+      await v2.getByRole("alert").waitFor(); assert.match(await v2.getByRole("alert").innerText(), /gönderilemedi/);
+      assert.equal(await v2.getByTestId("send-done").count(), 0);
+      assert.doesNotMatch(await v2.getByRole("alert").innerText(), /engel/i);
+    });
+    await step("mesaj onayla silinir", async () => {
+      await pa.getByRole("button", { name: "Sil" }).click(); await pa.getByRole("alertdialog").waitFor();
+      await pa.getByRole("button", { name: "Evet, sil" }).click();
+      await pa.waitForFunction(() => document.querySelectorAll('[data-testid="inbox-item"]').length === 1);
+    });
+    await step("bağlantı geçici kapatılınca form kapanır ve bilgi gösterilir; açılınca geri gelir", async () => {
+      await pa.goto(BASE + "/app/me"); await pa.getByRole("button", { name: "Profili düzenle" }).click();
+      await pa.getByRole("checkbox", { name: /Anonim mesaj kabul et/ }).uncheck(); await pa.getByRole("button", { name: "Kaydet" }).click();
+      await pa.getByRole("button", { name: "Profili düzenle" }).waitFor();
+      const v3 = await (await browser.newContext()).newPage();
+      await v3.goto(`${BASE}/${A.user}`); await v3.getByText("Bu profil şu an mesaj almıyor").first().waitFor();
+      assert.equal(await v3.getByLabel("Mesajın").count(), 0);
+      await pa.getByRole("button", { name: "Profili düzenle" }).click();
+      await pa.getByRole("checkbox", { name: /Anonim mesaj kabul et/ }).check(); await pa.getByRole("button", { name: "Kaydet" }).click();
+      await pa.getByRole("button", { name: "Profili düzenle" }).waitFor();
+      await v3.reload(); await v3.getByLabel("Mesajın").waitFor(); await v3.context().close();
+    });
     await step("hesap dondurulur: profil ziyaretçiden gizlenir; geri açılınca görünür", async () => {
+      await pa.goto(BASE + "/app/settings");
       await pa.getByRole("button", { name: "Hesabı dondur" }).click(); await pa.waitForURL("**/app/me");
       await pa.getByText(/Hesabın dondurulmuş/).waitFor();
       const p6 = await (await browser.newContext()).newPage();
-      await p6.goto(`${BASE}/${A.user}`); await p6.getByText(/bulunamadı ya da şu an görünür değil/).waitFor();
+      await p6.goto(`${BASE}/${A.user}`); await p6.getByText("Bu profil şu an mesaj almıyor").first().waitFor(); assert.equal(await p6.getByRole("textbox").count(), 0);
       await pa.getByRole("button", { name: "Hesabı yeniden etkinleştir" }).click(); await pa.getByText("Ali V.").first().waitFor();
-      await p6.reload(); await p6.getByText("Ali V.").waitFor(); await p6.context().close();
+      await p6.reload(); await p6.getByRole("heading", { name: "Ali V.", level: 2 }).waitFor(); await p6.context().close();
     });
     await step("hesap silme: yanlış şifre reddedilir, doğru şifreyle hesap silinir ve giriş artık mümkün olmaz", async () => {
       await pa.goto(BASE + "/app/settings");

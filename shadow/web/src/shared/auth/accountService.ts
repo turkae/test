@@ -297,21 +297,37 @@ export async function ensureAnonymousSession(senderAuth: Auth): Promise<User> {
 }
 
 export interface PublicProfile { uid: string; username: string; profile: ProfileDoc }
+export type ProfileLookup =
+  | { status: "ok"; profile: PublicProfile }
+  | { status: "closed"; username: string }      // kullanıcı adı var ama profil görünmez (dondurulmuş/askıda/yasaklı): form KAPALI
+  | { status: "notfound" };
 
-/** Kullanıcı adından herkese açık profili çözer. Gizli (donmuş/askıda/yasaklı/yok) profil için null döner. */
-export async function getPublicProfile(senderDeps: Deps, username: string): Promise<PublicProfile | null> {
+/**
+ * Kullanıcı adından herkese açık profili çözer. Ad kayıtlı ama profil okunamıyorsa (hesap aktif değil) "closed" döner:
+ * arayüz "bulunamadı" yerine "şu an mesaj almıyor" bilgisi verir. Ad kaydı zaten herkese açık `get` ile okunabilir (SECURITY B-13).
+ */
+export async function resolveProfile(senderDeps: Deps, username: string): Promise<ProfileLookup> {
   const lower = normalizeUsername(username);
-  if (validateUsername(lower) !== null) return null;
+  if (validateUsername(lower) !== null) return { status: "notfound" };
   await ensureAnonymousSession(senderDeps.auth);
+  let uid: string;
   try {
     const un = await getDoc(doc(senderDeps.db, "usernames", lower));
-    if (!un.exists()) return null;
-    const uid = (un.data() as { uid: string }).uid;
+    if (!un.exists()) return { status: "notfound" };
+    uid = (un.data() as { uid: string }).uid;
+  } catch (e) { throw mapFirebaseError(e); }
+  try {
     const p = await getDoc(doc(senderDeps.db, "profiles", uid));
-    return p.exists() ? { uid, username: lower, profile: p.data() as ProfileDoc } : null;
+    return p.exists() ? { status: "ok", profile: { uid, username: lower, profile: p.data() as ProfileDoc } } : { status: "closed", username: lower };
   } catch (e) {
     const err = mapFirebaseError(e);
-    if (err.code === "permission") return null;
+    if (err.code === "permission") return { status: "closed", username: lower };
     throw err;
   }
+}
+
+/** Geriye uyumlu: yalnızca görünür profili döndürür, aksi halde null. */
+export async function getPublicProfile(senderDeps: Deps, username: string): Promise<PublicProfile | null> {
+  const r = await resolveProfile(senderDeps, username);
+  return r.status === "ok" ? r.profile : null;
 }

@@ -1,37 +1,48 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useParams } from "react-router-dom";
-import { getPublicProfile, type PublicProfile } from "../../shared/auth/accountService";
+import { resolveProfile, type ProfileLookup } from "../../shared/auth/accountService";
 import { isFirebaseConfigured } from "../../shared/firebase/config";
 import { getSenderAuth, getSenderDb } from "../../shared/firebase/client";
 import { t } from "../../shared/i18n";
 import { Alert, Avatar } from "../components/ui";
+import { SendForm } from "../components/SendForm";
 
 /**
- * Herkese açık profil. Ziyaretçi kimliği KAYITLI hesaptan bağımsız, ayrı bir ANONİM oturumla okunur
- * (getSenderAuth). Mesaj gönderme Aşama 4'te eklenecek; bu sayfada gönderme arayüzü YOKTUR.
+ * Herkese açık profil + anonim mesaj gönderme. Ziyaretçi, KAYITLI hesap oturumundan bağımsız ayrı bir Firebase uygulamasında
+ * (getSenderAuth) anonim oturum açar; kayıt veya uygulama gerekmez.
+ * Hesap donmuş/askıda/yasaklıysa ya da sahibi mesaj kabulünü kapattıysa form GÖSTERİLMEZ, bilgi verilir.
  */
 export function PublicProfilePage() {
   const { username = "" } = useParams();
-  const [state, setState] = useState<"loading" | "notfound" | "unconfigured" | PublicProfile>("loading");
+  const [state, setState] = useState<"loading" | "unconfigured" | ProfileLookup>("loading");
+  const senderDeps = useMemo(() => (isFirebaseConfigured() ? { auth: getSenderAuth(), db: getSenderDb() } : null), []);
   useEffect(() => {
     let alive = true;
-    if (!isFirebaseConfigured()) { setState("unconfigured"); return; }
+    if (!senderDeps) { setState("unconfigured"); return; }
     setState("loading");
-    getPublicProfile({ auth: getSenderAuth(), db: getSenderDb() }, username)
-      .then((p) => { if (alive) setState(p ?? "notfound"); })
-      .catch(() => { if (alive) setState("notfound"); });
+    resolveProfile(senderDeps, username)
+      .then((p) => { if (alive) setState(p); })
+      .catch(() => { if (alive) setState({ status: "notfound" }); });
     return () => { alive = false; };
-  }, [username]);
+  }, [username, senderDeps]);
 
   if (state === "loading") return <p className="sh-muted">{t("common.loading")}</p>;
   if (state === "unconfigured") return <section className="sh-card"><h2>@{username}</h2><Alert kind="info">{t("unconfigured.body")}</Alert></section>;
-  if (state === "notfound") return <section className="sh-card"><h2>@{username}</h2><Alert kind="info">{t("public.notFound")}</Alert></section>;
+  if (state.status === "notfound") return <section className="sh-card"><h2>@{username}</h2><Alert kind="info">{t("public.notFound")}</Alert></section>;
+  if (state.status === "closed")
+    return <section className="sh-card" data-testid="closed"><h2>@{state.username}</h2><h3>{t("public.closed.title")}</h3><Alert kind="info">{t("public.closed.body")}</Alert></section>;
+
+  const { profile, username: name } = state.profile;
   return (
-    <section className="sh-card profile-head">
-      <Avatar id={state.profile.avatarId} size={96} />
-      <div><h2>{state.profile.displayName}</h2><div className="sh-muted">@{state.username}</div></div>
-      {state.profile.bio ? <p className="bio">{state.profile.bio}</p> : null}
-      <Alert kind="info">{t("public.pending")}</Alert>
-    </section>
+    <div className="stack">
+      <section className="sh-card profile-head">
+        <Avatar id={profile.avatarId} size={96} />
+        <div><h2>{profile.displayName}</h2><div className="sh-muted">@{name}</div></div>
+        {profile.bio ? <p className="bio">{profile.bio}</p> : null}
+      </section>
+      {profile.privacy.acceptingMessages && senderDeps
+        ? <SendForm senderDeps={senderDeps} target={state.profile} />
+        : <section className="sh-card" data-testid="closed"><h3>{t("public.closed.title")}</h3><Alert kind="info">{t("public.closed.body")}</Alert></section>}
+    </div>
   );
 }
