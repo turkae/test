@@ -41,6 +41,8 @@ data class Account(
     val email: String?,
     /** Premium kaynağı (entitlement / geliştirme modu / yok). */
     val premiumSource: PremiumSource = PremiumSource.NONE,
+    /** Soru kartı metni (≤80). Boşsa varsayılan metin gösterilir. */
+    val prompt: String = "",
 )
 
 /** Oturum durumu. Gerçek Firebase yokken NotConfigured; sahte "bağlı" durumu yoktur. */

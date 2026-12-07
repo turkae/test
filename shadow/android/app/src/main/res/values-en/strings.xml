@@ -251,4 +251,15 @@
     <string name="settings_visits_title">Visits</string>
     <string name="settings_show_visitor">Show my name when I visit others\' profiles on the web (\"Who viewed?\")</string>
     <string name="settings_show_visitor_hint">Visits are recorded through the web link; this preference is tied to your account and also applies on the web. Default: off.</string>
+    <string name="home_tab_play">PLAY</string>
+    <string name="home_tab_inbox">INBOX</string>
+    <string name="home_step1">Step 1: Copy your link</string>
+    <string name="home_step2">Step 2: Share your link</string>
+    <string name="home_copy">Copy your link</string>
+    <string name="home_copied">Copied!</string>
+    <string name="home_share">Share!</string>
+    <string name="home_default_prompt">Send me an anonymous message!</string>
+    <string name="home_share_text">Send me an anonymous message 👀</string>
+    <string name="home_more">More screens</string>
+    <string name="inbox_new_message">New message!</string>
 </resources>

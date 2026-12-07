@@ -75,7 +75,7 @@ async function requireFresh(deps: AdminDeps) { if (!(await isFresh(deps))) throw
 // ---------------------------------------------------------------------------------------------
 export type AuditAction =
   | "admin_login" | "admin_logout" | "user_status_change" | "premium_grant" | "premium_revoke" | "premium_dev_mode" | "message_moderate"
-  | "report_update" | "game_upsert" | "settings_update" | "security_event_review" | "sender_ban" | "sender_unban" | "message_view" | "user_view" | "notification_send";
+  | "report_update" | "game_upsert" | "settings_update" | "security_event_review" | "sender_ban" | "sender_unban" | "message_view" | "user_view" | "notification_send" | "ip_ban" | "ip_unban" | "logs_clear";
 export interface AuditSpec { action: AuditAction; targetPath: string; summary?: string; details?: Record<string, string | number | boolean | null> }
 
 function auditPayload(deps: AdminDeps, a: AuditSpec) {
@@ -237,17 +237,18 @@ export function filterMessages(rows: MessageRow[], term: string): MessageRow[] {
 }
 
 export interface HintView { deviceCat: string; osCat: string; browserCat: string; screenCat: string; source: string; lang?: string; tzOffsetMin?: number; sentAt: Date | null }
-export interface MessageDetail { message: MessageRow; recipientName: string; hint: HintView | null; banned: boolean; reportIds: string[] }
+export interface MessageDetail { message: MessageRow; recipientName: string; hint: HintView | null; banned: boolean; reportIds: string[]; telemetry: SenderTelemetry | null }
 export async function getMessageDetail(deps: AdminDeps, id: string): Promise<MessageDetail> {
   try {
     const m = await getDoc(doc(deps.db, "messages", id));
     if (!m.exists()) throw new AdminError("not-found");
     const message = msgRow(id, m.data());
-    const [h, r, u, ban] = await Promise.all([
+    const [h, r, u, ban, tel] = await Promise.all([
       getDoc(doc(deps.db, "message_hints", id)),
       getDocs(query(collection(deps.db, "message_reports"), where("messageId", "==", id), qLimit(20))),
       getDoc(doc(deps.db, "users", message.recipientUid)),
       getDoc(doc(deps.db, "sender_bans", message.senderSession)),
+      getDoc(doc(deps.db, "message_telemetry", id)),
     ]);
     void bestEffortAudit(deps, { action: "message_view", targetPath: `messages/${id}`, summary: "Mesaj incelendi" });
     const hd = h.data();
@@ -255,6 +256,7 @@ export async function getMessageDetail(deps: AdminDeps, id: string): Promise<Mes
       message, recipientName: u.exists() ? String(u.data()?.username ?? "") : "",
       hint: hd ? { deviceCat: hd.deviceCat, osCat: hd.osCat, browserCat: hd.browserCat, screenCat: hd.screenCat, source: hd.source, lang: hd.lang, tzOffsetMin: hd.tzOffsetMin, sentAt: toDate(hd.sentAt) } : null,
       banned: ban.exists() && ban.data()?.active === true, reportIds: r.docs.map((d) => d.id),
+      telemetry: tel.exists() ? telemetryRow(tel.data()) : null,
     };
   } catch (e) { throw mapAdminError(e); }
 }
@@ -405,16 +407,16 @@ export async function importGames(deps: AdminDeps, games: GameInput[]): Promise<
 // ---------------------------------------------------------------------------------------------
 // Sistem ayarları
 // ---------------------------------------------------------------------------------------------
-export interface PublicSettings { environment: string; premiumDevMode: boolean; maintenance: boolean; announcement: string; updatedAt: Date | null }
+export interface PublicSettings { environment: string; premiumDevMode: boolean; maintenance: boolean; announcement: string; registrationsOpen: boolean; updatedAt: Date | null }
 export async function getPublicSettings(deps: AdminDeps): Promise<PublicSettings | null> {
   try {
     const d = await getDoc(doc(deps.db, "admin_settings", "public"));
     if (!d.exists()) return null;
     const x = d.data();
-    return { environment: String(x.environment ?? ""), premiumDevMode: x.premiumDevMode === true, maintenance: x.maintenance === true, announcement: String(x.announcement ?? ""), updatedAt: toDate(x.updatedAt) };
+    return { environment: String(x.environment ?? ""), premiumDevMode: x.premiumDevMode === true, maintenance: x.maintenance === true, announcement: String(x.announcement ?? ""), registrationsOpen: x.registrationsOpen !== false, updatedAt: toDate(x.updatedAt) };
   } catch (e) { throw mapAdminError(e); }
 }
-export async function updatePublicSettings(deps: AdminDeps, next: { premiumDevMode: boolean; maintenance: boolean; announcement: string }): Promise<void> {
+export async function updatePublicSettings(deps: AdminDeps, next: { premiumDevMode: boolean; maintenance: boolean; announcement: string; registrationsOpen?: boolean }): Promise<void> {
   const cur = await getPublicSettings(deps);
   if (!cur) throw new AdminError("not-found");
   if (next.premiumDevMode && cur.environment !== "development") throw new AdminError("invalid", "dev-mode-production");
@@ -424,10 +426,10 @@ export async function updatePublicSettings(deps: AdminDeps, next: { premiumDevMo
   await commit(deps, [{
     audit: {
       action: devChanged ? "premium_dev_mode" : "settings_update", targetPath: "admin_settings/public",
-      summary: `Ayarlar: devMode=${next.premiumDevMode}, bakım=${next.maintenance}`, details: { premiumDevMode: next.premiumDevMode, maintenance: next.maintenance, environment: cur.environment },
+      summary: `Ayarlar: devMode=${next.premiumDevMode}, bakım=${next.maintenance}, kayıt=${next.registrationsOpen ?? cur.registrationsOpen}`, details: { premiumDevMode: next.premiumDevMode, maintenance: next.maintenance, registrationsOpen: next.registrationsOpen ?? cur.registrationsOpen, environment: cur.environment },
     },
     write: (b, auditId) => b.update(doc(deps.db, "admin_settings", "public"), {
-      premiumDevMode: next.premiumDevMode, maintenance: next.maintenance, announcement: next.announcement.trim() ? next.announcement.trim() : deleteField(), updatedAt: serverTimestamp(), auditId,
+      premiumDevMode: next.premiumDevMode, maintenance: next.maintenance, registrationsOpen: next.registrationsOpen ?? cur.registrationsOpen, announcement: next.announcement.trim() ? next.announcement.trim() : deleteField(), updatedAt: serverTimestamp(), auditId,
     }),
   }]);
 }
@@ -454,17 +456,21 @@ export async function reviewSecurityEvent(deps: AdminDeps, id: string, reviewed:
 // ---------------------------------------------------------------------------------------------
 // Genel bakış + toplulaştırmalar
 // ---------------------------------------------------------------------------------------------
-export interface Counts { users: number | null; messages: number | null; flagged: number | null; openReports: number | null; unreviewedEvents: number | null; premiumActive: number | null }
+export interface Counts { users: number | null; messages: number | null; flagged: number | null; openReports: number | null; unreviewedEvents: number | null; premiumActive: number | null; messagesToday?: number | null; activeSessions?: number | null; bannedIps?: number | null }
 async function count(deps: AdminDeps, col: string, ...c: QueryConstraint[]): Promise<number | null> {
   try { return (await getCountFromServer(query(collection(deps.db, col), ...c))).data().count; } catch { return null; }
 }
 export async function dashboardCounts(deps: AdminDeps): Promise<Counts> {
-  const [users, messages, flagged, openReports, unreviewedEvents, premiumActive] = await Promise.all([
+  const dayStart = new Date(); dayStart.setHours(0, 0, 0, 0);
+  const [users, messages, flagged, openReports, unreviewedEvents, premiumActive, messagesToday, activeSessions, bannedIps] = await Promise.all([
     count(deps, "users"), count(deps, "messages"), count(deps, "messages", where("modStatus", "==", "flagged")),
     count(deps, "message_reports", where("status", "==", "open")), count(deps, "security_events", where("reviewed", "==", false)),
     count(deps, "premium_entitlements", where("active", "==", true)),
+    count(deps, "messages", where("createdAt", ">=", Timestamp.fromDate(dayStart))),
+    count(deps, "client_sessions", where("lastSeen", ">=", Timestamp.fromMillis(Date.now() - 5 * 60_000))),
+    count(deps, "ip_bans"),
   ]);
-  return { users, messages, flagged, openReports, unreviewedEvents, premiumActive };
+  return { users, messages, flagged, openReports, unreviewedEvents, premiumActive, messagesToday, activeSessions, bannedIps };
 }
 
 export interface Bucket { key: string; n: number }
@@ -507,5 +513,129 @@ export async function messageStats(deps: AdminDeps, max = 500): Promise<MessageS
       repliedPct: rows.length ? Math.round((rows.filter((r) => r.replied).length / rows.length) * 100) : 0,
       hintDevice: tally(hints, (r) => String(r.deviceCat)), hintSource: tally(hints, (r) => String(r.source)),
     };
+  } catch (e) { throw mapAdminError(e); }
+}
+
+
+// ---------------------------------------------------------------------------------------------
+// Aşama 11 — Telemetri (İSTEMCİ BEYANI): oturumlar, olaylar, gönderen telemetrisi, IP engelleri, log temizleme
+// IP/ülke/şehir/ISP bilgisi ziyaretçinin tarayıcısı tarafından bildirilir; doğrulanamaz, VPN/özel istemciyle sahtelenebilir.
+// ---------------------------------------------------------------------------------------------
+export interface SenderTelemetry { ip: string; country: string; city: string; isp: string; deviceType: string; os: string; browser: string; screen: string; at: Date | null }
+function telemetryRow(x: Record<string, unknown>): SenderTelemetry {
+  return { ip: String(x.ip ?? ""), country: String(x.country ?? ""), city: String(x.city ?? ""), isp: String(x.isp ?? ""), deviceType: String(x.deviceType ?? ""), os: String(x.os ?? ""), browser: String(x.browser ?? ""), screen: String(x.screen ?? ""), at: toDate(x.sentAt ?? x.lastSeen) };
+}
+export interface SessionRow extends SenderTelemetry { id: string; uid: string; role: string; path: string; actions: number; firstSeen: Date | null; lastSeen: Date | null }
+export async function listSessions(deps: AdminDeps, max = 300): Promise<SessionRow[]> {
+  try {
+    return (await getDocs(query(collection(deps.db, "client_sessions"), orderBy("lastSeen", "desc"), qLimit(max)))).docs.map((d) => {
+      const x = d.data();
+      return { ...telemetryRow(x), id: d.id, uid: String(x.uid ?? ""), role: String(x.role ?? ""), path: String(x.path ?? ""), actions: Number(x.actions ?? 0), firstSeen: toDate(x.firstSeen), lastSeen: toDate(x.lastSeen) };
+    });
+  } catch (e) { throw mapAdminError(e); }
+}
+export interface EventRow { id: string; sessionId: string; uid: string; type: string; path: string; ts: Date | null }
+export async function listSessionEvents(deps: AdminDeps, sessionId: string, max = 100): Promise<EventRow[]> {
+  try {
+    return (await getDocs(query(collection(deps.db, "client_events"), where("sessionId", "==", sessionId), orderBy("ts", "desc"), qLimit(max)))).docs
+      .map((d) => { const x = d.data(); return { id: d.id, sessionId, uid: String(x.uid ?? ""), type: String(x.type ?? ""), path: String(x.path ?? ""), ts: toDate(x.ts) }; });
+  } catch (e) { throw mapAdminError(e); }
+}
+export interface SenderRow extends SenderTelemetry { messageId: string; senderSession: string }
+export async function listSenderTelemetry(deps: AdminDeps, max = 300): Promise<SenderRow[]> {
+  try {
+    return (await getDocs(query(collection(deps.db, "message_telemetry"), orderBy("sentAt", "desc"), qLimit(max)))).docs
+      .map((d) => ({ ...telemetryRow(d.data()), messageId: d.id, senderSession: String(d.data().senderSession ?? "") }));
+  } catch (e) { throw mapAdminError(e); }
+}
+export interface IpBanRow { key: string; ip: string; reason: string; bannedAt: Date | null }
+export async function listIpBans(deps: AdminDeps, max = 500): Promise<IpBanRow[]> {
+  try {
+    return (await getDocs(query(collection(deps.db, "ip_bans"), qLimit(max)))).docs.map((d) => ({ key: d.id, ip: String(d.data().ip ?? ""), reason: String(d.data().reason ?? ""), bannedAt: toDate(d.data().bannedAt) }));
+  } catch (e) { throw mapAdminError(e); }
+}
+export async function ipKey(ip: string): Promise<string> {
+  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(ip.trim().toLowerCase()));
+  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+const validIp = (ip: string) => ip.length >= 3 && ip.length <= 45 && ip !== "bilinmiyor" && /^[0-9a-fA-F:.]+$/.test(ip);
+/** KRİTİK: yeni kimlik doğrulama + audit. İstemci beyanlı IP'ye dayanır; kararlı saldırgan atlayabilir (SECURITY M). */
+export async function banIp(deps: AdminDeps, ip: string, reason: string): Promise<void> {
+  if (!validIp(ip.trim()) || reason.length > 200) throw new AdminError("invalid");
+  await requireFresh(deps);
+  const key = await ipKey(ip); const uid = deps.auth.currentUser?.uid ?? "";
+  await commit(deps, [{
+    audit: { action: "ip_ban", targetPath: `ip_bans/${key}`, summary: `IP engellendi: ${ip.trim()}`, details: { reason: reason.slice(0, 200) } },
+    write: (b, auditId) => b.set(doc(deps.db, "ip_bans", key), { ip: ip.trim(), reason: reason.trim(), bannedAt: serverTimestamp(), adminUid: uid, auditId }),
+  }]);
+}
+export async function unbanIp(deps: AdminDeps, key: string, ip: string): Promise<void> {
+  await requireFresh(deps);
+  await commit(deps, [{
+    audit: { action: "ip_unban", targetPath: `ip_bans/${key}`, summary: `IP engeli kaldırıldı: ${ip}` },
+    write: (b) => b.delete(doc(deps.db, "ip_bans", key)),
+  }]);
+}
+
+export interface IpSummary { ip: string; country: string; city: string; isp: string; sessions: number; actions: number; messages: number; lastSeen: Date | null; devices: string[]; banned: boolean; banKey?: string }
+/** Oturum + gönderen telemetrisi örneğinden tekil IP özeti (örnek sınırlıdır; tam sayım değildir). */
+export function summarizeIps(sessions: SessionRow[], senders: SenderRow[], bans: IpBanRow[]): IpSummary[] {
+  const m = new Map<string, IpSummary>();
+  const get = (t: SenderTelemetry): IpSummary => {
+    let r = m.get(t.ip);
+    if (!r) { r = { ip: t.ip, country: t.country, city: t.city, isp: t.isp, sessions: 0, actions: 0, messages: 0, lastSeen: null, devices: [], banned: false }; m.set(t.ip, r); }
+    return r;
+  };
+  const dev = (r: IpSummary, t: SenderTelemetry) => { const d = `${t.deviceType}/${t.browser}`; if (!r.devices.includes(d) && r.devices.length < 4) r.devices.push(d); };
+  for (const s of sessions) { const r = get(s); r.sessions += 1; r.actions += s.actions; dev(r, s); if (s.lastSeen && (!r.lastSeen || s.lastSeen > r.lastSeen)) r.lastSeen = s.lastSeen; }
+  for (const s of senders) { const r = get(s); r.messages += 1; dev(r, s); if (s.at && (!r.lastSeen || s.at > r.lastSeen)) r.lastSeen = s.at; }
+  const banned = new Map(bans.map((b) => [b.ip, b.key]));
+  for (const r of m.values()) { r.banned = banned.has(r.ip); r.banKey = banned.get(r.ip); }
+  return [...m.values()].sort((a, b) => (b.lastSeen?.getTime() ?? 0) - (a.lastSeen?.getTime() ?? 0));
+}
+
+/** Bir IP'nin tüm hareketleri: oturumlar + o oturumların olayları + o IP'den gönderilen mesajlar. */
+export async function ipActivity(deps: AdminDeps, ip: string): Promise<{ sessions: SessionRow[]; events: EventRow[]; messages: SenderRow[] }> {
+  try {
+    const [ss, ms] = await Promise.all([
+      getDocs(query(collection(deps.db, "client_sessions"), where("ip", "==", ip), qLimit(50))),
+      getDocs(query(collection(deps.db, "message_telemetry"), where("ip", "==", ip), qLimit(50))),
+    ]);
+    const sessions = ss.docs.map((d) => { const x = d.data(); return { ...telemetryRow(x), id: d.id, uid: String(x.uid ?? ""), role: String(x.role ?? ""), path: String(x.path ?? ""), actions: Number(x.actions ?? 0), firstSeen: toDate(x.firstSeen), lastSeen: toDate(x.lastSeen) }; })
+      .sort((a, b) => (b.lastSeen?.getTime() ?? 0) - (a.lastSeen?.getTime() ?? 0));
+    const events = (await Promise.all(sessions.slice(0, 5).map((s) => listSessionEvents(deps, s.id, 50)))).flat().sort((a, b) => (b.ts?.getTime() ?? 0) - (a.ts?.getTime() ?? 0));
+    const messages = ms.docs.map((d) => ({ ...telemetryRow(d.data()), messageId: d.id, senderSession: String(d.data().senderSession ?? "") }));
+    return { sessions, events, messages };
+  } catch (e) { throw mapAdminError(e); }
+}
+
+/** Eski telemetri kayıtlarını siler (oturum, olay, gönderen telemetrisi). Tek batch'te en çok ~450 silme; kalan varsa tekrar çalıştırılır. */
+export async function clearOldLogs(deps: AdminDeps, olderThanDays: number): Promise<{ sessions: number; events: number; senders: number }> {
+  if (!(olderThanDays >= 0 && olderThanDays <= 365)) throw new AdminError("invalid");
+  await requireFresh(deps);
+  const cutoff = Timestamp.fromMillis(Date.now() - olderThanDays * 86_400_000);
+  try {
+    const [s, e, m] = await Promise.all([
+      getDocs(query(collection(deps.db, "client_sessions"), where("lastSeen", "<", cutoff), qLimit(150))),
+      getDocs(query(collection(deps.db, "client_events"), where("ts", "<", cutoff), qLimit(150))),
+      getDocs(query(collection(deps.db, "message_telemetry"), where("sentAt", "<", cutoff), qLimit(150))),
+    ]);
+    const n = s.size + e.size + m.size;
+    if (n === 0) return { sessions: 0, events: 0, senders: 0 };
+    await commit(deps, [{
+      audit: { action: "logs_clear", targetPath: "client_sessions", summary: `Telemetri temizlendi (>${olderThanDays} gün)`, details: { sessions: s.size, events: e.size, senders: m.size, days: olderThanDays } },
+      write: (b) => { for (const d of [...s.docs, ...e.docs, ...m.docs]) b.delete(d.ref); },
+    }]);
+    return { sessions: s.size, events: e.size, senders: m.size };
+  } catch (err) { throw mapAdminError(err); }
+}
+
+/** Bir üyenin son oturumları (IP/cihaz; istemci beyanı). */
+export async function userSessions(deps: AdminDeps, uid: string, max = 20): Promise<SessionRow[]> {
+  try {
+    return (await getDocs(query(collection(deps.db, "client_sessions"), where("uid", "==", uid), qLimit(max)))).docs.map((d) => {
+      const x = d.data();
+      return { ...telemetryRow(x), id: d.id, uid: String(x.uid ?? ""), role: String(x.role ?? ""), path: String(x.path ?? ""), actions: Number(x.actions ?? 0), firstSeen: toDate(x.firstSeen), lastSeen: toDate(x.lastSeen) };
+    }).sort((a, b) => (b.lastSeen?.getTime() ?? 0) - (a.lastSeen?.getTime() ?? 0));
   } catch (e) { throw mapAdminError(e); }
 }

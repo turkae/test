@@ -42,7 +42,10 @@ export function parseDevice(ua: string, width: number, height: number): DeviceIn
   return { deviceType, os: clip(os, 40), browser: clip(browser, 60), screen: `${Math.round(width)}x${Math.round(height)}`.slice(0, 20) };
 }
 
-export const currentDevice = (): DeviceInfo => parseDevice(navigator.userAgent, window.screen?.width ?? window.innerWidth, window.screen?.height ?? window.innerHeight);
+export const currentDevice = (): DeviceInfo => {
+  const w = typeof window !== "undefined" ? window : undefined;
+  return parseDevice(typeof navigator !== "undefined" ? navigator.userAgent : "", w?.screen?.width ?? w?.innerWidth ?? 0, w?.screen?.height ?? w?.innerHeight ?? 0);
+};
 
 export async function sha256Hex(text: string): Promise<string> {
   const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));

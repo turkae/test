@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { getPublicSettings, importGames, listGames, parseSeed, saveGame, setGameEnabled, updatePublicSettings, type GameInput, type GameRow } from "../adminService";
+import { clearOldLogs, getPublicSettings, importGames, listGames, parseSeed, saveGame, setGameEnabled, updatePublicSettings, type GameInput, type GameRow } from "../adminService";
 import { ActionStatus, ConfirmButton, Field, fmt, Notice, Panel, Trust, useAction, useAdmin, useLoad } from "../ui";
 
 const EMPTY: GameInput = { slug: "", kind: "pack", titleTr: "", titleEn: "", descTr: "", descEn: "", tier: "premium", enabled: true, order: 20, questions: [] };
@@ -64,9 +64,10 @@ export function SettingsPage() {
   const { deps, guard } = useAdmin();
   const s = useLoad(() => getPublicSettings(deps), [deps]);
   const a = useAction();
-  const [draft, setDraft] = useState<{ dev: boolean; maint: boolean; text: string } | null>(null);
+  const [draft, setDraft] = useState<{ dev: boolean; maint: boolean; text: string; reg: boolean } | null>(null);
+  const [days, setDays] = useState("30");
   const cur = s.data;
-  const d = draft ?? (cur ? { dev: cur.premiumDevMode, maint: cur.maintenance, text: cur.announcement } : null);
+  const d = draft ?? (cur ? { dev: cur.premiumDevMode, maint: cur.maintenance, text: cur.announcement, reg: cur.registrationsOpen } : null);
   return (
     <Panel title="Sistem Ayarları" testId="settings">
       {s.error ? <Notice kind="error">{s.error}</Notice> : null}
@@ -80,10 +81,18 @@ export function SettingsPage() {
           <Notice>"Ortam" panelden değiştirilemez (kural). Geliştirme Premium modu yalnızca <b>development</b> ortamında açılabilir; üretimde açık olsa bile yetki vermez.</Notice>
           <ActionStatus a={a} />
           <label className="hud-check"><input type="checkbox" aria-label="Geliştirme Premium modu" checked={d.dev} disabled={cur.environment !== "development"} onChange={(e) => setDraft({ ...d, dev: e.target.checked })} /> Geliştirme Premium modu (premiumDevMode)</label>
-          <label className="hud-check"><input type="checkbox" aria-label="Bakım modu" checked={d.maint} onChange={(e) => setDraft({ ...d, maint: e.target.checked })} /> Bakım bayrağı (maintenance — istemciler henüz yalnızca bilgi olarak okur)</label>
+          <label className="hud-check"><input type="checkbox" aria-label="Bakım modu" checked={d.maint} onChange={(e) => setDraft({ ...d, maint: e.target.checked })} /> Bakım modu (kullanıcı uygulamasında uyarı şeridi gösterir; işlemleri engellemez)</label>
+          <label className="hud-check"><input type="checkbox" aria-label="Yeni kayıtlar açık" checked={d.reg} onChange={(e) => setDraft({ ...d, reg: e.target.checked })} /> Yeni kayıtlar açık (kapalıyken kurallar yeni hesap oluşturmayı reddeder)</label>
           <Field label="Duyuru (en çok 200 karakter; boş = yok)"><input aria-label="Duyuru" value={d.text} maxLength={200} onChange={(e) => setDraft({ ...d, text: e.target.value })} /></Field>
           <ConfirmButton label="Ayarları kaydet" confirmLabel="Onayla ve kaydet" disabled={a.busy || !draft} testId="save-settings"
-            onConfirm={async () => { if (await a.run(() => guard(() => updatePublicSettings(deps, { premiumDevMode: d.dev, maintenance: d.maint, announcement: d.text })), "Ayarlar kaydedildi.")) { setDraft(null); s.reload(); } }} />
+            onConfirm={async () => { if (await a.run(() => guard(() => updatePublicSettings(deps, { premiumDevMode: d.dev, maintenance: d.maint, announcement: d.text, registrationsOpen: d.reg })), "Ayarlar kaydedildi.")) { setDraft(null); s.reload(); } }} />
+          <h3>Telemetri kayıtlarını temizle</h3>
+          <div className="hud-row">
+            <Field label="Şu kadar günden eski (0 = hepsi)"><input aria-label="Temizleme günü" value={days} inputMode="numeric" onChange={(e) => setDays(e.target.value.replace(/\D/g, ""))} /></Field>
+            <ConfirmButton label="Eski logları temizle" danger disabled={a.busy || days === ""} testId="clear-logs"
+              onConfirm={async () => { await a.run(() => guard(async () => { const r = await clearOldLogs(deps, Number(days)); setDays(days); return r; }), "Temizleme tamamlandı (tek seferde en çok ~450 kayıt; gerekirse tekrar çalıştırın)."); }} />
+          </div>
+          <p className="hud-muted">Oturum, olay ve gönderen telemetrisi silinir. Denetim (audit) ve güvenlik olayı kayıtları silinemez (kurallar).</p>
         </>
       ) : null}
     </Panel>

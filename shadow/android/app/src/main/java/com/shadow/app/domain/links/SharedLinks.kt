@@ -32,6 +32,7 @@ object SharedLinks {
             raw.removePrefix("@").split('/').filter { it.isNotEmpty() }
         }
         return when {
+            path.size == 2 && path[0] == "u" -> path[1].lowercase().takeIf { Validators.usernameError(it) == null }?.let { SharedLink.Profile(it) }
             path.size == 2 && path[0] == "g" -> path[1].takeIf { GAME_ID.matches(it) }?.let { SharedLink.Game(it) }
             path.size == 1 -> path[0].lowercase().takeIf { Validators.usernameError(it) == null }?.let { SharedLink.Profile(it) }
             else -> null
@@ -40,6 +41,6 @@ object SharedLinks {
 
     fun url(link: SharedLink, baseUrl: String): String {
         val b = baseUrl.trimEnd('/')
-        return when (link) { is SharedLink.Profile -> "$b/${link.username}"; is SharedLink.Game -> "$b/g/${link.sessionId}" }
+        return when (link) { is SharedLink.Profile -> "$b/u/${link.username}"; is SharedLink.Game -> "$b/g/${link.sessionId}" }
     }
 }

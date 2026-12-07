@@ -122,6 +122,7 @@ class FirebaseAccountRepository @Inject constructor(
             usernameLower = user.getString("usernameLower").orEmpty(),
             displayName = profile.getString("displayName").orEmpty(),
             bio = profile.getString("bio").orEmpty(),
+            prompt = profile.getString("prompt").orEmpty(),
             avatarId = profile.getString("avatarId") ?: "a01",
             themeId = profile.getString("themeId") ?: "t_default",
             privacy = PrivacySettings(
@@ -252,6 +253,7 @@ class FirebaseAccountRepository @Inject constructor(
         val m = HashMap<String, Any>()
         update.displayName?.let { m["displayName"] = it.trim() }
         update.bio?.let { m["bio"] = it }
+        update.prompt?.let { m["prompt"] = it.take(80) }
         update.avatarId?.let { m["avatarId"] = it }
         update.themeId?.let { m["themeId"] = it }
         update.privacy?.let {

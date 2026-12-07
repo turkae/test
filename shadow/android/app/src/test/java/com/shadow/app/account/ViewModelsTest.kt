@@ -69,7 +69,7 @@ class ViewModelsTest {
     }
 
     @Test fun `oturum akisi depodan gelir ve cikis cagrilir`() {
-        val repo = FakeAccountRepository(); val vm = SessionViewModel(repo)
+        val repo = FakeAccountRepository(); val vm = SessionViewModel(repo, com.shadow.app.data.telemetry.TelemetryReporter())
         assertEquals(SessionState.SignedOut, vm.state.value)
         repo.sessionState.value = SessionState.Ready(testAccount())
         assertTrue(vm.state.value is SessionState.Ready)

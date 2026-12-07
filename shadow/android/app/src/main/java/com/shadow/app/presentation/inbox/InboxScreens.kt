@@ -130,11 +130,16 @@ fun InboxScreen(account: Account, vm: InboxViewModel, onOpen: (String) -> Unit, 
 @Composable
 private fun MessageRow(m: InboxMessage, onClick: () -> Unit) {
     Card(modifier = Modifier.fillMaxWidth().clickable(onClick = onClick), border = BorderStroke(if (m.read) 1.dp else 2.dp, if (m.read) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.primary)) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(if (m.removed) stringResource(R.string.inbox_removed) else m.body, color = MaterialTheme.colorScheme.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                fontWeight = if (m.read) FontWeight.Normal else FontWeight.Bold)
-            val flags = (if (m.favorite) "★ " else "") + (if (m.reply != null) "↩ " else "") + (if (m.senderBlocked) "⛔ " + stringResource(R.string.inbox_blocked) + " · " else "")
-            Text(flags + fmt(m.createdAtMillis), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            // NGL tarzı zarf: okunmamış = kapalı zarf, okunmuş = kalpli zarf.
+            Text(if (m.read) "\uD83D\uDC8C" else "\u2709\uFE0F", fontSize = 28.sp)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (!m.read) Text(stringResource(R.string.inbox_new_message), color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.ExtraBold, fontSize = 13.sp)
+                Text(if (m.removed) stringResource(R.string.inbox_removed) else m.body, color = MaterialTheme.colorScheme.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    fontWeight = if (m.read) FontWeight.Normal else FontWeight.Bold)
+                val flags = (if (m.favorite) "★ " else "") + (if (m.reply != null) "↩ " else "") + (if (m.senderBlocked) "⛔ " + stringResource(R.string.inbox_blocked) + " · " else "")
+                Text(flags + fmt(m.createdAtMillis), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+            }
         }
     }
 }

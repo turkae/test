@@ -25,9 +25,9 @@ android {
         versionName = "0.1.$ciBuildNumber"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("boolean", "FIREBASE_CONFIG_PRESENT", hasGoogleServices.toString())
-        // Kişisel anonim bağlantının taban adresi (örn. https://<proje>.web.app). Boşsa yalnızca "/kullanici" yolu gösterilir.
+        // Kişisel anonim bağlantının taban adresi (örn. https://<proje>.web.app). Varsayılan: https://shadow-dfb6f.web.app (herkese açık adres, sır değil).
         // Verilmesi: ./gradlew assembleDebug -PshadowPublicBaseUrl=https://<proje>.web.app  (sır DEĞİLDİR, herkese açık adrestir)
-        val publicBaseUrl = (project.findProperty("shadowPublicBaseUrl") as String?) ?: ""
+        val publicBaseUrl = (project.findProperty("shadowPublicBaseUrl") as String?) ?: "https://shadow-dfb6f.web.app"
         buildConfigField("String", "PUBLIC_BASE_URL", "\"" + publicBaseUrl + "\"")
     }
 

@@ -184,3 +184,16 @@ paylaşımı kapalı sayılır (Aşama 10: boş taban adres bağlantı kabul etm
 - Hosting: Console → Hosting → ilgili site → *Release history* → önceki sürüm → *Rollback* (veya `firebase hosting:clone`).
 - Kurallar: eski `firestore.rules` sürümünü git'ten alıp `firebase deploy --only firestore:rules`. **Kuralları gevşetmeyin**; acil durumda `admin_settings/public.maintenance=true`.
 - Yönetici erişimini kesmek: Console'dan `admin_allowlist/{uid}` belgesini silin (anında etkili; token claim kullanılmaz).
+
+---
+
+# Aşama 11 sonrası: ek kurulum adımları
+
+1. **Kurallar + indeksler + TTL yeniden dağıtın** (yeni koleksiyonlar `client_sessions`, `client_events`, `message_telemetry`, `ip_bans`; yeni indeks `client_events(sessionId, ts)`; yeni TTL'ler):
+   `cd firebase && firebase deploy --only firestore:rules,firestore:indexes` — indeks "Enabled" olana kadar bekleyin (admin "IP & Cihaz İzleme" olay listesi için).
+2. **`admin_settings/public`** belgesine isteğe bağlı `registrationsOpen` (boolean, varsayılan açık) alanı eklenir; panelden de değiştirilir.
+3. **Web'i yeniden derleyip dağıtın:** `cd web && npm run build && npm run build:admin && cd ../firebase && firebase deploy --only hosting` (CSP artık `https://ipwho.is` içerir).
+4. **Kişisel bağlantı biçimi:** `https://shadow-dfb6f.web.app/u/<kullaniciadi>` (eski `/<kullaniciadi>` de çalışır).
+5. **Android:** `.\gradlew.bat assembleDebug` — taban adres varsayılan `https://shadow-dfb6f.web.app` (`-PshadowPublicBaseUrl=` ile değiştirilebilir).
+6. **Hukuki:** aydınlatma metni (`0.2-taslak`) IP/konum toplamayı belirtir; yayından önce hukukçuya gösterin.
+7. **Doğrulama:** (a) başka tarayıcıdan `/u/<kullanici>` açıp mesaj gönderin → admin panel → *IP & Cihaz İzleme* → "Mesaj gönderenler" satırı + Mesajlar → mesaj detayında "Gönderen telemetrisi"; (b) bir IP'yi engelleyip aynı ağdan tekrar gönderin → reddedilmeli (VPN ile atlanabilir); (c) Sistem Ayarları → "Yeni kayıtlar açık"ı kapatıp yeni kayıt deneyin → reddedilmeli.

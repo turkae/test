@@ -8,6 +8,7 @@ import type { Hints } from "../shared/domain/hints";
 import { reportMessage, sendMessage, subscribeInbox, type MessageView } from "../shared/messages/messageService";
 import { loadPackQuestions } from "../shared/games/gameService";
 import * as A from "./adminService";
+import { ipKeyOf, logEvent, messageTelemetryDoc, touchSession, _resetNetCacheForTests, _resetSessionsForTests } from "../shared/telemetry/telemetryService";
 
 beforeAll(async () => { await testEnv(); });
 afterAll(async () => { await disposeApps(); await closeTestEnv(); });
@@ -279,5 +280,68 @@ describe("sistem ayarları + güvenlik olayları + istatistik", () => {
   it("tally/filterMessages saf fonksiyonları", () => {
     expect(A.tally(["a", "b", "a"], (x) => x)).toEqual([{ key: "a", n: 2 }, { key: "b", n: 1 }]);
     expect(A.dayOf(null)).toBe("—");
+  });
+});
+
+describe("Aşama 11: telemetri, IP engeli, kayıt kapatma, log temizleme", () => {
+  const TEL = { ip: "203.0.113.50", country: "Türkiye", city: "İstanbul", isp: "TestNet", deviceType: "android", os: "Android 14", browser: "Chrome 126", screen: "412x915" };
+  const withTelemetry = async (v: Deps, uid: string, ip = TEL.ip) => {
+    const me = v.auth.currentUser?.uid ?? ""; // ensureAnonymousSession sendMessage içinde; önce oturum aç
+    void me;
+    const tel = { ipKey: await ipKeyOf(ip), ...TEL, ip, expireAt: Timestamp.fromMillis(Date.now() + 90 * 86_400_000), trust: "client_reported" };
+    return (await sendMessage(v, { recipientUid: uid, body: "Telemetrili mesaj", hints: HINTS, telemetry: tel })).id;
+  };
+  it("mesajla birlikte gönderen telemetrisi yazılır: admin detayda görür, alıcı OKUYAMAZ", async () => {
+    const adm = await makeAdmin(); const r = await member(); const v = visitor();
+    const id = await withTelemetry(v, r.uid);
+    const d = await A.getMessageDetail(adm.d, id);
+    expect(d.telemetry).toMatchObject({ ip: TEL.ip, city: "İstanbul", deviceType: "android", browser: "Chrome 126" });
+    await expect(getDoc(doc(r.d.db, "message_telemetry", id))).rejects.toMatchObject({ code: "permission-denied" });
+    const rows = await A.listSenderTelemetry(adm.d); expect(rows.map((x) => x.messageId)).toContain(id);
+  });
+  it("IP engeli (audit'li, kritik): engelli IP'den gelen mesaj reddedilir; engel kalkınca geçer; ip_bans listesi yalnızca admin", async () => {
+    const adm = await makeAdmin(); const r = await member(); const v = visitor();
+    await A.banIp(adm.d, TEL.ip, "spam");
+    expect((await audits(adm.d, "ip_ban")).length).toBe(1);
+    await expect(withTelemetry(v, r.uid)).rejects.toBeTruthy();
+    const bans = await A.listIpBans(adm.d); expect(bans.map((b) => b.ip)).toEqual([TEL.ip]);
+    await expect(getDocs(collection(r.d.db, "ip_bans"))).rejects.toMatchObject({ code: "permission-denied" });
+    await A.unbanIp(adm.d, bans[0]!.key, TEL.ip);
+    await expect(withTelemetry(visitor(), r.uid)).resolves.toBeTruthy();
+    expect(await code(A.banIp(adm.d, "bilinmiyor", "x"))).toBe("invalid");
+  });
+  it("oturum + olay kaydı yazılır; admin IP özeti/hareket geçmişi görür; kullanıcı kendi kaydını okuyamaz", async () => {
+    const adm = await makeAdmin(); const v = visitor();
+    _resetSessionsForTests(); _resetNetCacheForTests();
+    const { ensureAnonymousSession } = await import("../shared/auth/accountService");
+    await ensureAnonymousSession(v.auth);
+    const sid = await touchSession(v, "visitor", "/u/:profil");
+    expect(sid).toBeTruthy();
+    await logEvent(v, "visitor", "page_view", "/");
+    const ss = await A.listSessions(adm.d); expect(ss.length).toBe(1); expect(ss[0]).toMatchObject({ role: "visitor", uid: v.auth.currentUser!.uid });
+    const ev = await A.listSessionEvents(adm.d, sid!); expect(ev.length).toBeGreaterThan(0);
+    await expect(getDocs(collection(v.db, "client_sessions"))).rejects.toMatchObject({ code: "permission-denied" });
+    const sum = A.summarizeIps(ss, [], []); expect(sum.length).toBe(1); expect(sum[0]!.sessions).toBe(1);
+  });
+  it("kayıtlar kapatılınca yeni hesap açılamaz; yönetici ayarla yeniden açar", async () => {
+    const adm = await makeAdmin();
+    await A.updatePublicSettings(adm.d, { premiumDevMode: false, maintenance: false, announcement: "", registrationsOpen: false });
+    expect((await A.getPublicSettings(adm.d))?.registrationsOpen).toBe(false);
+    const u = newUser("kapali"); const d = makeDeps("kapali");
+    await expect(registerWithEmail(d, { ...u, locale: "tr" })).rejects.toMatchObject({ code: "registrations-closed" });
+    await A.updatePublicSettings(adm.d, { premiumDevMode: false, maintenance: false, announcement: "", registrationsOpen: true });
+    const u2 = newUser("acik"); await expect(registerWithEmail(makeDeps("acik"), { ...u2, locale: "tr" })).resolves.toBeTruthy();
+  });
+  it("log temizleme: eski kayıtlar silinir (audit'li); kullanıcı silemez", async () => {
+    const adm = await makeAdmin(); const v = visitor();
+    _resetSessionsForTests(); _resetNetCacheForTests();
+    const { ensureAnonymousSession } = await import("../shared/auth/accountService");
+    await ensureAnonymousSession(v.auth); await touchSession(v, "visitor", "/");
+    const res = await A.clearOldLogs(adm.d, 0);
+    expect(res.sessions).toBe(1);
+    expect((await A.listSessions(adm.d)).length).toBe(0);
+    expect((await audits(adm.d, "logs_clear")).length).toBe(1);
+    expect(await code(A.clearOldLogs(adm.d, 999))).toBe("invalid");
+    void messageTelemetryDoc;
   });
 });

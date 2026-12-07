@@ -38,7 +38,7 @@ if (/allow (read|write|get|list|create|update|delete)[^;]*:\s*if true/.test(rule
 
 // 3) İndeksler + TTL
 const ix = JSON.parse(read("firebase/firestore.indexes.json"));
-for (const c of ["visits", "user_activity", "security_events"]) {
+for (const c of ["visits", "user_activity", "security_events", "client_sessions", "client_events", "message_telemetry"]) {
   const o = (ix.fieldOverrides ?? []).find((f) => f.collectionGroup === c && f.fieldPath === "expireAt");
   if (!o || o.ttl !== true) fail(`indexes: ${c}.expireAt TTL politikası yok`);
 }

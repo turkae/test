@@ -94,7 +94,7 @@ export const tr = {
   "profile.theme": "Tema",
   "profile.privacy": "Gizlilik",
   "privacy.acceptingMessages": "Anonim mesaj kabul et",
-  "privacy.trackVisits": "Profil ziyaretlerini kaydet (kategorik, IP yok)",
+  "privacy.trackVisits": "Profil ziyaretlerini kaydet (kategorik; sana IP gösterilmez)",
   "privacy.allowReactions": "Cevaplarıma tepki verilmesine izin ver",
   "public.notFound": "Bu profil bulunamadı ya da şu an görünür değil.",
   "public.pending": "Anonim mesaj gönderme Aşama 4'te açılacak; şimdilik mesaj gönderilemez.",
@@ -138,7 +138,7 @@ export const tr = {
   "err.unknown": "Beklenmeyen bir hata oluştu.",
   "err.consent": "Devam etmek için gizlilik bildirimini kabul etmelisin.",
   "privacyPolicy.title": "Gizlilik bildirimi (TASLAK)",
-  "privacyPolicy.body": "Bu metin taslaktır ve yayından önce bir hukukçu tarafından incelenmelidir. SHADOW, hesap için e-posta adresini, kullanıcı adını, profil bilgilerini ve aldığın anonim mesajları işler. Gönderenlerin gerçek kimliği saklanmaz. Mesajlar uçtan uca şifreli değildir; yönetici, moderasyon amacıyla mesaj içeriğine erişebilir. IP adresi ve cihaz parmak izi toplanmaz; ziyaret analizi yalnızca genel kategorilerle sınırlıdır. Hesabını istediğin zaman silebilirsin.",
+  "privacyPolicy.body": "Bu metin taslaktır ve yayından önce bir hukukçu tarafından incelenmelidir. SHADOW, hesap için e-posta adresini, kullanıcı adını, profil bilgilerini ve aldığın anonim mesajları işler. Gönderenlerin gerçek kimliği saklanmaz. Mesajlar uçtan uca şifreli değildir; yönetici, moderasyon amacıyla mesaj içeriğine erişebilir. Güvenlik ve kötüye kullanımı önleme amacıyla, siteyi/uygulamayı kullanan herkesin (mesaj gönderenler dahil) IP adresi, yaklaşık konumu (ülke/şehir/internet sağlayıcısı; üçüncü taraf bir IP servisi üzerinden), cihaz türü, tarayıcı ve ekran boyutu ile sayfa/işlem kayıtları yöneticilere görünür biçimde saklanır; bu bilgiler başka kullanıcılara ve mesaj alıcılarına ASLA gösterilmez ve yaklaşık 90 gün sonra silinir. Cihaz parmak izi toplanmaz; ziyaret analizi (Kim baktı?) yalnızca genel kategorilerle sınırlıdır. Hesabını istediğin zaman silebilirsin.",
   "unconfigured.title": "Firebase yapılandırılmadı",
   "unconfigured.body": "Kayıt ve giriş için Firebase yapılandırması gerekir. docs/SETUP.md adımlarını izleyip web/.env.local dosyasını doldur. Şu an hiçbir canlı bağlantı yok.",
   "nav.inbox": "Gelen kutusu",
@@ -230,7 +230,7 @@ export const tr = {
   "nav.visitors": "Kim baktı?",
   "visitors.title": "Kim baktı?",
   "visitors.untrusted": "Bu veriler ziyaretçinin tarayıcısının bildirdiği, DOĞRULANMAMIŞ bilgilerdir (istemci beyanı). Kesin sayı veya kişi bilgisi değildir.",
-  "visitors.noIdentity": "Kimin baktığı gösterilmez ve toplanmaz: IP, konum veya cihaz parmak izi tutulmaz; yalnızca kaba kategoriler ve günlük sayılar.",
+  "visitors.noIdentity": "Kimin baktığı sana gösterilmez: bu ekranda IP, konum veya kimlik yoktur; yalnızca kaba kategoriler ve günlük sayılar.",
   "visitors.locked.title": "Bu özellik Premium gerektirir",
   "visitors.locked.body": "Ziyaretçi istatistikleri Premium'a bağlıdır. Premium yetkisi yalnızca yönetici tarafından tanımlanır; geliştirme/test ortamında yönetici açabilir. Hesap ayarlarından kendin açamazsın.",
   "visitors.trackingOff": "Ziyaret kaydı kapalı: Gizlilik ayarlarında kapattığın için yeni ziyaretler kaydedilmez.",
@@ -388,6 +388,7 @@ export const tr = {
   "err.registrationsClosed": "Yeni kayıtlar şu an kapalı.",
   "err.registrations-closed": "Yeni kayıtlar şu an kapalı.",
   "msgerr.ip-banned": "Bu bağlantıdan mesaj gönderilemiyor.",
+  "admin.nav.telemetry": "IP & Cihaz İzleme",
 } as const;
 
 export type MessageKey = keyof typeof tr;

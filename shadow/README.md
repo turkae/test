@@ -10,7 +10,12 @@ NEXUS dosyalarına ve iş akışına dokunulmaz.
 | `firebase/` | Firestore kuralları, indeksler, Hosting yapılandırması, kural testleri (Emulator) |
 | `docs/` | Mimari, kurulum, güvenlik, aşama planı |
 
-## Durum: AŞAMA 10 (güvenlik, test ve yayın hazırlığı)
+## Durum: AŞAMA 11 (NGL tarzı arayüz + telemetri + genişletilmiş admin)
+
+Aşama 11: web ve Android arayüzü yeniden tasarlandı (OYNA | GELEN KUTUSU sekmeleri, soru kartı, adım 1/2 paylaşım, zarf kartlı gelen kutusu, `/u/:kullanici` herkese açık sayfa, masaüstünde telefon çerçevesi).
+Yönetici için IP/ülke/şehir/ISP/cihaz/tarayıcı/ekran/işlem telemetrisi (**istemci beyanı**, yalnızca admin okur), IP engeli, kayıt kapatma, duyuru/bakım şeridi, log temizleme. Sınırlar: [SECURITY.md bölüm M](docs/SECURITY.md). Test sonuçları: [TEST_REPORT_STAGE11](docs/TEST_REPORT_STAGE11.md).
+
+### Aşama 10 (güvenlik, test ve yayın hazırlığı)
 
 Aşama 10: tüm aşamalar bütüncül gözden geçirildi; **TTL ilkeleri** indeks dosyasına eklendi, her iki Hosting hedefine **Content-Security-Policy** konuldu (E2E gerçek CSP altında ihlal denetler),
 Android'de boş taban adres koruması, **`scripts/preflight.mjs`** yayın öncesi denetimi (CI'da çalışır), sorgu↔indeks denetimi, [SECURITY.md](docs/SECURITY.md) bölüm L (özet/sınırlar/kapsam dışı)

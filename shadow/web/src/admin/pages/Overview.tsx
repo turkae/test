@@ -19,6 +19,7 @@ export function Dashboard() {
   const cells: Array<[string, number | null | undefined, string?]> = [
     ["Kullanıcı", data?.users], ["Mesaj", data?.messages], ["İşaretli mesaj", data?.flagged], ["Açık şikâyet", data?.openReports, "/reports"],
     ["İncelenmemiş güvenlik olayı", data?.unreviewedEvents, "/security"], ["Aktif Premium", data?.premiumActive, "/premium"],
+    ["Bugün gelen mesaj", data?.messagesToday], ["Aktif oturum (son 5 dk)", data?.activeSessions, "/telemetry"], ["Engelli IP", data?.bannedIps, "/telemetry"],
   ];
   return (
     <Panel title="Genel Bakış" testId="dashboard">

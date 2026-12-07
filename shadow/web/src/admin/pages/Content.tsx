@@ -30,6 +30,14 @@ function MessageDetailView({ id, onChanged }: { id: string; onChanged: () => voi
       </dl>
       <h3>Mesaj içeriği</h3>
       <blockquote className="hud-quote" data-testid="message-body">{m.body}</blockquote>
+      <h3>Gönderen telemetrisi <Trust kind="client" /></h3>
+      {d.data.telemetry ? (
+        <dl className="hud-dl" data-testid="sender-telemetry">
+          <KV k="IP adresi" v={<code>{d.data.telemetry.ip}</code>} /><KV k="Ülke / şehir / ISP" v={`${d.data.telemetry.country} / ${d.data.telemetry.city} / ${d.data.telemetry.isp}`} />
+          <KV k="Cihaz / işletim sistemi" v={`${d.data.telemetry.deviceType} / ${d.data.telemetry.os}`} /><KV k="Tarayıcı / ekran" v={`${d.data.telemetry.browser} / ${d.data.telemetry.screen}`} />
+          <KV k="Gönderim zamanı (TR)" v={d.data.telemetry.at ? d.data.telemetry.at.toLocaleString("tr-TR", { timeZone: "Europe/Istanbul" }) : "—"} />
+        </dl>
+      ) : <p className="hud-muted">Bu mesaj için telemetri yok (eski mesaj, eski istemci ya da bilgi alınamadı).</p>}
       <h3>Gönderen ipuçları <Trust kind="client" /></h3>
       {hint ? (
         <dl className="hud-dl">

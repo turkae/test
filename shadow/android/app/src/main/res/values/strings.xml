@@ -251,4 +251,15 @@
     <string name="settings_visits_title">Ziyaretler</string>
     <string name="settings_show_visitor">Başkalarının profilini web\'de ziyaret ettiğimde adım görünsün (\"Kim baktı?\")</string>
     <string name="settings_show_visitor_hint">Ziyaretler web bağlantısı üzerinden kaydedilir; bu tercih hesabına bağlı olarak web\'de de geçerlidir. Varsayılan: kapalı.</string>
+    <string name="home_tab_play">OYNA</string>
+    <string name="home_tab_inbox">GELEN KUTUSU</string>
+    <string name="home_step1">1. Adım: Bağlantını kopyala</string>
+    <string name="home_step2">2. Adım: Bağlantını paylaş</string>
+    <string name="home_copy">Bağlantını kopyala</string>
+    <string name="home_copied">Kopyalandı!</string>
+    <string name="home_share">Paylaş!</string>
+    <string name="home_default_prompt">Bana anonim bir mesaj gönder!</string>
+    <string name="home_share_text">Bana anonim mesaj gönder 👀</string>
+    <string name="home_more">Diğer ekranlar</string>
+    <string name="inbox_new_message">Yeni ileti!</string>
 </resources>

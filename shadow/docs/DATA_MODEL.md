@@ -195,6 +195,24 @@ Alan serbest (ör. `addedAt`). **G:** kişi yalnızca **kendi** kaydını. **L/C
 
 ---
 
+## Telemetri ve IP engeli (Aşama 11 — İSTEMCİ BEYANI, yalnızca admin okur)
+
+### `client_sessions/{sid}`
+Oturum başına bir belge (sid 16–40 karakter, istemci üretir). `uid` (= auth uid), `role` (`visitor`|`user`), `ip`, `country`, `city`, `isp` (üçüncü taraf IP servisi, tarayıcıdan), `deviceType`, `os`, `browser`, `screen`, `path`, `actions`, `firstSeen`, `lastSeen`, `trust='client_reported'`, `expireAt` (~90 gün TTL).
+Sahibi yalnızca `path/actions/lastSeen/role` günceller (tek güncellemede sayaç +50'den fazla artamaz). **Okuma/liste/silme: yalnızca admin** (silme için yeni kimlik doğrulama).
+
+### `client_events/{id}`
+`sessionId`, `uid`, `type` (`page_view|register|login|message_sent|link_copy|share`), `path`, `ts`, `expireAt`. Yalnızca oluşturulur (güncelleme yok). Okuma/silme yalnızca admin.
+
+### `message_telemetry/{messageId}`
+Anonim mesajla **aynı batch'te** yazılır (kurallar: mesajın `senderSession`'ı = isteği yapan anonim hesap). `ip`, `ipKey` (SHA-256), `country`, `city`, `isp`, `deviceType`, `os`, `browser`, `screen`, `sentAt`, `expireAt`. **Alıcı bunu okuyamaz**; yalnızca admin. Engelli bir `ipKey` ile batch reddedilir (istemci beyanlı — SECURITY M).
+
+### `ip_bans/{sha256(ip)}`
+Belge kimliği IP'nin SHA-256'sıdır. Alanlar: `ip`, `reason`, `bannedAt`, `adminUid`, `auditId`. Oluşturma: admin + yeni kimlik doğrulama + audit. Tek belge herkesçe sorgulanabilir (istemci kendi IP anahtarını kontrol eder), liste yalnızca admin.
+
+### Ek alanlar
+`profiles.prompt` (isteğe bağlı, ≤80): NGL tarzı soru kartı metni. `admin_settings/public.registrationsOpen` (bool): `false` iken kurallar yeni hesap oluşturmayı reddeder.
+
 ## Gerekli indeksler
 `firestore.indexes.json` (22 bileşik indeks): mesaj kutusu (alıcı + arşiv/favori + zaman), raporlar, ziyaretler, aktiviteler, güvenlik olayları,
 bildirimler, oyunlar (`enabled`+`tier`+`order`), oturumlar, audit logları, kullanıcı listesi. **Canlı projeye dağıtılmadı** (Firebase hesabı yok);

@@ -10,6 +10,7 @@ data class NewAccount(val email: String, val password: String, val username: Str
 data class ProfileUpdate(
     val displayName: String? = null, val bio: String? = null, val avatarId: String? = null,
     val themeId: String? = null, val privacy: PrivacySettings? = null,
+    val prompt: String? = null,
 )
 
 /**

@@ -40,8 +40,13 @@ class PackagePrivacyTest {
         sources.forEach { f -> assertFalse("${f.name}: signInAnonymously", f.readText().contains("signInAnonymously")) }
     }
 
-    @Test fun `ip adresi veya parmak izi toplayan kod yoktur`() {
+    @Test fun `parmak izi reklam kimligi ve konum API si yoktur`() {
         val bad = listOf("getHostAddress", "ipify", "ANDROID_ID", "getDeviceId", "getImei", "LocationManager", "FusedLocation", "AdvertisingIdClient")
         sources.forEach { f -> val t = f.readText(); bad.forEach { k -> assertFalse("${f.name} içinde '$k' var", t.contains(k)) } }
+    }
+
+    @Test fun `ip arama servisi yalnizca TelemetryReporter icindedir`() {
+        val users = sources.filter { it.readText().contains("ipwho.is") }.map { it.name }
+        assertEquals(listOf("TelemetryReporter.kt"), users)
     }
 }

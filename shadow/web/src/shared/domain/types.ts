@@ -49,4 +49,4 @@ export interface Account {
   premiumSource: "entitlement" | "dev_mode" | "none";
 }
 
-export const PRIVACY_POLICY_VERSION = "0.1-taslak";
+export const PRIVACY_POLICY_VERSION = "0.2-taslak";

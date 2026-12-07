@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { getUserDetail, grantPremium, listEntitlements, revokePremium, searchUsers, sendNotification, setUserStatus, type NoteType, type UserDetail, type UserRow } from "../adminService";
+import { getUserDetail, userSessions, grantPremium, listEntitlements, revokePremium, searchUsers, sendNotification, setUserStatus, type NoteType, type UserDetail, type UserRow } from "../adminService";
 import { ActionStatus, ConfirmButton, Field, fmt, KV, Notice, Panel, Trust, useAction, useAdmin, useLoad } from "../ui";
 
 const STATUS_TR: Record<string, string> = { active: "Aktif", frozen: "Dondurulmuş (kullanıcı)", suspended: "Askıda", banned: "Yasaklı", deleted: "Silinmiş" };
@@ -25,7 +25,8 @@ function UserActions({ detail, onChanged }: { detail: UserDetail; onChanged: () 
         <KV k="Görünen ad" v={detail.displayName} /><KV k="Tema" v={detail.themeId} />
         <KV k="Premium" v={premiumActive ? `Aktif (${detail.entitlement?.source}${detail.entitlement?.expiresAt ? `, bitiş ${fmt(detail.entitlement.expiresAt)}` : ", süresiz"})` : "Yok"} trust="server" />
       </dl>
-      <Notice>E-posta, IP ve konum bu panelde yoktur (toplanmaz/saklanmaz). Kullanıcının kendi "dondurma"sı yalnızca kendisi tarafından geri alınır; yönetici işlemi askıya alma/yasaklamadır.</Notice>
+      <Notice>E-posta adresi bu panelde yoktur (Firebase Auth'ta durur; Firestore'a yazılmaz) — bu yüzden yönetici şifre sıfırlayamaz/hesabı Auth'tan silemez: kullanıcı "Şifremi unuttum" akışını kullanır, yönetici hesabı askıya alır/yasaklar. Kullanıcının kendi "dondurma"sı yalnızca kendisi tarafından geri alınır.</Notice>
+      <UserSessions uid={u.uid} />
       <ActionStatus a={a} />
       <h3>Hesap durumu</h3>
       <Field label="Gerekçe (en çok 300 karakter)"><input value={reason} maxLength={300} onChange={(e) => setReason(e.target.value)} aria-label="Gerekçe" /></Field>
@@ -49,6 +50,19 @@ function UserActions({ detail, onChanged }: { detail: UserDetail; onChanged: () 
           onConfirm={async () => { if (await a.run(() => guard(() => sendNotification(deps, u.uid, noteType, noteTitle, noteBody)), "Bildirim gönderildi.")) { setNoteTitle(""); setNoteBody(""); } }} />
         <p className="hud-muted">Yalnızca uygulama içindir (Android "Bildirimler"); kullanıcının "sistem bildirimleri" tercihi kapalıysa okunmaz. Anlık/arka plan bildirimi gönderilmez.</p>
       </div>
+    </div>
+  );
+}
+
+function UserSessions({ uid }: { uid: string }) {
+  const { deps } = useAdmin();
+  const d = useLoad(() => userSessions(deps, uid), [deps, uid]);
+  return (
+    <div data-testid="user-sessions">
+      <h3>Son oturumlar <Trust kind="client" /></h3>
+      {d.error ? <Notice kind="error">{d.error}</Notice> : null}
+      <ul className="hud-list">{(d.data ?? []).map((s) => <li key={s.id}>{fmt(s.lastSeen)} · <code>{s.ip}</code> · {s.city}, {s.country} · {s.deviceType}/{s.browser} · {s.actions} işlem</li>)}</ul>
+      {d.data && d.data.length === 0 ? <p className="hud-muted">Oturum kaydı yok.</p> : null}
     </div>
   );
 }

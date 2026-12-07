@@ -2,7 +2,16 @@ package com.shadow.app.presentation.profile
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.text.style.TextAlign
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -55,7 +64,7 @@ import com.shadow.app.presentation.components.PrimaryButton
 import com.shadow.app.presentation.components.ShadowField
 
 /** Kişisel anonim bağlantı. Taban adres derleme zamanında verilir (boşsa yalnızca yol gösterilir). */
-fun profileLink(username: String): String = BuildConfig.PUBLIC_BASE_URL.trimEnd('/') + "/" + username
+fun profileLink(username: String): String = BuildConfig.PUBLIC_BASE_URL.trimEnd('/') + "/u/" + username
 
 @Composable
 private fun Page(content: @Composable () -> Unit) {
@@ -91,22 +100,14 @@ fun ProfileScreen(account: Account, onSettings: () -> Unit, onInbox: () -> Unit,
     LaunchedEffect(st.done) { if (st.done == ActionDone.SAVED) editing = false }
 
     Page {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            AvatarBadge(account.avatarId)
-            Column {
-                Text(account.displayName, color = MaterialTheme.colorScheme.onBackground, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                Text("@" + account.username, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                // Premium YALNIZCA OKUNUR rozet: istemci değiştiremez (Aşama 2 kuralları; geliştirme modu Aşama 6).
-                Text(stringResource(if (account.premium) R.string.premium_yes else R.string.premium_no), color = MaterialTheme.colorScheme.secondary, fontSize = 12.sp)
-            }
-        }
+        HomeTabs(onInbox = onInbox)
+        QuestionCard(account)
         statusText(account.status)?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         if (!account.emailVerified) {
             Text(stringResource(R.string.verify_banner), color = MaterialTheme.colorScheme.tertiary)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = vm::resendVerification, enabled = !st.busy) { Text(stringResource(R.string.verify_resend)) }
-                OutlinedButton(onClick = vm::checkVerified, enabled = !st.busy) { Text(stringResource(R.string.verify_check)) }
-            }
+            // Düğmeler iki satırda tam genişlik: dar ekranda metin dikey kırılmasın.
+            OutlinedButton(onClick = vm::resendVerification, enabled = !st.busy, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.verify_resend)) }
+            OutlinedButton(onClick = vm::checkVerified, enabled = !st.busy, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.verify_check)) }
             when (st.done) {
                 ActionDone.VERIFY_SENT -> Text(stringResource(R.string.verify_sent), color = MaterialTheme.colorScheme.tertiary)
                 ActionDone.NOT_VERIFIED_YET -> Text(stringResource(R.string.verify_not_yet), color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -115,14 +116,7 @@ fun ProfileScreen(account: Account, onSettings: () -> Unit, onInbox: () -> Unit,
         }
         if (account.bio.isNotBlank()) Text(account.bio, color = MaterialTheme.colorScheme.onBackground)
 
-        Section(stringResource(R.string.profile_link_label)) {
-            SelectionContainer { Text(profileLink(account.username), color = MaterialTheme.colorScheme.onBackground) }
-            val context = LocalContext.current
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { shareText(context, profileLink(account.username)) }) { Text(stringResource(R.string.profile_share_link)) }
-                OutlinedButton(onClick = { openInBrowser(context, SharedLink.Profile(account.username)) }) { Text(stringResource(R.string.profile_preview_web)) }
-            }
-        }
+        ShareSteps(account.username)
 
         if (!editing) {
             PrimaryButton(stringResource(R.string.inbox_open), onInbox)
@@ -269,5 +263,64 @@ private fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Un
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
         Text(label, color = MaterialTheme.colorScheme.onBackground)
         Switch(checked = checked, onCheckedChange = onChange)
+    }
+}
+
+
+/** OYNA | GELEN KUTUSU: üstte iki sekme. OYNA bu ekrandır. */
+@Composable
+private fun HomeTabs(onInbox: () -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(50)).background(Color(0x14FFFFFF)).padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Box(
+            modifier = Modifier.weight(1f).clip(RoundedCornerShape(50)).background(Brush.horizontalGradient(listOf(Color(0xFFB24BFF), Color(0xFF6D28FF)))).padding(vertical = 12.dp),
+            contentAlignment = Alignment.Center,
+        ) { Text(stringResource(R.string.home_tab_play), color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 13.sp) }
+        Box(
+            modifier = Modifier.weight(1f).clip(RoundedCornerShape(50)).clickable(onClick = onInbox).padding(vertical = 12.dp),
+            contentAlignment = Alignment.Center,
+        ) { Text(stringResource(R.string.home_tab_inbox), color = MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.ExtraBold, fontSize = 13.sp) }
+    }
+}
+
+/** NGL tarzı soru kartı: tema renginde gradyan, avatar, @kullanıcıadı ve soru metni. */
+@Composable
+private fun QuestionCard(account: Account) {
+    val accent = Color(Themes.ALL.firstOrNull { it.id == account.themeId }?.accent ?: 0xFFB24BFF)
+    val prompt = account.prompt.ifBlank { stringResource(R.string.home_default_prompt) }
+    Box(
+        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp))
+            .background(Brush.verticalGradient(listOf(accent.copy(alpha = 0.75f), Color(0xFF0C0618)))).padding(20.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            AvatarBadge(account.avatarId, 84.dp)
+            Text("@" + account.username, color = Color.White.copy(alpha = 0.85f), fontWeight = FontWeight.Bold)
+            Text(prompt, color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center)
+        }
+    }
+}
+
+/** 1. Adım: bağlantıyı panoya kopyala. 2. Adım: sistem paylaşım menüsü + tarayıcıda önizleme. */
+@Composable
+private fun ShareSteps(username: String) {
+    val context = LocalContext.current
+    val link = profileLink(username)
+    var copied by remember { mutableStateOf(false) }
+    Section(stringResource(R.string.home_step1)) {
+        SelectionContainer { Text(link, color = MaterialTheme.colorScheme.onBackground) }
+        OutlinedButton(
+            onClick = {
+                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                cm.setPrimaryClip(ClipData.newPlainText("SHADOW", link)); copied = true
+            },
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text(stringResource(if (copied) R.string.home_copied else R.string.home_copy)) }
+    }
+    Section(stringResource(R.string.home_step2)) {
+        PrimaryButton(stringResource(R.string.home_share), { shareText(context, context.getString(R.string.home_share_text) + " " + link) })
+        OutlinedButton(onClick = { openInBrowser(context, SharedLink.Profile(username)) }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.profile_preview_web)) }
     }
 }

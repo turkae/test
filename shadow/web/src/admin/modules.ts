@@ -4,6 +4,7 @@ import { ActivityLog, AuditPage, Dashboard, MessageStatsPage, SecurityPage, Visi
 import { MessagesPage, ReportsPage } from "./pages/Content";
 import { PremiumPage, UsersPage } from "./pages/People";
 import { GamesAdmin, SettingsPage } from "./pages/System";
+import { TelemetryPage } from "./pages/Telemetry";
 
 export interface AdminModule {
   path: string;
@@ -11,11 +12,12 @@ export interface AdminModule {
   component: ComponentType;
 }
 
-// Super Admin'in 12 modülü (Aşama 8: hepsi gerçek işlevle bağlıdır).
+// Super Admin'in 13 modülü (Aşama 8: hepsi gerçek işlevle bağlıdır).
 export const ADMIN_MODULES: readonly AdminModule[] = [
   { path: "dashboard", label: "admin.nav.dashboard", component: Dashboard },
   { path: "users", label: "admin.nav.users", component: UsersPage },
   { path: "messages", label: "admin.nav.messages", component: MessagesPage },
+  { path: "telemetry", label: "admin.nav.telemetry", component: TelemetryPage },
   { path: "visitors", label: "admin.nav.visitors", component: VisitorsStats },
   { path: "activity", label: "admin.nav.activity", component: ActivityLog },
   { path: "message-stats", label: "admin.nav.messageStats", component: MessageStatsPage },

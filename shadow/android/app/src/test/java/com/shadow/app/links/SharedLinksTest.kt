@@ -45,7 +45,7 @@ class SharedLinksTest {
 
     @Test fun `acilacak adres temelden kurulur sorgu ve parca aktarilmaz`() {
         val link = p("https://shadow.example.app/ali_01?utm=x&redirect=https://evil.com#frag")
-        assertEquals("https://shadow.example.app/ali_01", SharedLinks.url(link!!, "$BASE/"))
+        assertEquals("https://shadow.example.app/u/ali_01", SharedLinks.url(link!!, "$BASE/"))
         assertEquals("https://shadow.example.app/g/abcdefghij0123456789", SharedLinks.url(SharedLink.Game("abcdefghij0123456789"), BASE))
     }
 
@@ -53,5 +53,13 @@ class SharedLinksTest {
     fun `bos temel adres yapilandirilmamis sayilir ve hicbir baglanti cozulmez`() {
         assertNull(SharedLinks.parse("ali_01", ""))
         assertNull(SharedLinks.parse("https://shadow.example.app/ali_01", "  "))
+    }
+
+    @Test
+    fun `u yolu profil baglantisi olarak cozulur ve eski kisa yol da calisir`() {
+        assertEquals(SharedLink.Profile("ali_01"), p("https://shadow.example.app/u/ali_01"))
+        assertEquals(SharedLink.Profile("ali_01"), p("https://shadow.example.app/ali_01"))
+        assertNull(p("https://shadow.example.app/u/ali_01/ekstra"))
+        assertNull(p("https://kotu.example.com/u/ali_01"))
     }
 }
