@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="nexus_void">#FF05070B</color>
+    <color name="nexus_graphite">#FF0B1018</color>
+    <color name="nexus_cyan">#FF00E5FF</color>
+    <color name="nexus_violet">#FF9D5CFF</color>
+</resources>

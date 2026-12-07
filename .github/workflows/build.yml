@@ -34,7 +34,11 @@ jobs:
           key: android-debug-keystore
 
       - name: Debug APK derle
-        run: ./gradlew assembleDebug --no-daemon
+        run: ./gradlew assembleDebug --no-daemon --stacktrace
+
+      # Aynı imza anahtarı kullanılıyorsa bu değer her derlemede aynı olmalıdır.
+      - name: İmza parmak izini göster (güncelleme sürekliliği)
+        run: keytool -list -v -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey | grep -E "SHA256|Valid"
 
       - name: APK'yı yükle (Artifacts)
         uses: actions/upload-artifact@v4
@@ -42,3 +46,16 @@ jobs:
           name: uygulamam-debug-${{ github.run_number }}
           path: app/build/outputs/apk/debug/*.apk
           retention-days: 30
+
+      - name: Birim testleri
+        run: ./gradlew :core:test :ai-anthropic:test :app:testDebugUnitTest --no-daemon
+
+      - name: Test raporlarını yükle (hata durumunda)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-raporlari-${{ github.run_number }}
+          path: |
+            core/build/reports/tests/
+            app/build/reports/tests/
+          retention-days: 7

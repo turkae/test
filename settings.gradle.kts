@@ -14,5 +14,7 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "Uygulamam"
+rootProject.name = "Nexus"
+include(":core")
+include(":ai-anthropic")
 include(":app")
