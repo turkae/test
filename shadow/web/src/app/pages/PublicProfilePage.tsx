@@ -53,7 +53,7 @@ export function PublicProfilePage() {
     <div className="stack">
       <div data-testid="profile-head" data-theme={profile.themeId}>
         <QuestionCard username={name} avatarId={profile.avatarId} prompt={cardPrompt(profile.prompt, getLocale())} themeId={profile.themeId}>
-          <div className="qcard-name">{profile.displayName}</div>
+          <h2 className="qcard-name">{profile.displayName}</h2>
           {profile.bio ? <p className="qcard-bio">{profile.bio}</p> : null}
         </QuestionCard>
       </div>

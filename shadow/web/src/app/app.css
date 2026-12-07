@@ -37,7 +37,7 @@ body { overflow-x: hidden; }
 .qcard-top svg rect { rx: 32; }
 .qcard-user { font-weight: 700; opacity: .85; letter-spacing: .02em; }
 .qcard-prompt { font-size: clamp(1.4rem, 6vw, 1.9rem); font-weight: 800; margin: 0; text-shadow: 0 2px 14px rgba(0,0,0,.45); }
-.qcard-name { font-weight: 700; }
+.qcard-name { font-weight: 700; font-size: 1.05rem; margin: 0; }
 .qcard-bio { margin: 0; opacity: .85; font-size: .95rem; }
 .qcard-style { background: rgba(0,0,0,.35); border: 1px solid rgba(255,255,255,.25); color: #fff; border-radius: 999px; padding: .45rem .9rem; cursor: pointer; font: inherit; font-size: .85rem; }
 .qcard-editor { width: 100%; text-align: left; background: rgba(0,0,0,.35); border-radius: 18px; padding: 1rem; }

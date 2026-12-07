@@ -44,9 +44,9 @@ export function Header() {
 export function TabBar() {
   const { unread } = useInbox();
   return (
-    <div className="seg" role="tablist" aria-label="home">
-      <NavLink to="/app/me" role="tab" className={({ isActive }) => `seg-tab${isActive ? " on" : ""}`}>{t("nav.play")}</NavLink>
-      <NavLink to="/app/inbox" role="tab" className={({ isActive }) => `seg-tab${isActive ? " on" : ""}`}>
+    <div className="seg" aria-label="home">
+      <NavLink to="/app/me" className={({ isActive }) => `seg-tab${isActive ? " on" : ""}`}>{t("nav.play")}</NavLink>
+      <NavLink to="/app/inbox" className={({ isActive }) => `seg-tab${isActive ? " on" : ""}`}>
         {t("nav.inboxTab")}{unread > 0 ? <span className="seg-badge" data-testid="tab-unread" aria-label={`${unread}`}>{unread > 99 ? "99+" : unread}</span> : null}
       </NavLink>
     </div>

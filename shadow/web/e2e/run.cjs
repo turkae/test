@@ -81,7 +81,7 @@ async function fillRegister(page, u, consent = true) {
     });
     await step("sayfa yenilenince oturum korunur", async () => { await pa.reload(); await pa.getByText("Ali V.").first().waitFor(); });
     await step("çıkış yapılır; korumalı sayfa girişe yönlendirir", async () => {
-      await pa.getByRole("button", { name: "Çıkış yap" }).click(); await pa.waitForURL(BASE + "/");
+      await pa.getByRole("button", { name: "Menü" }).click(); await pa.getByRole("button", { name: "Çıkış yap" }).click(); await pa.waitForURL(BASE + "/");
       await pa.goto(BASE + "/app/me"); await pa.waitForURL("**/app/login");
     });
     await step("yanlış şifreyle giriş genel hata verir; doğru şifreyle girer", async () => {
@@ -335,13 +335,13 @@ async function fillRegister(page, u, consent = true) {
       await p.getByText(/yönetici listesinde değil/).waitFor(); assert.equal(await p.getByRole("navigation").count(), 0); assert.equal(await p.getByTestId("users").count(), 0);
       await ctx.close();
     });
-    await step("Super Admin: yönetici girer; 12 modül, genel bakış sayımları; mobilde taşma yok", async () => {
+    await step("Super Admin: yönetici girer; 13 modül, genel bakış sayımları; mobilde taşma yok", async () => {
       const uid = await signUp(adminMail, "AdminSifre123");
       const r = await fetch(`${FS}/admin_allowlist/${uid}`, { method: "PATCH", headers: { Authorization: "Bearer owner", "Content-Type": "application/json" }, body: JSON.stringify({ fields: { addedAt: { timestampValue: new Date().toISOString() } } }) });
       assert.equal(r.status, 200);
       const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } }); adminPage = await ctx.newPage();
       await adminPage.goto(ADM + "/"); await adminPage.getByLabel("E-posta").fill(adminMail); await adminPage.getByLabel("Şifre").fill("AdminSifre123"); await adminPage.getByRole("button", { name: "Giriş" }).click();
-      await adminPage.getByTestId("dashboard").waitFor(); assert.equal(await adminPage.getByRole("navigation", { name: "Yönetim modülleri" }).locator("a").count(), 12);
+      await adminPage.getByTestId("dashboard").waitFor(); assert.equal(await adminPage.getByRole("navigation", { name: "Yönetim modülleri" }).locator("a").count(), 13);
       await adminPage.getByTestId("stat-Kullanıcı").waitFor(); await adminPage.waitForFunction(() => document.querySelector('[data-testid="stat-Kullanıcı"]').textContent !== "—");
       assert.ok(Number(await adminPage.getByTestId("stat-Kullanıcı").innerText()) >= 1);
       await adminPage.setViewportSize({ width: 390, height: 800 });
@@ -374,6 +374,14 @@ async function fillRegister(page, u, consent = true) {
       await adminPage.getByTestId("revoke").click(); await adminPage.getByTestId("revoke-yes").click(); await adminPage.getByText("Premium kaldırıldı.").waitFor();
       await adminPage.getByLabel("Bildirim başlığı").fill("Merhaba"); await adminPage.getByLabel("Bildirim metni").fill("Test bildirimi");
       await adminPage.getByTestId("send-note").click(); await adminPage.getByTestId("send-note-yes").click(); await adminPage.getByText("Bildirim gönderildi.").waitFor();
+    });
+    await step("Super Admin: IP & Cihaz İzleme: ziyaretçi/üye oturumları ve gönderen telemetrisi görünür", async () => {
+      await adminPage.goto(ADM + "/telemetry"); await adminPage.getByTestId("telemetry").waitFor();
+      await adminPage.getByTestId("live-table").locator("tbody tr").first().waitFor({ timeout: 10000 });
+      assert.match(await adminPage.getByTestId("live-table").innerText(), /bilinmiyor|\d+\.\d+/);          // IP servisi çevrimdışı olabilir
+      assert.match(await adminPage.getByTestId("telemetry").innerText(), /İSTEMCİ BEYANI/);
+      await adminPage.getByRole("tab", { name: /Mesaj gönderenler/ }).click();
+      await adminPage.getByTestId("sender-table").locator("tbody tr").first().waitFor({ timeout: 10000 });
     });
     await step("Super Admin: oyun tohumu içe aktarılır; ayarlar (geliştirme modu) kaydedilir; denetim kayıtları tüm kritik işlemleri içerir", async () => {
       await adminPage.goto(ADM + "/games");
