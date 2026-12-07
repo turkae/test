@@ -10,7 +10,13 @@ NEXUS dosyalarına ve iş akışına dokunulmaz.
 | `firebase/` | Firestore kuralları, indeksler, Hosting yapılandırması, kural testleri (Emulator) |
 | `docs/` | Mimari, kurulum, güvenlik, aşama planı |
 
-## Durum: AŞAMA 9 (Android tamamlama)
+## Durum: AŞAMA 10 (güvenlik, test ve yayın hazırlığı)
+
+Aşama 10: tüm aşamalar bütüncül gözden geçirildi; **TTL ilkeleri** indeks dosyasına eklendi, her iki Hosting hedefine **Content-Security-Policy** konuldu (E2E gerçek CSP altında ihlal denetler),
+Android'de boş taban adres koruması, **`scripts/preflight.mjs`** yayın öncesi denetimi (CI'da çalışır), sorgu↔indeks denetimi, [SECURITY.md](docs/SECURITY.md) bölüm L (özet/sınırlar/kapsam dışı)
+ve [SETUP.md](docs/SETUP.md) "Canlı yayın rehberi (`shadow-dfb6f`)". Test sonuçları ve **çalıştırılmayanlar**: [TEST_REPORT_STAGE10](docs/TEST_REPORT_STAGE10.md).
+
+### Aşama 9 (Android tamamlama)
 
 Aşama 9: Android uygulaması web ile tutarlı hâle getirildi: "SHADOW bağlantısı aç" ile **güvenli web geçişi** (misafir mesaj/yanıt yalnızca web'de; uygulamada anonim oturum yok;
 yalnızca kendi sitemizin bağlantıları, adres temelden yeniden kurulur), profil/oyun bağlantısı paylaşma ve tarayıcıda önizleme, **uygulama içi bildirimler** (admin panelinden "Bildirim gönder"),
@@ -58,6 +64,7 @@ Canlı Firebase bağlantısı yoktur; Firebase hesabı oluşturulunca [docs/SETU
 cd web && npm ci && npm run typecheck && npm test && npm run build
 cd firebase && npm ci && npm run test:rules        # Java gerekir (Firestore Emulator)
 cd firebase && npm run test:integration            # Aşama 3: Auth+Firestore emülatörü, gerçek kurallar
+node scripts/preflight.mjs [--ci]                  # Aşama 10: yayın öncesi statik denetim
 cd firebase && npm run test:e2e                    # Aşama 3: gerçek tarayıcı (Playwright gerekir), emülatörlere karşı
 cd android && ./gradlew assembleDebug testDebugUnitTest
 ```

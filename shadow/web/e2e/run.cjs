@@ -28,6 +28,28 @@ async function fillRegister(page, u, consent = true) {
   const adminServer = spawn("npx", ["vite", "preview", "--outDir", "dist/e2e-admin", "--host", "127.0.0.1", "--port", "4174", "--strictPort"], { cwd: __dirname + "/..", stdio: "ignore" });
   await new Promise((r) => setTimeout(r, 3000));
   const browser = await chromium.launch();
+  // CSP doğrulaması: firebase.json'daki GERÇEK Content-Security-Policy her belge yanıtına eklenir (yalnızca emulator uçları connect-src'ye ilave).
+  const cspViolations = [];
+  {
+    const fj = JSON.parse(fs.readFileSync(__dirname + "/../../firebase/firebase.json", "utf8"));
+    const find = (t) => fj.hosting.find((h) => h.target === t).headers[0].headers.find((x) => x.key === "Content-Security-Policy").value
+      .replace("connect-src 'self'", "connect-src 'self' http://127.0.0.1:9099 http://127.0.0.1:8080 ws://127.0.0.1:8080");
+    const csps = { "127.0.0.1:4173": find("app"), "127.0.0.1:4174": find("admin") };
+    const origNew = browser.newContext.bind(browser);
+    browser.newContext = async (...a) => {
+      const c = await origNew(...a);
+      await c.route("**/*", async (route) => {
+        const req = route.request();
+        if (req.resourceType() !== "document") return route.continue();
+        const csp = csps[new URL(req.url()).host];
+        if (!csp) return route.continue();
+        const resp = await route.fetch();
+        await route.fulfill({ response: resp, headers: { ...resp.headers(), "content-security-policy": csp } });
+      });
+      c.on("page", (pg) => pg.on("console", (m) => { if (/Content Security Policy|Refused to (load|connect|execute|apply)/i.test(m.text())) cspViolations.push(m.text().slice(0, 200)); }));
+      return c;
+    };
+  }
   try {
     const ctxA = await browser.newContext();
     // Paylaşım API'sini kapat: kart "indir" yoluna düşsün (headless'ta deterministik).
@@ -417,6 +439,7 @@ async function fillRegister(page, u, consent = true) {
       const p7 = await (await browser.newContext()).newPage(); await p7.goto(`${BASE}/${A.user}`);
       await p7.getByText(/bulunamadı/).waitFor(); await p7.context().close();
     });
+    await step("Hosting CSP altında ihlal yok (kullanıcı + admin siteleri)", async () => { assert.deepEqual(cspViolations, []); });
     await step("sayfada yakalanmamış JavaScript hatası yok", async () => { assert.deepEqual(errors, []); });
   } finally { await browser.close(); server.kill(); adminServer.kill(); }
   const failed = results.filter((r) => r[1] !== "OK");

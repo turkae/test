@@ -18,6 +18,7 @@ object SharedLinks {
     private val GAME_ID = Regex("^[a-z0-9]{10,40}$")
 
     fun parse(input: String, baseUrl: String): SharedLink? {
+        if (baseUrl.isBlank()) return null // PUBLIC_BASE_URL yapılandırılmamış: bozuk bağlantı üretme/kabul etme
         val raw = input.trim()
         if (raw.isEmpty() || raw.length > MAX_INPUT || raw.any { it.isWhitespace() || it.isISOControl() }) return null
         val path: List<String> = if (raw.contains("://")) {

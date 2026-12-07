@@ -17,6 +17,10 @@ jobs:
             echo "Olası gizli anahtar bulundu"; exit 1
           fi
           echo "Temiz"
+      - uses: actions/setup-node@v4
+        with: { node-version: "22" }
+      - name: Yayın öncesi statik kontroller (preflight)
+        run: node shadow/scripts/preflight.mjs --ci
 
   web:
     runs-on: ubuntu-latest

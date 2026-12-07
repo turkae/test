@@ -48,4 +48,10 @@ class SharedLinksTest {
         assertEquals("https://shadow.example.app/ali_01", SharedLinks.url(link!!, "$BASE/"))
         assertEquals("https://shadow.example.app/g/abcdefghij0123456789", SharedLinks.url(SharedLink.Game("abcdefghij0123456789"), BASE))
     }
+
+    @Test
+    fun `bos temel adres yapilandirilmamis sayilir ve hicbir baglanti cozulmez`() {
+        assertNull(SharedLinks.parse("ali_01", ""))
+        assertNull(SharedLinks.parse("https://shadow.example.app/ali_01", "  "))
+    }
 }

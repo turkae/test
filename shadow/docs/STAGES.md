@@ -11,8 +11,8 @@
 | 6 | Premium yetki katmanı + geliştirme modu; Premium modüller (ipuçları, temalar, filtreler, Premium ekranı, oyun kilit altyapısı) — web + Android | Tamamlandı, onaylandı |
 | 7 | Oyun Merkezi: vitrin + kilit, 5 yerleşik mod, Premium paketler, hikâye kartı — web + Android (sahip tarafı) | Tamamlandı, onaylandı |
 | 8 | Super Admin paneli (12 modül): mesaj/şikâyet moderasyonu, kullanıcı + Premium yönetimi, oyun/ayar yönetimi, audit — yalnızca web | Tamamlandı, onaylandı |
-| 9 | Android tamamlama: güvenli web geçişi (misafir akışı), uygulama içi bildirimler, ayar/durum tutarlılığı, gizlilik sözleşme testleri | **Tamamlandı, onay bekliyor** |
-| 10 | Sertleştirme, KVKK belgeleri, kota testi, yayın rehberi | Bekliyor |
+| 9 | Android tamamlama: güvenli web geçişi (misafir akışı), uygulama içi bildirimler, ayar/durum tutarlılığı, gizlilik sözleşme testleri | Tamamlandı, onaylandı |
+| 10 | Güvenlik gözden geçirme, test/CI doğrulama, yayın hazırlığı: TTL, CSP, preflight, indeks denetimi, canlı yayın rehberi (`shadow-dfb6f`) | **Tamamlandı, onay bekliyor** |
 
 Her aşama onayınız olmadan başlamaz. Admin kapsamı: dashboard, kullanıcı, mesaj, ziyaretçi, aktivite, anonim mesaj
 istatistikleri, Premium, oyun, rapor/şikâyet, güvenlik olayları, sistem ayarları, admin işlem geçmişi.

@@ -37,7 +37,7 @@ kural mutasyon testi ([MUTATION_TESTS.md](MUTATION_TESTS.md)).
 | 1 | **Gönderen oturum UID'si alıcıya görünür** | `messages.senderSession` anonim Firebase UID'sidir; gerçek kimlik değildir ama alıcı belgeyi okuyunca görür. Engelleme ve hız sınırı için gereklidir. İki alıcı iş birliği yaparsa aynı oturumun iki profile yazdığını eşleştirebilir | UI bu değeri **göstermemeli** (Aşama 4). Tam çözüm: gönderen kimliğini alıcıdan gizleyen sunucu/HMAC (Blaze) |
 | 2 | **Yeni anonim hesapla limit/yasak aşılır** | Anonymous Auth'ta sınırsız hesap açılabilir; rate limit ve `sender_bans` oturum bazlıdır | **App Check zorunlu kılınmalı** (SETUP). IP bazlı limit Spark'ta imkânsız. Tam çözüm: Cloud Functions + IP/cihaz sinyali (Blaze) |
 | 3 | **İstemci analitiği doğrulanmamış** | `visits`, `analytics_daily`, `user_activity`, `security_events`, `message_hints` istemci beyanıdır; değiştirilmiş istemci yanlış kategori/sayı yazabilir. Kurallar yalnızca biçim, zaman, kimlik tutarlılığı ve günlük tekilleştirmeyi zorlar | Her kayıtta `trust` etiketi; arayüz "istemci beyanı" demeli. `server_verified` hiçbir kayda verilemez |
-| 4 | **TTL (otomatik silme)** | `expireAt` zorunlu, ancak silmeyi Firestore TTL **ilkesi** yapar; ilke Console/CLI'dan etkinleştirilmelidir ve Spark'taki kota/ücret davranışı canlı projede **doğrulanmalıdır** | SETUP adım 8; doğrulanana kadar süre dolan kayıtların silindiği iddia edilmez |
+| 4 | **TTL (otomatik silme)** | `expireAt` zorunlu, ancak silmeyi Firestore TTL **ilkesi** yapar; ilke Aşama 10'dan itibaren `firestore.indexes.json` içinde tanımlıdır (`firebase deploy --only firestore:indexes` ile oluşur); canlıda etkinliği ve Spark'taki kota/ücret davranışı canlı projede **doğrulanmalıdır** | SETUP adım 8; doğrulanana kadar süre dolan kayıtların silindiği iddia edilmez |
 | 5 | **Küfür/hakaret filtresi** | Yalnızca istemci tarafında olacak (Aşama 4); atlatılabilir. Kurallar yalnızca uzunluk/biçim doğrular | Raporlama, engelleme, admin moderasyonu. Tam çözüm: sunucu tarafı filtre (Blaze) |
 | 6 | **Admin OKUMALARI kaydedilemez** | Kurallar okumayı audit'leyemez; admin mesaj okuması audit'siz mümkündür (yalnızca yazma işlemleri zorunlu audit'li) | Admin arayüzü okuma olaylarını `admin_audit_logs`'a istemci tarafından yazar (**en iyi çaba**, atlanabilir). Gizlilik politikası yönetici erişimini açıkça belirtmelidir |
 | 7 | **Başka kullanıcının Auth hesabı silinemez/devre dışı bırakılamaz** | Admin SDK gerekir | `users.status` ile Firestore erişimi kesilir; hesap Auth'ta aktif kalır (giriş yapar ama hiçbir şey yazamaz). Auth kaydı Console'dan/yerel betikle silinir |
@@ -68,7 +68,7 @@ Auth+Firestore emülatörüne karşı hesap servisi entegrasyon testleri (TEST_R
 | # | Konu | Gerçek durum |
 |---|---|---|
 | E1 | **Hesap silme atomik değildir** | Sıra: şifreyle yeniden doğrulama → bağlı veriler → profil+usernames+users (tek batch) → Auth hesabı. Veri adımı başarısızsa hesap hâlâ girişe açıktır ve işlem tekrarlanır. Veri silinip Auth silme başarısız olursa Auth hesabı kalır (girişte "kaydı tamamla" ekranı çıkar). Çözüm yolu: Admin SDK (Blaze) |
-| E2 | **Başkalarının oluşturduğu kayıtlar silinmez** | Başkalarının bu kullanıcının mesajlarına bıraktığı tepkiler ve profiline düşen ziyaret kayıtları kullanıcı tarafından silinemez (kurallar bunu vermez); yalnızca TTL (`expireAt`) ile süresi dolunca veya Premium liste ile silinir. TTL ilkesi Console'da açılmalıdır (SETUP 11) |
+| E2 | **Başkalarının oluşturduğu kayıtlar silinmez** | Başkalarının bu kullanıcının mesajlarına bıraktığı tepkiler ve profiline düşen ziyaret kayıtları kullanıcı tarafından silinemez (kurallar bunu vermez); yalnızca TTL (`expireAt`) ile süresi dolunca veya Premium liste ile silinir. TTL ilkesi indeks dosyasıyla dağıtılır (SETUP 11, canlıda doğrulanmalı) |
 | E3 | **Anonim girişte IP sınırı** | Firebase anonim giriş sınırı IP başınadır; ortak ağda ziyaretçiler geçici engellenebilir. İstemci hata gösterir, aşmaz |
 | E4 | **E-posta numaralandırma** | Şifre sıfırlama ve giriş ekranı hesap varlığını ifşa etmeyen nötr mesaj verir. Kayıtta "e-posta kullanımda" hatası hesap varlığını gösterir (kayıt akışının doğası); Firebase "e-posta numaralandırma koruması" Console'dan açılabilir (açık kalır, davranış değişebilir) |
 | E5 | **E-posta doğrulaması zorunlu tutulmaz** | Doğrulanmamış hesap profil ve ayarları kullanır; doğrulama bandı gösterilir. Aşama 4'te mesaj alma/gönderme için doğrulamanın zorunlu olup olmayacağı onayınıza bırakılmıştır |
@@ -115,7 +115,7 @@ Kurallar değişmedi; sınırlar Aşama 2'deki tasarımdan ve istemci tabanlı o
   kendini yükseltemez (testle kanıtlandı). Kayıt YAZMA Premium'a bağlı değildir; yani Premium olmayan sahip de kayıt biriktirir (ama göremez).
 - **G6. Dondurulmuş/askıdaki hesap.** Profil "closed" döner, kayıt yazılmaz (kural da reddeder). Dondurulmuş sahip için Premium kapısı
   `userActive` ile kapanır; istatistikler dondurma süresince görünmez.
-- **G7. Saklama.** Kayıtlar `expireAt` ile ~180 gündür; **TTL ilkesi Console'da açılmadıkça silinmez** (SETUP 11). Hesap silme akışı
+- **G7. Saklama.** Kayıtlar `expireAt` ile ~180 gündür; **TTL ilkesi dağıtılıp canlıda doğrulanmadıkça silindiği iddia edilmez** (SETUP 11). Hesap silme akışı
   ziyaret kayıtlarını silemez (kurallar silmeyi yalnızca listeleyebilen/Premium sahibe pratikte açar); kalan kayıtlar TTL ile düşer.
   Sahibi Premium iken "Ziyaret kayıtlarımı sil" ile hepsini silebilir.
 - **G8. `analytics_daily` kullanılmadı.** İstatistik, `visits` kayıtlarının istemcide toplanmasıyla üretilir (en fazla 2000 kayıt; aşılırsa
@@ -190,3 +190,48 @@ Firestore kuralları **değişmedi** (287 test aynen geçer). Android'de yeni ö
 - **K5. Hâlâ doğrulanmadı:** Android ↔ canlı Firebase, gerçek cihaz/emülatör, Compose arayüz testleri, erişilebilirlik (TalkBack) ve çok boyutlu ekran denetimi yapılmadı; Android doğrulayıcısı CI birim testleridir. Android kayıt anında `locale`'i cihaz dilinden alır; uygulama içinde dil seçici yoktur.
 - **K6. Yapılmayanlar (bilinçli):** App Links/derin bağlantı, FCM/arka plan bildirimi, uygulama içi anonim gönderim, Play Billing, App Check (Play Integrity) — hepsi sunucu/anahtar/yayın kimliği gerektirir (Aşama 10 yayın rehberi).
 
+
+## L. Aşama 10 (güvenlik gözden geçirme ve yayın hazırlığı): bütüncül özet
+
+### L1. Bu aşamada bulunup giderilenler
+| # | Bulgu | Düzeltme |
+|---|---|---|
+| 1 | TTL ilkeleri yalnızca elle (Console) açılabiliyordu; unutulursa gizlilik taahhüdü (180/365 gün saklama) sessizce boşa çıkardı | `firestore.indexes.json` `fieldOverrides` ile `visits`, `user_activity`, `security_events` için `expireAt` TTL; `preflight.mjs` yokluğunda CI'ı düşürür |
+| 2 | Hosting'te Content-Security-Policy yoktu (XSS'e karşı ikinci savunma hattı) | Her iki hedefe CSP: `script-src` yalnızca kendi kaynağı + reCAPTCHA/Google, `unsafe-eval` yok, script için `unsafe-inline` yok, `object-src 'none'`, `frame-ancestors 'none'`, `base-uri 'self'`, `form-action 'self'`. E2E, gerçek CSP altında tarayıcı konsolunda ihlal olmadığını doğrular |
+| 3 | Android'de `PUBLIC_BASE_URL` boşken bağlantı üretimi/çözümü bozuk adres (`/kullanici`) üretebilirdi | `SharedLinks.parse` boş taban adreste hiçbir bağlantıyı kabul etmez; birim testi eklendi |
+| 4 | Yayın öncesi hata (yanlış `VITE_USE_EMULATORS`, takipteki `.env`/`google-services.json`/servis hesabı/keystore, rules'ta token-claim admin) yalnızca insan dikkatine bağlıydı | `scripts/preflight.mjs` (CI'da `--ci`, yerelde tam mod) |
+| 5 | Sorgu↔bileşik indeks eşlemesi belgelenmemişti (emülatör indeksi zorlamaz; eksik indeks yalnızca canlıda patlar) | L4'te elle denetim tablosu |
+
+### L2. Yetki ayrımı (özet)
+- **Kullanıcı uygulamaları (web `dist/app`, Android):** yalnızca kendi verisi; admin koleksiyonları (`admin_*`) paketlerde yoktur (web paketi + Android `PackagePrivacyTest` ile denetlenir; iki i18n metni dışında `admin_allowlist` geçmez).
+- **Admin paneli (`dist/admin`, ayrı Hosting sitesi):** yetki **yalnızca** `admin_allowlist/{uid}` belgesinin varlığıdır (token claim ASLA); her yazma aynı batch'te `admin_audit_logs` kaydı zorunlu; kritik işlemler ek olarak son 5 dk içinde yeniden kimlik doğrulama ister.
+- **Anonim gönderici:** yalnızca mesaj/ipucu/oyun cevabı oluşturur; kayıtlı hesaba dönüşemez, kimliği alıcıya hiçbir yüzeyde gösterilmez.
+- **Premium:** kullanıcı kendini yükseltemez; ödeme yoktur; geliştirme modu yalnızca `environment == 'development'` projelerinde etkilidir.
+
+### L3. Veri minimizasyonu (özet)
+IP, kesin konum, parmak izi, tam user-agent, gönderen kimliği toplanmaz/saklanmaz. Ziyaret/aktivite/güvenlik kayıtları kaba kategoridir ve `client_reported` etiketlidir; süreli (TTL) silinir.
+
+### L4. Sorgu → bileşik indeks denetimi (elle; emülatör doğrulamaz)
+| Sorgu (kaynak) | Gereken | Durum |
+|---|---|---|
+| `messages` where recipientUid + orderBy createdAt desc (web/Android gelen kutusu) | bileşik | indekste var |
+| `messages` (admin filtreleri: modStatus/recipientUid/… + createdAt) | bileşik | indekste var (admin 8) |
+| `message_reports` where status + orderBy createdAt; where messageId | bileşik / tek alan | var / otomatik |
+| `message_hints` where recipientUid (+ sentAt) | bileşik | var |
+| `visits` where profileUid (limit) ; admin orderBy lastAt | tek alan / otomatik | otomatik |
+| `user_activity`, `security_events`, `admin_audit_logs` orderBy ts/at | tek alan | otomatik; filtreli sürümler indekste |
+| `users` orderBy usernameLower + aralık (admin arama) | tek alan | otomatik |
+| `notifications` where uid; `blocked_users` where ownerUid; `game_sessions` where ownerUid; `game_catalog` where enabled; `games` where enabled(+tier) | tek alan eşitlik / bileşik | otomatik / `games` indekste var |
+**Sınır:** bu denetim elle yapılmıştır; canlıda eksik indeks `failed-precondition` hatasında verilen bağlantıyla tamamlanmalıdır (Console hata bağlantısı).
+
+### L5. Bilinçli kapsam dışı / bilinen sınırlar (tüm aşamalar, tek yerde)
+1. **Sunucu tarafı zorlama yok (Spark, Cloud Functions yok):** hız sınırı, kota, küfür/spam filtresi istemci+kurallar düzeyindedir; kararlı bir saldırgan anonim hesap üreterek bunları aşabilir. Tek gerçek önlem App Check (B-2) — Android'de App Check **yok**.
+2. **Gizli/dolaylı veri:** `client_reported` alanları doğrulanamaz; rapor/analitik güven göstergesi bunu açıkça belirtir.
+3. **Ödeme yok:** Premium yalnızca yönetici/dev ile verilir; Play Billing/ödeme akışı kapsam dışıdır.
+4. **Push bildirimi (FCM), App Links/derin bağlantı, Android App Check, Android UI/cihaz testi, sürüm imzalama/Play Store:** yok (K).
+5. **Çok yöneticili eşzamanlı düzenleme çözümü yok** (son yazan kazanır; her şey audit'lenir).
+6. **Silinmeyen kayıtlar:** başkalarının oluşturduğu kayıtlar (ziyaret, tepki, cevap) hesap silince yalnızca TTL ile düşer (E2/G7).
+7. **KVKK/GDPR hukuki metinleri:** şablondur; hukuki danışmanlık yerine geçmez (D). Veri sorumlusu/iletişim bilgisi sizin tarafınızdan doldurulmalıdır.
+8. **Yedekleme/geri yükleme:** Spark'ta otomatik yedek yok; dışa aktarma (export) Blaze gerektirir → kapsam dışı.
+9. **Yük/performans/kota testi canlıda yapılmadı** (50K okuma / 20K yazma / gün sınırları belgelidir, ölçülmedi).
+10. **Canlı Firebase'e karşı hiçbir test çalıştırılmadı** (bu oturumun erişimi yok); emülatör ≠ canlı (indeks, App Check, TTL, kota farkları).
