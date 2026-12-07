@@ -184,6 +184,37 @@ async function fillRegister(page, u, consent = true) {
       await pa.getByRole("button", { name: "Evet, sil" }).click();
       await pa.waitForFunction(() => document.querySelectorAll('[data-testid="inbox-item"]').length === 1);
     });
+    await step("Kim baktı?: Premium değilken kilitli; yönetici (geliştirme modu) açınca kaba, doğrulanmamış istatistikler görünür; kimlik yok", async () => {
+      await pa.goto(BASE + "/app/visitors");
+      await pa.getByTestId("visitors-locked").waitFor();
+      assert.equal(await pa.getByTestId("v-total").count(), 0);
+      // Yönetici işlemi simülasyonu: emulator'e "owner" yetkisiyle yazılır (kuralları atlar). Üretimde yalnızca Console/admin yapabilir.
+      const r = await fetch("http://127.0.0.1:8080/v1/projects/demo-shadow/databases/(default)/documents/admin_settings/public", {
+        method: "PATCH", headers: { Authorization: "Bearer owner", "Content-Type": "application/json" },
+        body: JSON.stringify({ fields: { premiumDevMode: { booleanValue: true }, environment: { stringValue: "development" } } }),
+      });
+      assert.equal(r.status, 200);
+      await pa.reload(); await pa.getByTestId("v-total").waitFor();
+      // Ziyaret kaydı bu hesapta (profil adımında) KAPATILMIŞTI: önceki ziyaretler kaydedilmemiş olmalı ve uyarı görünmeli.
+      assert.equal(await pa.getByTestId("v-total").innerText(), "0");
+      await pa.getByText("Ziyaret kaydı kapalı").waitFor();
+      // Aç; yeni bir ziyaretçi (mobil UA, Instagram kaynağı) ziyaret etsin.
+      await pa.goto(BASE + "/app/me"); await pa.getByRole("button", { name: "Profili düzenle" }).click();
+      await pa.getByRole("checkbox", { name: /Profil ziyaretlerini kaydet/ }).check(); await pa.getByRole("button", { name: "Kaydet" }).click();
+      await pa.getByRole("button", { name: "Profili düzenle" }).waitFor();
+      const vm = await (await browser.newContext({ userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Version/17.0 Mobile/15E148 Safari/604.1", viewport: { width: 390, height: 800 } })).newPage();
+      await vm.goto(`${BASE}/${A.user}?utm_source=instagram`); await vm.getByLabel("Mesajın").waitFor();
+      await new Promise((r) => setTimeout(r, 1200)); await vm.context().close();
+      await pa.goto(BASE + "/app/visitors"); await pa.getByTestId("v-total").waitFor();
+      assert.equal(await pa.getByTestId("v-total").innerText(), "1");
+      assert.match(await pa.getByTestId("v-source").innerText(), /Instagram/);
+      assert.match(await pa.getByTestId("v-os").innerText(), /iOS/);
+      assert.match(await pa.getByTestId("visitors").innerText(), /DOĞRULANMAMIŞ/);
+      assert.match(await pa.getByTestId("v-device").innerText(), /Mobil/);
+      assert.doesNotMatch(await pa.getByTestId("visitors").innerText(), /Bob|kişi baktı/i);
+      await pa.getByRole("button", { name: "Ziyaret kayıtlarımı sil" }).click();
+      await pa.getByTestId("visitors-empty").waitFor();
+    });
     await step("bağlantı geçici kapatılınca form kapanır ve bilgi gösterilir; açılınca geri gelir", async () => {
       await pa.goto(BASE + "/app/me"); await pa.getByRole("button", { name: "Profili düzenle" }).click();
       await pa.getByRole("checkbox", { name: /Anonim mesaj kabul et/ }).uncheck(); await pa.getByRole("button", { name: "Kaydet" }).click();

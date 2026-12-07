@@ -11,7 +11,9 @@ import { PublicProfilePage } from "./PublicProfilePage";
 const acct = vi.hoisted(() => ({ resolveProfile: vi.fn() }));
 vi.mock("../../shared/auth/accountService", () => acct);
 vi.mock("../../shared/firebase/config", () => ({ isFirebaseConfigured: () => true }));
-vi.mock("../../shared/firebase/client", () => ({ getSenderAuth: () => ({}), getSenderDb: () => ({}) }));
+vi.mock("../../shared/firebase/client", () => ({ getSenderAuth: () => ({}), getSenderDb: () => ({}), getFirebaseAuth: () => ({ currentUser: null }) }));
+const visits = vi.hoisted(() => ({ recordVisit: vi.fn() }));
+vi.mock("../../shared/analytics/visitService", () => visits);
 
 const svc = vi.hoisted(() => ({
   sendMessage: vi.fn(), subscribeInbox: vi.fn(), markRead: vi.fn(), setFavorite: vi.fn(), setArchived: vi.fn(), replyToMessage: vi.fn(),
@@ -22,7 +24,7 @@ vi.mock("../../shared/messages/messageService", () => svc);
 const card = vi.hoisted(() => ({ renderStoryCard: vi.fn(), shareOrDownload: vi.fn() }));
 vi.mock("../../shared/share/storyCard", () => card);
 
-beforeEach(() => { Object.values(svc).forEach((f) => typeof f === "function" && "mockReset" in f && (f as ReturnType<typeof vi.fn>).mockReset()); acct.resolveProfile.mockReset(); card.renderStoryCard.mockReset(); card.shareOrDownload.mockReset(); });
+beforeEach(() => { Object.values(svc).forEach((f) => typeof f === "function" && "mockReset" in f && (f as ReturnType<typeof vi.fn>).mockReset()); acct.resolveProfile.mockReset(); visits.recordVisit.mockReset(); card.renderStoryCard.mockReset(); card.shareOrDownload.mockReset(); });
 
 const profile = (accepting = true) => ({
   status: "ok" as const,
@@ -101,6 +103,21 @@ function mountInbox(a = account()) {
   render(<AuthContext.Provider value={ctx(a)}><MemoryRouter><InboxPage /></MemoryRouter></AuthContext.Provider>);
   return { push: (m: MessageView[]) => act(() => push(m)) };
 }
+
+describe("ziyaret kaydı (profil sayfası)", () => {
+  it("görünür profilde yalnızca kaba kategorilerle çağrılır; kapalı/yok profilde ÇAĞRILMAZ", async () => {
+    acct.resolveProfile.mockResolvedValue(profile());
+    const a = mountProfile(); await screen.findByLabelText("Mesajın");
+    expect(visits.recordVisit).toHaveBeenCalledTimes(1);
+    const arg = visits.recordVisit.mock.calls[0]![1];
+    expect(Object.keys(arg.hints).sort()).toEqual(["browserCat", "deviceCat", "osCat", "screenCat", "source"]);
+    expect(arg.profileUid).toBe("r1"); a.unmount();
+    visits.recordVisit.mockClear();
+    acct.resolveProfile.mockResolvedValue({ status: "closed", username: "alice" });
+    mountProfile(); await screen.findByText("Bu profil şu an mesaj almıyor");
+    expect(visits.recordVisit).not.toHaveBeenCalled();
+  });
+});
 
 describe("gelen kutusu", () => {
   it("gerçek zamanlı liste, okunmamış sayacı, sekmeler; mesaj açılınca okundu işaretlenir", async () => {

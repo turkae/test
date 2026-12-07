@@ -2,7 +2,9 @@ import { useEffect, useMemo, useState } from "react";
 import { useParams } from "react-router-dom";
 import { resolveProfile, type ProfileLookup } from "../../shared/auth/accountService";
 import { isFirebaseConfigured } from "../../shared/firebase/config";
-import { getSenderAuth, getSenderDb } from "../../shared/firebase/client";
+import { getFirebaseAuth, getSenderAuth, getSenderDb } from "../../shared/firebase/client";
+import { detectHints } from "../../shared/domain/hints";
+import { recordVisit } from "../../shared/analytics/visitService";
 import { t } from "../../shared/i18n";
 import { Alert, Avatar } from "../components/ui";
 import { SendForm } from "../components/SendForm";
@@ -25,6 +27,17 @@ export function PublicProfilePage() {
       .catch(() => { if (alive) setState({ status: "notfound" }); });
     return () => { alive = false; };
   }, [username, senderDeps]);
+
+  // Ziyaret kaydı: yalnızca profil görünür ve sahibi izin vermişse; kaba kategoriler, istemci beyanı. Hata kullanıcıya yansımaz.
+  const visited = state !== "loading" && state !== "unconfigured" && state.status === "ok" ? state.profile : null;
+  useEffect(() => {
+    if (!visited || !senderDeps) return;
+    const hints = detectHints({
+      userAgent: navigator.userAgent, screenWidth: window.screen?.width ?? window.innerWidth, referrer: document.referrer,
+      utmSource: new URLSearchParams(window.location.search).get("utm_source"),
+    });
+    void recordVisit(senderDeps, { profileUid: visited.uid, profile: visited.profile, hints, ownUid: getFirebaseAuth().currentUser?.uid ?? null });
+  }, [visited, senderDeps]);
 
   if (state === "loading") return <p className="sh-muted">{t("common.loading")}</p>;
   if (state === "unconfigured") return <section className="sh-card"><h2>@{username}</h2><Alert kind="info">{t("unconfigured.body")}</Alert></section>;
