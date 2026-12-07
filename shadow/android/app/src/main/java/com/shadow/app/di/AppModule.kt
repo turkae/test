@@ -1,6 +1,8 @@
 package com.shadow.app.di
 
+import com.shadow.app.data.firebase.FirebaseAccountRepository
 import com.shadow.app.data.firebase.FirebaseBackendConfigRepository
+import com.shadow.app.domain.AccountRepository
 import com.shadow.app.domain.BackendConfigRepository
 import dagger.Binds
 import dagger.Module
@@ -14,4 +16,8 @@ abstract class AppModule {
     @Binds
     @Singleton
     abstract fun bindBackendConfig(impl: FirebaseBackendConfigRepository): BackendConfigRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindAccountRepository(impl: FirebaseAccountRepository): AccountRepository
 }

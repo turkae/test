@@ -1,0 +1,251 @@
+package com.shadow.app.presentation.profile
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.shadow.app.BuildConfig
+import com.shadow.app.R
+import com.shadow.app.domain.ProfileUpdate
+import com.shadow.app.domain.Themes
+import com.shadow.app.domain.Validators
+import com.shadow.app.domain.model.Account
+import com.shadow.app.domain.model.AccountStatus
+import com.shadow.app.domain.model.PrivacySettings
+import com.shadow.app.domain.model.UserSettings
+import com.shadow.app.presentation.components.AvatarBadge
+import com.shadow.app.presentation.components.ErrorText
+import com.shadow.app.presentation.components.PrimaryButton
+import com.shadow.app.presentation.components.ShadowField
+
+/** Kişisel anonim bağlantı. Taban adres derleme zamanında verilir (boşsa yalnızca yol gösterilir). */
+fun profileLink(username: String): String = BuildConfig.PUBLIC_BASE_URL.trimEnd('/') + "/" + username
+
+@Composable
+private fun Page(content: @Composable () -> Unit) {
+    Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        Column(
+            modifier = Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) { content() }
+    }
+}
+
+@Composable
+private fun Section(title: String, content: @Composable () -> Unit) {
+    Text(title, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
+    content()
+}
+
+@Composable
+private fun statusText(s: AccountStatus): String? = when (s) {
+    AccountStatus.FROZEN -> stringResource(R.string.status_frozen)
+    AccountStatus.SUSPENDED -> stringResource(R.string.status_suspended)
+    AccountStatus.BANNED -> stringResource(R.string.status_banned)
+    else -> null
+}
+
+@Composable
+fun ProfileScreen(account: Account, onSettings: () -> Unit, onLogout: () -> Unit, vm: AccountActionsViewModel = hiltViewModel()) {
+    val st by vm.state.collectAsStateWithLifecycle()
+    var editing by remember { mutableStateOf(false) }
+    // Ekrandan çıkınca eski sonuç/hata görünmesin.
+    DisposableEffect(Unit) { onDispose { vm.clear() } }
+    // Kayıt başarılıysa düzenlemeyi kapat (kompozisyon sırasında durum yazılmaz).
+    LaunchedEffect(st.done) { if (st.done == ActionDone.SAVED) editing = false }
+
+    Page {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            AvatarBadge(account.avatarId)
+            Column {
+                Text(account.displayName, color = MaterialTheme.colorScheme.onBackground, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                Text("@" + account.username, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                // Premium YALNIZCA OKUNUR rozet: istemci değiştiremez (Aşama 2 kuralları; geliştirme modu Aşama 6).
+                Text(stringResource(if (account.premium) R.string.premium_yes else R.string.premium_no), color = MaterialTheme.colorScheme.secondary, fontSize = 12.sp)
+            }
+        }
+        statusText(account.status)?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        if (!account.emailVerified) {
+            Text(stringResource(R.string.verify_banner), color = MaterialTheme.colorScheme.tertiary)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = vm::resendVerification, enabled = !st.busy) { Text(stringResource(R.string.verify_resend)) }
+                OutlinedButton(onClick = vm::checkVerified, enabled = !st.busy) { Text(stringResource(R.string.verify_check)) }
+            }
+            when (st.done) {
+                ActionDone.VERIFY_SENT -> Text(stringResource(R.string.verify_sent), color = MaterialTheme.colorScheme.tertiary)
+                ActionDone.NOT_VERIFIED_YET -> Text(stringResource(R.string.verify_not_yet), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                else -> {}
+            }
+        }
+        if (account.bio.isNotBlank()) Text(account.bio, color = MaterialTheme.colorScheme.onBackground)
+
+        Section(stringResource(R.string.profile_link_label)) {
+            SelectionContainer { Text(profileLink(account.username), color = MaterialTheme.colorScheme.onBackground) }
+        }
+
+        if (!editing) {
+            PrimaryButton(stringResource(R.string.profile_edit), { vm.clear(); editing = true })
+            if (st.done == ActionDone.SAVED) Text(stringResource(R.string.common_saved), color = MaterialTheme.colorScheme.tertiary)
+            OutlinedButton(onClick = onSettings, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.nav_settings)) }
+            TextButton(onClick = onLogout) { Text(stringResource(R.string.nav_logout)) }
+        } else {
+            EditProfile(account, st, onSave = { u -> vm.saveProfile(account, u) }, onCancel = { vm.clear(); editing = false })
+        }
+    }
+}
+
+@Composable
+private fun EditProfile(account: Account, st: ActionState, onSave: (ProfileUpdate) -> Unit, onCancel: () -> Unit) {
+    var name by remember { mutableStateOf(account.displayName) }
+    var bio by remember { mutableStateOf(account.bio) }
+    var avatar by remember { mutableStateOf(account.avatarId) }
+    var theme by remember { mutableStateOf(account.themeId) }
+    var privacy by remember { mutableStateOf(account.privacy) }
+    val tr = LocalConfiguration.current.locales[0].language != "en"
+
+    ShadowField(stringResource(R.string.auth_display_name), name, { name = it.take(Validators.DISPLAY_NAME_MAX) })
+    ShadowField(stringResource(R.string.profile_bio), bio, { bio = it.take(Validators.BIO_MAX) }, singleLine = false,
+        supporting = "${bio.length}/${Validators.BIO_MAX}")
+
+    Section(stringResource(R.string.profile_avatar)) {
+        Validators.AVATAR_IDS.chunked(6).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                row.forEach { id ->
+                    val selected = id == avatar
+                    Surface(
+                        modifier = Modifier.clickable { avatar = id },
+                        color = Color.Transparent, shape = androidx.compose.foundation.shape.CircleShape,
+                        border = BorderStroke(if (selected) 2.dp else 0.dp, if (selected) MaterialTheme.colorScheme.primary else Color.Transparent),
+                    ) { AvatarBadge(id, 44.dp) }
+                }
+            }
+        }
+    }
+
+    Section(stringResource(R.string.profile_theme)) {
+        Themes.ALL.forEach { t ->
+            val locked = t.premium && !account.premium     // Premium olmayan için kilitli (kurallar da reddeder)
+            Row(
+                modifier = Modifier.fillMaxWidth().clickable(enabled = !locked) { theme = t.id }.padding(vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                androidx.compose.material3.RadioButton(selected = theme == t.id, onClick = { theme = t.id }, enabled = !locked)
+                Text(
+                    (if (tr) t.labelTr else t.labelEn) + if (t.premium) " · Premium" else "",
+                    color = if (locked) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onBackground,
+                )
+            }
+        }
+    }
+
+    Section(stringResource(R.string.profile_privacy)) {
+        CheckRow(stringResource(R.string.privacy_accepting), privacy.acceptingMessages) { privacy = privacy.copy(acceptingMessages = it) }
+        CheckRow(stringResource(R.string.privacy_track), privacy.trackVisits) { privacy = privacy.copy(trackVisits = it) }
+        CheckRow(stringResource(R.string.privacy_reactions), privacy.allowReactions) { privacy = privacy.copy(allowReactions = it) }
+    }
+
+    ErrorText(st.error)
+    PrimaryButton(
+        stringResource(if (st.busy) R.string.common_loading else R.string.common_save),
+        { onSave(ProfileUpdate(displayName = name, bio = bio, avatarId = avatar, themeId = theme, privacy = privacy)) },
+        enabled = !st.busy,
+    )
+    TextButton(onClick = onCancel) { Text(stringResource(R.string.common_cancel)) }
+}
+
+@Composable
+private fun CheckRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Checkbox(checked = checked, onCheckedChange = onChange)
+        Text(label, color = MaterialTheme.colorScheme.onBackground)
+    }
+}
+
+@Composable
+fun SettingsScreen(account: Account, onBack: () -> Unit, vm: AccountActionsViewModel = hiltViewModel()) {
+    val st by vm.state.collectAsStateWithLifecycle()
+    var newName by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var confirmDelete by remember { mutableStateOf(false) }
+    DisposableEffect(Unit) { onDispose { vm.clear() } }
+    val frozen = account.status == AccountStatus.FROZEN
+
+    Page {
+        TextButton(onClick = onBack) { Text("← " + stringResource(R.string.nav_profile)) }
+        Text(stringResource(R.string.settings_title), color = MaterialTheme.colorScheme.onBackground, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+
+        Section(stringResource(R.string.settings_username_title)) {
+            ShadowField(stringResource(R.string.auth_username), newName, { newName = it }, supporting = stringResource(R.string.settings_username_hint, account.username))
+            PrimaryButton(stringResource(R.string.settings_username_change), { vm.renameUsername(account, newName) }, enabled = !st.busy)
+        }
+
+        Section(stringResource(R.string.settings_notifications)) {
+            val s = account.settings
+            SwitchRow(stringResource(R.string.notify_messages), s.notifyMessages) { vm.saveSettings(account, s.copy(notifyMessages = it)) }
+            SwitchRow(stringResource(R.string.notify_games), s.notifyGames) { vm.saveSettings(account, s.copy(notifyGames = it)) }
+            SwitchRow(stringResource(R.string.notify_system), s.notifySystem) { vm.saveSettings(account, s.copy(notifySystem = it)) }
+        }
+
+        Section(stringResource(R.string.settings_freeze_title)) {
+            Text(stringResource(R.string.settings_freeze_hint), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (account.status == AccountStatus.ACTIVE) {
+                OutlinedButton(onClick = { vm.freeze(account) }, enabled = !st.busy, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.settings_freeze)) }
+            } else if (frozen) {
+                OutlinedButton(onClick = { vm.unfreeze(account) }, enabled = !st.busy, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.settings_unfreeze)) }
+            }
+        }
+
+        Section(stringResource(R.string.settings_delete_title)) {
+            Text(stringResource(R.string.settings_delete_warn), color = MaterialTheme.colorScheme.error)
+            if (!confirmDelete) {
+                OutlinedButton(onClick = { confirmDelete = true }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.settings_delete_start)) }
+            } else {
+                ShadowField(stringResource(R.string.settings_delete_password), password, { password = it }, password = true)
+                PrimaryButton(stringResource(R.string.settings_delete_confirm), { vm.delete(account, password) }, enabled = !st.busy && password.isNotEmpty())
+            }
+        }
+
+        ErrorText(st.error)
+        if (st.done == ActionDone.SAVED) Text(stringResource(R.string.common_saved), color = MaterialTheme.colorScheme.tertiary)
+    }
+}
+
+@Composable
+private fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(label, color = MaterialTheme.colorScheme.onBackground)
+        Switch(checked = checked, onCheckedChange = onChange)
+    }
+}
