@@ -50,6 +50,7 @@ export function UsersPage() {
   const a = useAction();
   const detail = useLoad(() => (selected ? getUserDetail(deps, selected) : Promise.resolve(null)), [deps, selected]);
   const search = async () => { setSelected(null); await a.run(async () => setRows(await searchUsers(deps, term)), "Arama tamamlandı."); };
+  const refreshRows = async () => { try { setRows(await searchUsers(deps, term)); } catch { /* liste yenilenemezse seçili kayıt yine de güncel kalır */ } };
   return (
     <Panel title="Kullanıcılar" testId="users">
       <form className="hud-row" onSubmit={(e) => { e.preventDefault(); void search(); }}>
@@ -64,7 +65,7 @@ export function UsersPage() {
         ))}
       </ul>
       {detail.error ? <Notice kind="error">{detail.error}</Notice> : null}
-      {detail.data ? <UserActions detail={detail.data} onChanged={() => { detail.reload(); void search(); }} /> : null}
+      {detail.data ? <UserActions detail={detail.data} onChanged={() => { detail.reload(); void refreshRows(); }} /> : null}
     </Panel>
   );
 }
