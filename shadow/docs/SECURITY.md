@@ -177,3 +177,16 @@ parmak izi, e-posta (Auth'ta; Firestore'da yok), gönderenin kalıcı kimliği. 
 - **J9. Admin Android'de YOKTUR** (tasarım). Panel Türkçe tek dillidir (operatör aracı).
 - **J10. Gerçek Firebase'e karşı denenmedi:** `shadow-dfb6f` canlı projesinde panel, allowlist ve kurallar doğrulanmadı; yalnızca emülatör.
 
+## K. Aşama 9 (Android tamamlama): bilinen sınırlar
+Firestore kuralları **değişmedi** (287 test aynen geçer). Android'de yeni özellikler mevcut kurallarla çalışır.
+- **K1. Misafir akışı: web'e güvenli geçiş (uygulama içi anonim oturum YOK).** Android anonim Firebase oturumu açmaz (sözleşme testi: kaynakta `signInAnonymously` yok). Başkasının profiline/oyununa anonim mesaj/yanıt vermek için kullanıcı
+  "SHADOW bağlantısı aç" ekranında bağlantı veya kullanıcı adı girer; uygulama yalnızca **kendi sitemizin** adresini kabul eder (`PUBLIC_BASE_URL` ana makinesi + port), kullanıcı bilgisi/yanlış ana makine/şema reddedilir ve tarayıcıya verilen adres **temelden yeniden kurulur**
+  (sorgu/parça aktarılmaz; açık yönlendirme yok). Anonim gönderim/yanıt tek denetlenmiş yolda (web) kalır; "kişi başı tek yanıt" ve diğer Aşama 4/7 sınırları (B-2 sınıfı) aynen geçerlidir.
+  Gelen bağlantıları uygulamanın otomatik açması (App Links) kurulmadı: `assetlinks.json` doğrulaması gerçek alan adı/imza gerektirir (bkz. K6).
+- **K2. Uygulama içi bildirimler** (`notifications`): yalnızca admin oluşturur (panelden "Bildirim gönder", audit'li); kullanıcı okur, "okundu" işaretler ve siler (kurallar `read` dışı alanı değiştirtmez). **Anlık/arka plan bildirimi YOKTUR** (FCM sunucu/anahtar gerektirir); bildirim yalnızca uygulama açıkken listede görünür. "Sistem bildirimleri" tercihi kapalıysa dinleme hiç başlatılmaz.
+  Not: `notifyMessages`/`notifyGames` tercihleri kaydedilir ancak şu an yalnızca bilgi amaçlıdır (gelen kutusu rozeti her zaman görünür).
+- **K3. Paket gizliliği:** Android manifesti yalnızca `INTERNET` izni ister; konum, telefon durumu, reklam kimliği, depolama, kişiler, kamera, mikrofon yok. Kaynakta IP/parmak izi/konum API'si yok (sözleşme testi: `PackagePrivacyTest`). Hikâye kartı `FileProvider` ile önbellekten paylaşılır.
+- **K4. Android'de admin kodu yok:** kaynakta `admin_allowlist`, `admin_audit_logs`, `sender_bans`, `security_events`, `analytics_daily` geçmez; `admin_settings` yalnızca herkese açık `public` belgesi (Premium geliştirme modu hesaplaması) okunur. Yetki yine kurallardadır.
+- **K5. Hâlâ doğrulanmadı:** Android ↔ canlı Firebase, gerçek cihaz/emülatör, Compose arayüz testleri, erişilebilirlik (TalkBack) ve çok boyutlu ekran denetimi yapılmadı; Android doğrulayıcısı CI birim testleridir. Android kayıt anında `locale`'i cihaz dilinden alır; uygulama içinde dil seçici yoktur.
+- **K6. Yapılmayanlar (bilinçli):** App Links/derin bağlantı, FCM/arka plan bildirimi, uygulama içi anonim gönderim, Play Billing, App Check (Play Integrity) — hepsi sunucu/anahtar/yayın kimliği gerektirir (Aşama 10 yayın rehberi).
+

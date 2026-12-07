@@ -58,6 +58,7 @@ fun VisitorsScreen(account: Account, onBack: () -> Unit, onPremium: () -> Unit, 
             Text(stringResource(R.string.visitors_no_identity), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
             if (!account.privacy.trackVisits) Text(stringResource(R.string.visitors_tracking_off), color = MaterialTheme.colorScheme.tertiary)
             ErrorText(st.error)
+            if (st.error != null) OutlinedButton(onClick = { vm.load(account.uid) }) { Text(stringResource(R.string.common_retry)) }
             if (st.loading) Text(stringResource(R.string.common_loading), color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (st.locked) {
                 Text(stringResource(R.string.visitors_locked_title), color = MaterialTheme.colorScheme.onBackground, fontWeight = FontWeight.SemiBold)

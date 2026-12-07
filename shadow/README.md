@@ -10,14 +10,12 @@ NEXUS dosyalarına ve iş akışına dokunulmaz.
 | `firebase/` | Firestore kuralları, indeksler, Hosting yapılandırması, kural testleri (Emulator) |
 | `docs/` | Mimari, kurulum, güvenlik, aşama planı |
 
-## Durum: AŞAMA 8 (Super Admin paneli)
+## Durum: AŞAMA 9 (Android tamamlama)
 
-Aşama 8: ayrı Hosting sitesinde (`dist/admin`) koyu/HUD temalı **Super Admin paneli**. Erişim yalnızca `admin_allowlist/{uid}` ile; her işlem Firestore
-Rules ile zorlanır, kritik yazmalar yeniden kimlik doğrulama + aynı batch'te audit kaydı ister. 12 modül: genel bakış, kullanıcılar (ara, askıya al/yasakla/aç),
-mesajlar (liste, arama, ayrıntı, işaretle/kaldır, oturum engeli), şikâyetler (delil, reddet/kaldır/engelle), Premium (ver/kaldır), oyun/paket (düzenle, tohum içe aktar),
-sistem ayarları (geliştirme modu, duyuru), güvenlik olayları, ziyaretçi/aktivite/mesaj istatistikleri ve denetim kayıtları. Panel sunucu verisi ile istemci beyanını rozetle ayırır;
-IP/konum/parmak izi toplanmaz. Kullanıcı uygulamasında admin bağlantısı yoktur. Admin yalnızca webdedir (Android'de yok).
-Test sonuçları: [TEST_REPORT_STAGE8](docs/TEST_REPORT_STAGE8.md). Önceki: Aşama 7 Oyun Merkezi ([rapor](docs/TEST_REPORT_STAGE7.md)), Aşama 6 Premium katmanı ([rapor](docs/TEST_REPORT_STAGE6.md)).
+Aşama 9: Android uygulaması web ile tutarlı hâle getirildi: "SHADOW bağlantısı aç" ile **güvenli web geçişi** (misafir mesaj/yanıt yalnızca web'de; uygulamada anonim oturum yok;
+yalnızca kendi sitemizin bağlantıları, adres temelden yeniden kurulur), profil/oyun bağlantısı paylaşma ve tarayıcıda önizleme, **uygulama içi bildirimler** (admin panelinden "Bildirim gönder"),
+"Kim baktı?" görünürlük ayarı, oyun/ziyaret ekranlarında yükleniyor/hata/yeniden dene/bulunamadı durumları ve **gizlilik sözleşme testleri** (admin kodu yok, yalnızca INTERNET izni, IP/konum/parmak izi yok).
+Firestore kuralları değişmedi (287 test). Test sonuçları: [TEST_REPORT_STAGE9](docs/TEST_REPORT_STAGE9.md). Önceki: Aşama 8 Super Admin ([rapor](docs/TEST_REPORT_STAGE8.md)). Önceki: Aşama 7 Oyun Merkezi ([rapor](docs/TEST_REPORT_STAGE7.md)), Aşama 6 Premium katmanı ([rapor](docs/TEST_REPORT_STAGE6.md)).
 
 ### Aşama 5 (ziyaretçi analitiği — "Kim baktı?")
 

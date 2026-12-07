@@ -362,6 +362,8 @@ async function fillRegister(page, u, consent = true) {
       await adminPage.getByTestId("reactivate").click(); await adminPage.getByTestId("reactivate-yes").click(); await adminPage.getByText("Hesap aktifleştirildi.").waitFor();
       await adminPage.getByTestId("grant").click(); await adminPage.getByTestId("grant-yes").click(); await adminPage.getByText("Premium verildi.").waitFor();
       await adminPage.getByTestId("revoke").click(); await adminPage.getByTestId("revoke-yes").click(); await adminPage.getByText("Premium kaldırıldı.").waitFor();
+      await adminPage.getByLabel("Bildirim başlığı").fill("Merhaba"); await adminPage.getByLabel("Bildirim metni").fill("Test bildirimi");
+      await adminPage.getByTestId("send-note").click(); await adminPage.getByTestId("send-note-yes").click(); await adminPage.getByText("Bildirim gönderildi.").waitFor();
     });
     await step("Super Admin: oyun tohumu içe aktarılır; ayarlar (geliştirme modu) kaydedilir; denetim kayıtları tüm kritik işlemleri içerir", async () => {
       await adminPage.goto(ADM + "/games");
@@ -374,7 +376,7 @@ async function fillRegister(page, u, consent = true) {
       await adminPage.getByText("Ayarlar kaydedildi.").waitFor();
       await adminPage.goto(ADM + "/audit"); await adminPage.getByTestId("audit-list").locator("li b").first().waitFor();
       const txt = await adminPage.getByTestId("audit-list").innerText();
-      for (const a of ["admin_login", "message_moderate", "report_update", "user_status_change", "premium_grant", "premium_revoke", "game_upsert", "premium_dev_mode"]) assert.match(txt, new RegExp(a), a);
+      for (const a of ["admin_login", "message_moderate", "report_update", "user_status_change", "premium_grant", "premium_revoke", "notification_send", "game_upsert", "premium_dev_mode"]) assert.match(txt, new RegExp(a), a);
     });
     await step("Super Admin: çıkış yapılınca panel kapanır; yenilemede oturum yoksa giriş formu", async () => {
       await adminPage.getByRole("button", { name: "Çıkış" }).click(); await adminPage.getByRole("form", { name: "Yönetici girişi" }).waitFor();

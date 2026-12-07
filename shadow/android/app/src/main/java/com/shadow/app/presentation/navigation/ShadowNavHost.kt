@@ -28,6 +28,9 @@ import com.shadow.app.presentation.inbox.MessageDetailScreen
 import com.shadow.app.presentation.premium.PremiumScreen
 import com.shadow.app.presentation.games.GameSessionScreen
 import com.shadow.app.presentation.games.GamesScreen
+import com.shadow.app.presentation.links.OpenLinkScreen
+import com.shadow.app.presentation.notifications.NotificationsScreen
+import com.shadow.app.presentation.notifications.NotificationsViewModel
 import com.shadow.app.presentation.visitors.VisitorsScreen
 import com.shadow.app.presentation.profile.ProfileScreen
 import com.shadow.app.presentation.profile.SettingsScreen
@@ -43,6 +46,8 @@ object Routes {
     const val VISITORS = "visitors"
     const val PREMIUM = "premium"
     const val GAMES = "games"
+    const val NOTIFICATIONS = "notifications"
+    const val OPEN_LINK = "open_link"
     const val GAME = "game/{id}"
     fun game(id: String) = "game/$id"
     const val MESSAGE = "message/{id}"
@@ -81,10 +86,15 @@ private fun MainNav(account: Account, onLogout: () -> Unit) {
     // Liste ve detay AYNI örneği paylaşır (etkinlik kapsamı): tek gerçek zamanlı dinleme.
     val inbox: InboxViewModel = hiltViewModel()
     LaunchedEffect(account.uid, account.premium) { inbox.start(account.uid, account.premium) }
+    val notes: NotificationsViewModel = hiltViewModel()
+    val noteState by notes.state.collectAsStateWithLifecycle()
+    LaunchedEffect(account.uid, account.settings.notifySystem) { notes.start(account.uid, account.settings.notifySystem) }
     NavHost(navController = nav, startDestination = Routes.PROFILE) {
-        composable(Routes.PROFILE) { ProfileScreen(account, onSettings = { nav.navigate(Routes.SETTINGS) }, onInbox = { nav.navigate(Routes.INBOX) }, onVisitors = { nav.navigate(Routes.VISITORS) }, onPremium = { nav.navigate(Routes.PREMIUM) }, onGames = { nav.navigate(Routes.GAMES) }, onLogout = onLogout) }
+        composable(Routes.PROFILE) { ProfileScreen(account, onSettings = { nav.navigate(Routes.SETTINGS) }, onInbox = { nav.navigate(Routes.INBOX) }, onVisitors = { nav.navigate(Routes.VISITORS) }, onPremium = { nav.navigate(Routes.PREMIUM) }, onGames = { nav.navigate(Routes.GAMES) }, onNotifications = { nav.navigate(Routes.NOTIFICATIONS) }, onOpenLink = { nav.navigate(Routes.OPEN_LINK) }, unreadNotifications = noteState.unread, onLogout = onLogout) }
         composable(Routes.SETTINGS) { SettingsScreen(account, onBack = { nav.popBackStack() }) }
         composable(Routes.PREMIUM) { PremiumScreen(account, onBack = { nav.popBackStack() }) }
+        composable(Routes.NOTIFICATIONS) { NotificationsScreen(notes, onBack = { nav.popBackStack() }) }
+        composable(Routes.OPEN_LINK) { OpenLinkScreen(onBack = { nav.popBackStack() }) }
         composable(Routes.GAMES) { GamesScreen(account, onBack = { nav.popBackStack() }, onPremium = { nav.navigate(Routes.PREMIUM) }, onOpenSession = { nav.navigate(Routes.game(it)) }) }
         composable(Routes.GAME, arguments = listOf(navArgument("id") { type = NavType.StringType })) { entry ->
             GameSessionScreen(account, entry.arguments?.getString("id").orEmpty(), onBack = { nav.popBackStack() })

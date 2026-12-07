@@ -75,7 +75,7 @@ async function requireFresh(deps: AdminDeps) { if (!(await isFresh(deps))) throw
 // ---------------------------------------------------------------------------------------------
 export type AuditAction =
   | "admin_login" | "admin_logout" | "user_status_change" | "premium_grant" | "premium_revoke" | "premium_dev_mode" | "message_moderate"
-  | "report_update" | "game_upsert" | "settings_update" | "security_event_review" | "sender_ban" | "sender_unban" | "message_view" | "user_view";
+  | "report_update" | "game_upsert" | "settings_update" | "security_event_review" | "sender_ban" | "sender_unban" | "message_view" | "user_view" | "notification_send";
 export interface AuditSpec { action: AuditAction; targetPath: string; summary?: string; details?: Record<string, string | number | boolean | null> }
 
 function auditPayload(deps: AdminDeps, a: AuditSpec) {
@@ -192,6 +192,20 @@ export async function revokePremium(deps: AdminDeps, uid: string): Promise<void>
     write: (b, auditId) => b.update(ref, { active: false, updatedAt: serverTimestamp(), auditId }),
   }]);
 }
+export type NoteType = "system" | "moderation" | "premium";
+/** Uygulama içi bildirim (Android "Bildirimler" ekranı okur). Yalnızca audit'li admin yazar; anlık/arka plan bildirimi (FCM) YOKTUR. */
+export async function sendNotification(deps: AdminDeps, uid: string, type: NoteType, title: string, body: string): Promise<string> {
+  const t = title.trim(); const b = body.trim();
+  if (!t || t.length > 80 || !b || b.length > 300 || !["system", "moderation", "premium"].includes(type)) throw new AdminError("invalid");
+  if (!(await getDoc(doc(deps.db, "users", uid)).catch((e) => { throw mapAdminError(e); })).exists()) throw new AdminError("not-found");
+  const ref = doc(collection(deps.db, "notifications"));
+  await commit(deps, [{
+    audit: { action: "notification_send", targetPath: `notifications/${ref.id}`, summary: `Bildirim: ${type}`, details: { to: uid, type } },
+    write: (batch, auditId) => batch.set(ref, { uid, type, title: t, body: b, read: false, createdAt: serverTimestamp(), auditId }),
+  }]);
+  return ref.id;
+}
+
 export async function listEntitlements(deps: AdminDeps, max = 100): Promise<EntitlementRow[]> {
   try {
     const s = await getDocs(query(collection(deps.db, "premium_entitlements"), qLimit(max)));

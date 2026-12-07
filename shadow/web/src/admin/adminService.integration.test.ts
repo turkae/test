@@ -1,6 +1,6 @@
 // Aşama 8 Super Admin: GERÇEK Auth + Firestore emulator'leri ve GERÇEK firestore.rules. CANLI Firebase DEĞİL.
 import { createUserWithEmailAndPassword } from "firebase/auth";
-import { doc, getDoc, setDoc, Timestamp, updateDoc } from "firebase/firestore";
+import { collection, doc, getDoc, getDocs, query, setDoc, Timestamp, updateDoc, where } from "firebase/firestore";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { loadAccount, registerWithEmail, type Deps } from "../shared/auth/accountService";
 import { closeTestEnv, disposeApps, makeDeps, newUser, seedDb, testEnv, uniq } from "../shared/auth/testkit";
@@ -112,6 +112,27 @@ describe("kullanıcı yönetimi + Premium", () => {
     expect(await code(A.grantPremium(a.d, m.uid, 0))).toBe("invalid");
     expect(await code(A.grantPremium(a.d, "olmayan_uid", 5))).toBe("not-found");
     expect(await code(A.revokePremium(a.d, "olmayan_uid"))).toBe("not-found");
+  });
+});
+
+describe("uygulama içi bildirim", () => {
+  it("admin bildirim gönderir (audit'li); yalnızca alıcı okur, okundu işaretler ve siler; başkası okuyamaz", async () => {
+    const a = await makeAdmin(); const m = await member(); const other = await member();
+    const id = await A.sendNotification(a.d, m.uid, "premium", "Merhaba", "Premium hesabın etkin.");
+    const mine = await getDocs(query(collection(m.d.db, "notifications"), where("uid", "==", m.uid)));
+    expect(mine.docs.map((d) => d.id)).toEqual([id]); expect(mine.docs[0]!.data().read).toBe(false);
+    await updateDoc(doc(m.d.db, "notifications", id), { read: true });
+    await expect(updateDoc(doc(m.d.db, "notifications", id), { title: "değiştir" })).rejects.toBeTruthy();
+    await expect(getDocs(query(collection(other.d.db, "notifications"), where("uid", "==", m.uid)))).rejects.toBeTruthy();
+    const { deleteDoc } = await import("firebase/firestore"); await deleteDoc(doc(m.d.db, "notifications", id));
+    expect((await audits(a.d, "notification_send"))[0]?.targetPath).toBe(`notifications/${id}`);
+  });
+  it("normal kullanıcı bildirim gönderemez; geçersiz/olmayan hedef reddedilir", async () => {
+    const a = await makeAdmin(); const m = await member(); const x = await member();
+    expect(await code(A.sendNotification(m.d, x.uid, "system", "a", "b"))).toBe("denied");
+    expect(await code(A.sendNotification(a.d, x.uid, "system", "", "b"))).toBe("invalid");
+    expect(await code(A.sendNotification(a.d, x.uid, "system", "a", "x".repeat(301)))).toBe("invalid");
+    expect(await code(A.sendNotification(a.d, "olmayan_uid", "system", "a", "b"))).toBe("not-found");
   });
 });
 

@@ -42,6 +42,9 @@ import com.shadow.app.presentation.components.ErrorText
 import com.shadow.app.presentation.components.PrimaryButton
 import com.shadow.app.presentation.components.ShadowField
 import com.shadow.app.share.StoryCardRenderer
+import com.shadow.app.domain.links.SharedLink
+import com.shadow.app.presentation.links.openInBrowser
+import com.shadow.app.presentation.links.shareText
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -86,7 +89,9 @@ fun GamesScreen(account: Account, onBack: () -> Unit, onPremium: () -> Unit, onO
             Text(stringResource(R.string.games_title), color = MaterialTheme.colorScheme.onBackground, fontSize = 22.sp, fontWeight = FontWeight.Bold)
             Text(stringResource(R.string.games_intro), color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(stringResource(R.string.games_guest_web_only), color = MaterialTheme.colorScheme.tertiary, fontSize = 12.sp)
+            if (st.loading) Text(stringResource(R.string.common_loading), color = MaterialTheme.colorScheme.onSurfaceVariant)
             ErrorText(st.error)
+            if (st.error != null) OutlinedButton(onClick = { vm.start(account.uid) }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.common_retry)) }
             items.forEach { item ->
                 OutlinedButton(
                     onClick = { if (item.locked) onPremium() else { selected = item; if (item.kind == ShowcaseKind.PACK) vm.loadPack(item.id) } },
@@ -118,9 +123,8 @@ private fun Starter(account: Account, item: ShowcaseItem, st: GamesUiState, vm: 
     val pool: List<String> = builtin?.prompts?.map { if (tr) it.tr else it.en } ?: st.packQuestions.orEmpty().map { GameCatalog.splitQuestion(it, tr) }
     Text(item.title.of(tr), color = MaterialTheme.colorScheme.onBackground, fontSize = 20.sp, fontWeight = FontWeight.Bold)
     Text(item.desc.of(tr), color = MaterialTheme.colorScheme.onSurfaceVariant)
-    if (st.packLocked) {
-        Text(stringResource(R.string.games_pack_locked), color = MaterialTheme.colorScheme.tertiary)
-    }
+    if (st.packLocked) Text(stringResource(R.string.games_pack_locked), color = MaterialTheme.colorScheme.tertiary)
+    if (st.packLoading) Text(stringResource(R.string.games_pack_loading), color = MaterialTheme.colorScheme.onSurfaceVariant)
     OutlinedButton(onClick = { if (pool.isNotEmpty()) prompt = pool.random() }, enabled = pool.isNotEmpty(), modifier = Modifier.fillMaxWidth()) {
         Text(stringResource(R.string.games_dice))
     }
@@ -136,9 +140,8 @@ private fun Created(s: GameSession, title: String, onOpen: () -> Unit) {
     Text(title, color = MaterialTheme.colorScheme.onBackground, fontSize = 20.sp, fontWeight = FontWeight.Bold)
     Text(stringResource(R.string.games_link), color = MaterialTheme.colorScheme.onSurfaceVariant)
     Text(link, color = MaterialTheme.colorScheme.secondary)
-    PrimaryButton(stringResource(R.string.games_share), {
-        context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, link) }, null))
-    })
+    PrimaryButton(stringResource(R.string.games_share), { shareText(context, link) })
+    OutlinedButton(onClick = { openInBrowser(context, SharedLink.Game(s.id)) }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.games_preview_web)) }
     OutlinedButton(onClick = onOpen, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.games_open_session)) }
 }
 
@@ -157,14 +160,16 @@ fun GameSessionScreen(account: Account, sessionId: String, onBack: () -> Unit, g
     val title = session?.let { s -> showcaseFor(g, account.premium).firstOrNull { it.id == s.gameId }?.title?.of(tr) ?: s.gameId }.orEmpty()
     Page(onBack = onBack) {
         Text(title, color = MaterialTheme.colorScheme.onBackground, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-        if (session == null) { Text(stringResource(R.string.common_loading), color = MaterialTheme.colorScheme.onSurfaceVariant) } else {
+        if (session == null) {
+            Text(stringResource(if (g.sessionsLoaded) R.string.games_not_found else R.string.common_loading), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            ErrorText(g.error)
+        } else {
             session.prompt?.let { Text(it, color = MaterialTheme.colorScheme.onBackground) }
             Text(stringResource(if (session.open) R.string.games_open else R.string.games_closed), color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(gameLink(session.id), color = MaterialTheme.colorScheme.secondary)
             if (session.open) {
-                PrimaryButton(stringResource(R.string.games_share), {
-                    context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, gameLink(session.id)) }, null))
-                })
+                PrimaryButton(stringResource(R.string.games_share), { shareText(context, gameLink(session.id)) })
+                OutlinedButton(onClick = { openInBrowser(context, SharedLink.Game(session.id)) }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.games_preview_web)) }
                 OutlinedButton(onClick = { vm.close(session.id) }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.games_close)) }
             }
             Text(stringResource(R.string.games_answers), color = MaterialTheme.colorScheme.onBackground, fontWeight = FontWeight.SemiBold)

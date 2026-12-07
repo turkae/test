@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { getUserDetail, grantPremium, listEntitlements, revokePremium, searchUsers, setUserStatus, type UserDetail, type UserRow } from "../adminService";
+import { getUserDetail, grantPremium, listEntitlements, revokePremium, searchUsers, sendNotification, setUserStatus, type NoteType, type UserDetail, type UserRow } from "../adminService";
 import { ActionStatus, ConfirmButton, Field, fmt, KV, Notice, Panel, Trust, useAction, useAdmin, useLoad } from "../ui";
 
 const STATUS_TR: Record<string, string> = { active: "Aktif", frozen: "Dondurulmuş (kullanıcı)", suspended: "Askıda", banned: "Yasaklı", deleted: "Silinmiş" };
@@ -9,6 +9,8 @@ function UserActions({ detail, onChanged }: { detail: UserDetail; onChanged: () 
   const a = useAction();
   const [reason, setReason] = useState("");
   const [days, setDays] = useState("30");
+  const [noteType, setNoteType] = useState<NoteType>("system");
+  const [noteTitle, setNoteTitle] = useState(""); const [noteBody, setNoteBody] = useState("");
   const u = detail.user;
   const premiumActive = detail.entitlement?.active === true && (!detail.entitlement.expiresAt || detail.entitlement.expiresAt.getTime() > Date.now());
   const act = (fn: () => Promise<unknown>, msg: string) => async () => { if (await a.run(() => guard(fn), msg)) onChanged(); };
@@ -37,6 +39,15 @@ function UserActions({ detail, onChanged }: { detail: UserDetail; onChanged: () 
         <Field label="Süre (gün; boş = süresiz)"><input value={days} inputMode="numeric" onChange={(e) => setDays(e.target.value.replace(/\D/g, ""))} aria-label="Premium süresi (gün)" /></Field>
         <ConfirmButton label="Premium ver" confirmLabel="Onayla: ver" disabled={a.busy} testId="grant" onConfirm={act(() => grantPremium(deps, u.uid, days === "" ? null : Number(days)), "Premium verildi.")} />
         {detail.entitlement?.active ? <ConfirmButton label="Premium kaldır" danger disabled={a.busy} testId="revoke" onConfirm={act(() => revokePremium(deps, u.uid), "Premium kaldırıldı.")} /> : null}
+      </div>
+      <h3>Uygulama içi bildirim</h3>
+      <div className="hud-form">
+        <Field label="Tür"><select aria-label="Bildirim türü" value={noteType} onChange={(e) => setNoteType(e.target.value as NoteType)}><option value="system">Sistem</option><option value="moderation">Moderasyon</option><option value="premium">Premium</option></select></Field>
+        <Field label="Başlık (en çok 80)"><input aria-label="Bildirim başlığı" value={noteTitle} maxLength={80} onChange={(e) => setNoteTitle(e.target.value)} /></Field>
+        <Field label="Metin (en çok 300)"><textarea aria-label="Bildirim metni" rows={3} value={noteBody} maxLength={300} onChange={(e) => setNoteBody(e.target.value)} /></Field>
+        <ConfirmButton label="Bildirim gönder" confirmLabel="Onayla: gönder" disabled={a.busy || !noteTitle.trim() || !noteBody.trim()} testId="send-note"
+          onConfirm={async () => { if (await a.run(() => guard(() => sendNotification(deps, u.uid, noteType, noteTitle, noteBody)), "Bildirim gönderildi.")) { setNoteTitle(""); setNoteBody(""); } }} />
+        <p className="hud-muted">Yalnızca uygulama içindir (Android "Bildirimler"); kullanıcının "sistem bildirimleri" tercihi kapalıysa okunmaz. Anlık/arka plan bildirimi gönderilmez.</p>
       </div>
     </div>
   );

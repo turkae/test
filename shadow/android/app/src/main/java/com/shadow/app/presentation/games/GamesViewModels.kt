@@ -33,6 +33,9 @@ data class GamesUiState(
     val packLocked: Boolean = false,
     val created: GameSession? = null,
     val busy: Boolean = false,
+    /** İlk oturum listesi geldi mi (silinmiş/olmayan oyunu "yükleniyor"da bırakmamak için). */
+    val sessionsLoaded: Boolean = false,
+    val packLoading: Boolean = false,
 )
 
 /** Vitrin kilidi, kullanıcının Premium durumuna göre saf fonksiyonla hesaplanır; gerçek erişim kontrolü kurallardadır. */
@@ -46,7 +49,7 @@ class GamesViewModel @Inject constructor(private val repo: GameRepository) : Vie
 
     fun start(uid: String) {
         watch?.cancel()
-        _state.update { it.copy(loading = true, error = null) }
+        _state.update { it.copy(loading = true, error = null, sessionsLoaded = false) }
         viewModelScope.launch {
             try {
                 val docs = repo.catalog()
@@ -55,20 +58,20 @@ class GamesViewModel @Inject constructor(private val repo: GameRepository) : Vie
             } catch (e: Exception) { _state.update { it.copy(loading = false, error = e.toCode()) } }   // vitrin yine yerleşik içerikle gösterilir
         }
         watch = viewModelScope.launch {
-            repo.sessions(uid).catch { e -> _state.update { it.copy(error = e.toCode()) } }.collect { l -> _state.update { it.copy(sessions = l) } }
+            repo.sessions(uid).catch { e -> _state.update { it.copy(sessionsLoaded = true, error = e.toCode()) } }.collect { l -> _state.update { it.copy(sessions = l, sessionsLoaded = true) } }
         }
     }
 
     fun loadPack(slug: String) {
-        _state.update { it.copy(packQuestions = null, packLocked = false) }
+        _state.update { it.copy(packQuestions = null, packLocked = false, packLoading = true) }
         viewModelScope.launch {
             try {
                 when (val r = repo.packQuestions(slug)) {
-                    is PackLoad.Questions -> _state.update { it.copy(packQuestions = r.items) }
-                    PackLoad.Locked -> _state.update { it.copy(packLocked = true) }
+                    is PackLoad.Questions -> _state.update { it.copy(packQuestions = r.items, packLoading = false) }
+                    PackLoad.Locked -> _state.update { it.copy(packLocked = true, packLoading = false) }
                 }
             } catch (e: CancellationException) { throw e
-            } catch (e: Exception) { _state.update { it.copy(error = e.toCode()) } }
+            } catch (e: Exception) { _state.update { it.copy(error = e.toCode(), packLoading = false) } }
         }
     }
 

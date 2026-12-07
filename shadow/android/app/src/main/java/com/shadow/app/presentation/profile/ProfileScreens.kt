@@ -38,6 +38,10 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.shadow.app.BuildConfig
 import com.shadow.app.R
+import com.shadow.app.domain.links.SharedLink
+import com.shadow.app.presentation.links.openInBrowser
+import com.shadow.app.presentation.links.shareText
+import androidx.compose.ui.platform.LocalContext
 import com.shadow.app.domain.ProfileUpdate
 import com.shadow.app.domain.Themes
 import com.shadow.app.domain.Validators
@@ -78,7 +82,7 @@ private fun statusText(s: AccountStatus): String? = when (s) {
 }
 
 @Composable
-fun ProfileScreen(account: Account, onSettings: () -> Unit, onInbox: () -> Unit, onVisitors: () -> Unit, onPremium: () -> Unit, onGames: () -> Unit, onLogout: () -> Unit, vm: AccountActionsViewModel = hiltViewModel()) {
+fun ProfileScreen(account: Account, onSettings: () -> Unit, onInbox: () -> Unit, onVisitors: () -> Unit, onPremium: () -> Unit, onGames: () -> Unit, onNotifications: () -> Unit, onOpenLink: () -> Unit, unreadNotifications: Int, onLogout: () -> Unit, vm: AccountActionsViewModel = hiltViewModel()) {
     val st by vm.state.collectAsStateWithLifecycle()
     var editing by remember { mutableStateOf(false) }
     // Ekrandan çıkınca eski sonuç/hata görünmesin.
@@ -113,12 +117,21 @@ fun ProfileScreen(account: Account, onSettings: () -> Unit, onInbox: () -> Unit,
 
         Section(stringResource(R.string.profile_link_label)) {
             SelectionContainer { Text(profileLink(account.username), color = MaterialTheme.colorScheme.onBackground) }
+            val context = LocalContext.current
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { shareText(context, profileLink(account.username)) }) { Text(stringResource(R.string.profile_share_link)) }
+                OutlinedButton(onClick = { openInBrowser(context, SharedLink.Profile(account.username)) }) { Text(stringResource(R.string.profile_preview_web)) }
+            }
         }
 
         if (!editing) {
             PrimaryButton(stringResource(R.string.inbox_open), onInbox)
             OutlinedButton(onClick = onVisitors, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.visitors_title)) }
             OutlinedButton(onClick = onGames, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.nav_games)) }
+            OutlinedButton(onClick = onNotifications, modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(R.string.notes_title) + if (unreadNotifications > 0) " ($unreadNotifications)" else "")
+            }
+            OutlinedButton(onClick = onOpenLink, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.link_title)) }
             OutlinedButton(onClick = onPremium, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.premium_title)) }
             OutlinedButton(onClick = { vm.clear(); editing = true }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.profile_edit)) }
             if (st.done == ActionDone.SAVED) Text(stringResource(R.string.common_saved), color = MaterialTheme.colorScheme.tertiary)
@@ -220,6 +233,11 @@ fun SettingsScreen(account: Account, onBack: () -> Unit, vm: AccountActionsViewM
             SwitchRow(stringResource(R.string.notify_messages), s.notifyMessages) { vm.saveSettings(account, s.copy(notifyMessages = it)) }
             SwitchRow(stringResource(R.string.notify_games), s.notifyGames) { vm.saveSettings(account, s.copy(notifyGames = it)) }
             SwitchRow(stringResource(R.string.notify_system), s.notifySystem) { vm.saveSettings(account, s.copy(notifySystem = it)) }
+        }
+
+        Section(stringResource(R.string.settings_visits_title)) {
+            SwitchRow(stringResource(R.string.settings_show_visitor), account.settings.showAsVisitor) { vm.saveSettings(account, account.settings.copy(showAsVisitor = it)) }
+            Text(stringResource(R.string.settings_show_visitor_hint), color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
         }
 
         Section(stringResource(R.string.settings_freeze_title)) {
