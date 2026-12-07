@@ -1,0 +1,99 @@
+import { useState } from "react";
+import { getUserDetail, grantPremium, listEntitlements, revokePremium, searchUsers, setUserStatus, type UserDetail, type UserRow } from "../adminService";
+import { ActionStatus, ConfirmButton, Field, fmt, KV, Notice, Panel, Trust, useAction, useAdmin, useLoad } from "../ui";
+
+const STATUS_TR: Record<string, string> = { active: "Aktif", frozen: "Dondurulmuş (kullanıcı)", suspended: "Askıda", banned: "Yasaklı", deleted: "Silinmiş" };
+
+function UserActions({ detail, onChanged }: { detail: UserDetail; onChanged: () => void }) {
+  const { deps, guard } = useAdmin();
+  const a = useAction();
+  const [reason, setReason] = useState("");
+  const [days, setDays] = useState("30");
+  const u = detail.user;
+  const premiumActive = detail.entitlement?.active === true && (!detail.entitlement.expiresAt || detail.entitlement.expiresAt.getTime() > Date.now());
+  const act = (fn: () => Promise<unknown>, msg: string) => async () => { if (await a.run(() => guard(fn), msg)) onChanged(); };
+  return (
+    <div data-testid="user-detail">
+      <dl className="hud-dl">
+        <KV k="Kullanıcı adı" v={u.username} trust="server" />
+        <KV k="UID" v={<code className="hud-wrap">{u.uid}</code>} trust="server" />
+        <KV k="Durum" v={<span data-testid="user-status">{STATUS_TR[u.status] ?? u.status}</span>} trust="server" />
+        {u.statusReason ? <KV k="Durum gerekçesi" v={u.statusReason} /> : null}
+        <KV k="Kayıt / son aktiflik" v={`${fmt(u.createdAt)} / ${fmt(u.lastActiveAt)}`} trust="server" />
+        <KV k="Görünen ad" v={detail.displayName} /><KV k="Tema" v={detail.themeId} />
+        <KV k="Premium" v={premiumActive ? `Aktif (${detail.entitlement?.source}${detail.entitlement?.expiresAt ? `, bitiş ${fmt(detail.entitlement.expiresAt)}` : ", süresiz"})` : "Yok"} trust="server" />
+      </dl>
+      <Notice>E-posta, IP ve konum bu panelde yoktur (toplanmaz/saklanmaz). Kullanıcının kendi "dondurma"sı yalnızca kendisi tarafından geri alınır; yönetici işlemi askıya alma/yasaklamadır.</Notice>
+      <ActionStatus a={a} />
+      <h3>Hesap durumu</h3>
+      <Field label="Gerekçe (en çok 300 karakter)"><input value={reason} maxLength={300} onChange={(e) => setReason(e.target.value)} aria-label="Gerekçe" /></Field>
+      <div className="hud-row">
+        {u.status !== "suspended" ? <ConfirmButton label="Askıya al" danger disabled={a.busy} testId="suspend" onConfirm={act(() => setUserStatus(deps, u.uid, "suspended", reason), "Hesap askıya alındı.")} /> : null}
+        {u.status !== "banned" ? <ConfirmButton label="Yasakla" danger disabled={a.busy} testId="ban" onConfirm={act(() => setUserStatus(deps, u.uid, "banned", reason), "Hesap yasaklandı.")} /> : null}
+        {u.status !== "active" ? <ConfirmButton label="Askıyı kaldır / aktifleştir" disabled={a.busy} testId="reactivate" onConfirm={act(() => setUserStatus(deps, u.uid, "active", ""), "Hesap aktifleştirildi.")} /> : null}
+      </div>
+      <h3>Premium yetkisi</h3>
+      <div className="hud-row">
+        <Field label="Süre (gün; boş = süresiz)"><input value={days} inputMode="numeric" onChange={(e) => setDays(e.target.value.replace(/\D/g, ""))} aria-label="Premium süresi (gün)" /></Field>
+        <ConfirmButton label="Premium ver" confirmLabel="Onayla: ver" disabled={a.busy} testId="grant" onConfirm={act(() => grantPremium(deps, u.uid, days === "" ? null : Number(days)), "Premium verildi.")} />
+        {detail.entitlement?.active ? <ConfirmButton label="Premium kaldır" danger disabled={a.busy} testId="revoke" onConfirm={act(() => revokePremium(deps, u.uid), "Premium kaldırıldı.")} /> : null}
+      </div>
+    </div>
+  );
+}
+
+export function UsersPage() {
+  const { deps } = useAdmin();
+  const [term, setTerm] = useState("");
+  const [rows, setRows] = useState<UserRow[] | null>(null);
+  const [selected, setSelected] = useState<string | null>(null);
+  const a = useAction();
+  const detail = useLoad(() => (selected ? getUserDetail(deps, selected) : Promise.resolve(null)), [deps, selected]);
+  const search = async () => { setSelected(null); await a.run(async () => setRows(await searchUsers(deps, term)), "Arama tamamlandı."); };
+  return (
+    <Panel title="Kullanıcılar" testId="users">
+      <form className="hud-row" onSubmit={(e) => { e.preventDefault(); void search(); }}>
+        <Field label="Kullanıcı adı öneki veya UID"><input value={term} onChange={(e) => setTerm(e.target.value)} aria-label="Kullanıcı ara" /></Field>
+        <button className="hud-btn" type="submit" disabled={a.busy || !term.trim()}>Ara</button>
+      </form>
+      {a.error ? <Notice kind="error">{a.error}</Notice> : null}
+      {rows && rows.length === 0 ? <p className="hud-muted">Sonuç yok</p> : null}
+      <ul className="hud-list" data-testid="user-results">
+        {(rows ?? []).map((u) => (
+          <li key={u.uid}><button className="hud-link" onClick={() => setSelected(u.uid)}>@{u.username}</button> <span className="hud-badge">{STATUS_TR[u.status] ?? u.status}</span></li>
+        ))}
+      </ul>
+      {detail.error ? <Notice kind="error">{detail.error}</Notice> : null}
+      {detail.data ? <UserActions detail={detail.data} onChanged={() => { detail.reload(); void search(); }} /> : null}
+    </Panel>
+  );
+}
+
+export function PremiumPage() {
+  const { deps, guard } = useAdmin();
+  const { data, error, loading, reload } = useLoad(() => listEntitlements(deps), [deps]);
+  const a = useAction();
+  const [uid, setUid] = useState(""); const [days, setDays] = useState("30");
+  return (
+    <Panel title="Premium Yönetimi" testId="premium-admin">
+      <Notice>Premium yalnızca yöneticiden gelir (kullanıcı kendini yükseltemez; ödeme/Play Billing bu aşamada YOKTUR). Her değişiklik yeniden kimlik doğrulama + audit ister.</Notice>
+      <ActionStatus a={a} />
+      <div className="hud-row">
+        <Field label="Kullanıcı UID"><input value={uid} onChange={(e) => setUid(e.target.value.trim())} aria-label="Premium UID" /></Field>
+        <Field label="Süre (gün; boş = süresiz)"><input value={days} inputMode="numeric" onChange={(e) => setDays(e.target.value.replace(/\D/g, ""))} aria-label="Süre" /></Field>
+        <ConfirmButton label="Premium ver" confirmLabel="Onayla" disabled={a.busy || !uid} onConfirm={async () => { if (await a.run(() => guard(() => grantPremium(deps, uid, days === "" ? null : Number(days))), "Premium verildi.")) reload(); }} />
+      </div>
+      {error ? <Notice kind="error">{error}</Notice> : null}{loading ? <p className="hud-muted">Yükleniyor…</p> : null}
+      <ul className="hud-list" data-testid="entitlements">
+        {(data ?? []).map((e) => (
+          <li key={e.uid}>
+            <b>@{e.username ?? "?"}</b> <span className={`hud-badge ${e.active ? "ok" : ""}`}>{e.active ? "aktif" : "pasif"}</span> <Trust kind="server" />
+            <div className="hud-muted hud-wrap">{e.uid} · {e.source} · {e.expiresAt ? `bitiş ${fmt(e.expiresAt)}` : "süresiz"}</div>
+            {e.active ? <ConfirmButton label="Kaldır" danger disabled={a.busy} onConfirm={async () => { if (await a.run(() => guard(() => revokePremium(deps, e.uid)), "Premium kaldırıldı.")) reload(); }} /> : null}
+          </li>
+        ))}
+        {!loading && (data ?? []).length === 0 ? <li className="hud-muted">Premium kaydı yok</li> : null}
+      </ul>
+    </Panel>
+  );
+}

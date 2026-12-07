@@ -64,3 +64,13 @@ Premium durumu uygulamada "Premium Özellikler" ekranında görünür (kaynak: y
 - Android'in yerleşik oyun kataloğu web JSON'undan üretilir: `cd web && node scripts/androidCatalog.mjs` (web testi güncelliğini doğrular).
 - Oyun bağlantısı `PUBLIC_BASE_URL/g/{oturumId}` biçimindedir; konuk cevabı yalnızca web'dedir.
 
+### Super Admin paneli (Aşama 8) — sizin yapacaklarınız
+1. **Kuralları ve indeksleri dağıtın:** `cd firebase && firebase deploy --only firestore` (Aşama 8 kuralı: audit eylem listesine `message_view`, `user_view`).
+2. **Yönetici hesabı:** Auth'ta e-posta/şifreli bir hesap oluşturun (uygulamadan kayıt olabilir veya Console → Authentication). UID'sini kopyalayın.
+3. **Allowlist:** Console → Firestore → `admin_allowlist` koleksiyonunda **belge kimliği = o UID** olan bir belge oluşturun (ör. alan `addedAt` zaman damgası). Başka yol yoktur; panel/istemci bu koleksiyona yazamaz.
+4. **`admin_settings/public`** belgesinin var olduğundan emin olun (`environment`, `premiumDevMode`, `maintenance`, `updatedAt`, `auditId`). Üretimde `environment = production`.
+5. **Admin sitesini dağıtın:** `npm --prefix web run build:admin` → Hosting hedefi `admin` (`firebase deploy --only hosting:admin`). Yönetici girişi `https://<admin-site>/`.
+6. **Premium paketler:** panelde Oyun Yönetimi → "Tohum JSON içe aktar" ile `firebase/seed/games.premium.json` (Console'dan elle de olur).
+7. Kritik işlemlerde panel şifrenizi yeniden sorar (kurallar son 5 dk içinde kimlik doğrulama ister).
+Yerelde deneme: `cd firebase && npm run test:e2e` (emülatörde ayrı admin sitesini 4174 portunda çalıştırır).
+

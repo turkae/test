@@ -1,0 +1,497 @@
+import {
+  EmailAuthProvider, reauthenticateWithCredential, signInWithEmailAndPassword, signOut, type Auth,
+} from "firebase/auth";
+import {
+  collection, deleteField, doc, getCountFromServer, getDoc, getDocs, limit as qLimit, orderBy, query, serverTimestamp, Timestamp,
+  where, writeBatch, type Firestore, type QueryConstraint, type WriteBatch,
+} from "firebase/firestore";
+
+/**
+ * Super Admin servis katmanı. YETKİ BURADA DEĞİL, `firestore.rules`'tadır: bu kod yalnızca (1) arayüzün doğru akışı seçmesine
+ * yardım eder, (2) her kritik yazmayı aynı batch'te `admin_audit_logs` kaydıyla birlikte yapar (kurallar bunu zorunlu kılar).
+ * Sunucu yok (Spark): hiçbir şey istemci kodunun "dürüstlüğüne" dayanmaz; admin_allowlist dışında kimse bir şey yazamaz/okuyamaz.
+ */
+export interface AdminDeps { auth: Auth; db: Firestore }
+
+export type AdminErrorCode =
+  | "not-signed-in" | "not-admin" | "invalid-credentials" | "denied" | "need-reauth" | "network" | "invalid" | "not-found" | "self" | "unknown";
+export class AdminError extends Error {
+  constructor(public code: AdminErrorCode, message?: string) { super(message ?? code); this.name = "AdminError"; }
+}
+export function mapAdminError(e: unknown): AdminError {
+  if (e instanceof AdminError) return e;
+  const code = (e as { code?: string })?.code ?? "";
+  if (code === "permission-denied") return new AdminError("denied");
+  if (code === "unavailable" || code === "auth/network-request-failed") return new AdminError("network");
+  if (["auth/invalid-credential", "auth/wrong-password", "auth/user-not-found", "auth/invalid-email"].includes(code)) return new AdminError("invalid-credentials");
+  if (code === "auth/too-many-requests") return new AdminError("denied");
+  return new AdminError("unknown", (e as Error)?.message);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Oturum / yetki
+// ---------------------------------------------------------------------------------------------
+/** admin_allowlist/{uid}: kurallar kişinin YALNIZCA kendi kaydını okumasına izin verir. Belge yoksa admin değildir. */
+export async function isAdminUid(deps: AdminDeps, uid: string): Promise<boolean> {
+  try { return (await getDoc(doc(deps.db, "admin_allowlist", uid))).exists(); } catch { return false; }
+}
+
+export async function adminLogin(deps: AdminDeps, email: string, password: string): Promise<string> {
+  let uid: string;
+  try { uid = (await signInWithEmailAndPassword(deps.auth, email.trim(), password)).user.uid; } catch (e) { throw mapAdminError(e); }
+  if (!(await isAdminUid(deps, uid))) {
+    await signOut(deps.auth);          // yetkisiz hesap panelde oturum tutamaz
+    throw new AdminError("not-admin");
+  }
+  await writeAudit(deps, { action: "admin_login", targetPath: "session", summary: "Panel girişi" });
+  return uid;
+}
+export async function adminLogout(deps: AdminDeps): Promise<void> {
+  try { await writeAudit(deps, { action: "admin_logout", targetPath: "session" }); } catch { /* çıkış yine yapılır */ }
+  await signOut(deps.auth);
+}
+
+const FRESH_MS = 4 * 60 * 1000;       // kurallar 5 dk; 1 dk pay
+/** Son 4 dakikada kimlik doğrulandı mı? (kritik işlemler için kurallar ayrıca zorlar) */
+export async function isFresh(deps: AdminDeps, now = Date.now()): Promise<boolean> {
+  const u = deps.auth.currentUser;
+  if (!u) return false;
+  const r = await u.getIdTokenResult();
+  const authTime = Date.parse(r.authTime);
+  return Number.isFinite(authTime) && now - authTime < FRESH_MS;
+}
+export async function reauthenticate(deps: AdminDeps, password: string): Promise<void> {
+  const u = deps.auth.currentUser;
+  if (!u?.email) throw new AdminError("not-signed-in");
+  try {
+    await reauthenticateWithCredential(u, EmailAuthProvider.credential(u.email, password));
+    await u.getIdToken(true);
+  } catch (e) { throw mapAdminError(e); }
+}
+async function requireFresh(deps: AdminDeps) { if (!(await isFresh(deps))) throw new AdminError("need-reauth"); }
+
+// ---------------------------------------------------------------------------------------------
+// Audit
+// ---------------------------------------------------------------------------------------------
+export type AuditAction =
+  | "admin_login" | "admin_logout" | "user_status_change" | "premium_grant" | "premium_revoke" | "premium_dev_mode" | "message_moderate"
+  | "report_update" | "game_upsert" | "settings_update" | "security_event_review" | "sender_ban" | "sender_unban" | "message_view" | "user_view";
+export interface AuditSpec { action: AuditAction; targetPath: string; summary?: string; details?: Record<string, string | number | boolean | null> }
+
+function auditPayload(deps: AdminDeps, a: AuditSpec) {
+  const uid = deps.auth.currentUser?.uid;
+  if (!uid) throw new AdminError("not-signed-in");
+  return {
+    adminUid: uid, action: a.action, targetPath: a.targetPath, result: "success", at: serverTimestamp(),
+    ...(a.summary ? { summary: a.summary.slice(0, 300) } : {}), ...(a.details ? { details: a.details } : {}),
+  };
+}
+async function writeAudit(deps: AdminDeps, a: AuditSpec) {
+  const ref = doc(collection(deps.db, "admin_audit_logs"));
+  const b = writeBatch(deps.db); b.set(ref, auditPayload(deps, a)); await b.commit();
+}
+/** Okuma kaydı: kurallar bir OKUMANIN kayıt bırakmasını zorlayamaz → en iyi çaba (SECURITY.md). Hata arayüzü engellemez. */
+async function bestEffortAudit(deps: AdminDeps, a: AuditSpec) { try { await writeAudit(deps, a); } catch { /* yoksay */ } }
+
+interface Step { audit: AuditSpec; write: (b: WriteBatch, auditId: string) => void }
+/** Her adım: ayrı audit belgesi + hedef yazma; hepsi TEK atomik batch. Kurallar audit eşleşmesini zorlar. */
+async function commit(deps: AdminDeps, steps: Step[]) {
+  const b = writeBatch(deps.db);
+  for (const s of steps) {
+    const ref = doc(collection(deps.db, "admin_audit_logs"));
+    b.set(ref, auditPayload(deps, s.audit));
+    s.write(b, ref.id);
+  }
+  try { await b.commit(); } catch (e) { throw mapAdminError(e); }
+}
+
+export interface AuditRow { id: string; adminUid: string; action: string; targetPath: string; summary: string; result: string; at: Date | null }
+export async function listAudit(deps: AdminDeps, max = 200): Promise<AuditRow[]> {
+  try {
+    const s = await getDocs(query(collection(deps.db, "admin_audit_logs"), orderBy("at", "desc"), qLimit(max)));
+    return s.docs.map((d) => { const x = d.data(); return { id: d.id, adminUid: x.adminUid, action: x.action, targetPath: x.targetPath, summary: x.summary ?? "", result: x.result, at: toDate(x.at) }; });
+  } catch (e) { throw mapAdminError(e); }
+}
+
+const toDate = (t: unknown): Date | null => (t instanceof Timestamp ? t.toDate() : null);
+
+// ---------------------------------------------------------------------------------------------
+// Kullanıcılar + Premium
+// ---------------------------------------------------------------------------------------------
+export type AccountStatus = "active" | "frozen" | "suspended" | "banned" | "deleted";
+export interface UserRow { uid: string; username: string; status: AccountStatus; statusReason: string; createdAt: Date | null; lastActiveAt: Date | null; locale: string }
+const userRow = (id: string, x: Record<string, unknown>): UserRow => ({
+  uid: id, username: String(x.username ?? ""), status: (x.status as AccountStatus) ?? "active", statusReason: String(x.statusReason ?? ""),
+  createdAt: toDate(x.createdAt), lastActiveAt: toDate(x.lastActiveAt), locale: String(x.locale ?? ""),
+});
+
+/** Kullanıcı adı öneki VEYA tam UID ile arar (ad taraması yalnızca admin için: kurallar `users` listesini yalnızca admine açar). */
+export async function searchUsers(deps: AdminDeps, term: string): Promise<UserRow[]> {
+  const t = term.trim();
+  if (!t) return [];
+  try {
+    const out = new Map<string, UserRow>();
+    const lower = t.toLowerCase();
+    const s = await getDocs(query(collection(deps.db, "users"), orderBy("usernameLower"), where("usernameLower", ">=", lower), where("usernameLower", "<=", lower + ""), qLimit(20)));
+    s.docs.forEach((d) => out.set(d.id, userRow(d.id, d.data())));
+    if (t.length >= 20 && /^[A-Za-z0-9]+$/.test(t)) {
+      const d = await getDoc(doc(deps.db, "users", t));
+      if (d.exists()) out.set(d.id, userRow(d.id, d.data()));
+    }
+    return [...out.values()];
+  } catch (e) { throw mapAdminError(e); }
+}
+
+export interface EntitlementRow { uid: string; active: boolean; source: string; expiresAt: Date | null; grantedAt: Date | null; username?: string }
+export interface UserDetail { user: UserRow; displayName: string; bio: string; themeId: string; entitlement: EntitlementRow | null }
+export async function getUserDetail(deps: AdminDeps, uid: string): Promise<UserDetail> {
+  try {
+    const [u, p, e] = await Promise.all([getDoc(doc(deps.db, "users", uid)), getDoc(doc(deps.db, "profiles", uid)), getDoc(doc(deps.db, "premium_entitlements", uid))]);
+    if (!u.exists()) throw new AdminError("not-found");
+    void bestEffortAudit(deps, { action: "user_view", targetPath: `users/${uid}`, summary: "Hesap incelendi" });
+    const pd = p.data() ?? {};
+    return { user: userRow(uid, u.data()), displayName: String(pd.displayName ?? ""), bio: String(pd.bio ?? ""), themeId: String(pd.themeId ?? ""), entitlement: e.exists() ? entRow(uid, e.data()) : null };
+  } catch (e) { throw mapAdminError(e); }
+}
+const entRow = (uid: string, x: Record<string, unknown>): EntitlementRow => ({ uid, active: x.active === true, source: String(x.source ?? ""), expiresAt: toDate(x.expiresAt), grantedAt: toDate(x.grantedAt) });
+
+export async function setUserStatus(deps: AdminDeps, uid: string, status: "active" | "suspended" | "banned", reason: string): Promise<void> {
+  if (uid === deps.auth.currentUser?.uid) throw new AdminError("self");
+  if (reason.trim().length > 300) throw new AdminError("invalid");
+  await requireFresh(deps);
+  const cur = await getDoc(doc(deps.db, "users", uid)).catch((e) => { throw mapAdminError(e); });
+  if (!cur.exists()) throw new AdminError("not-found");
+  if (cur.data().status === status) throw new AdminError("invalid");
+  await commit(deps, [{
+    audit: { action: "user_status_change", targetPath: `users/${uid}`, summary: `Durum: ${cur.data().status} → ${status}`, details: { from: String(cur.data().status), to: status, reason: reason.trim().slice(0, 200) } },
+    write: (b, auditId) => b.update(doc(deps.db, "users", uid), { status, statusReason: status === "active" ? "" : reason.trim(), auditId }),
+  }]);
+}
+
+export async function grantPremium(deps: AdminDeps, uid: string, days: number | null): Promise<void> {
+  if (days !== null && (!Number.isInteger(days) || days < 1 || days > 3650)) throw new AdminError("invalid");
+  await requireFresh(deps);
+  const ref = doc(deps.db, "premium_entitlements", uid);
+  if (!(await getDoc(doc(deps.db, "users", uid)).catch((e) => { throw mapAdminError(e); })).exists()) throw new AdminError("not-found");
+  const cur = await getDoc(ref).catch((e) => { throw mapAdminError(e); });
+  const expiresAt = days === null ? null : Timestamp.fromMillis(Date.now() + days * 86400000);
+  await commit(deps, [{
+    audit: { action: "premium_grant", targetPath: `premium_entitlements/${uid}`, summary: days === null ? "Premium verildi (süresiz)" : `Premium verildi (${days} gün)`, details: { days } },
+    write: (b, auditId) => cur.exists()
+      ? b.update(ref, { active: true, source: "admin", expiresAt, updatedAt: serverTimestamp(), auditId })
+      : b.set(ref, { active: true, source: "admin", plan: "premium", grantedAt: serverTimestamp(), expiresAt, updatedAt: serverTimestamp(), auditId }),
+  }]);
+}
+export async function revokePremium(deps: AdminDeps, uid: string): Promise<void> {
+  await requireFresh(deps);
+  const ref = doc(deps.db, "premium_entitlements", uid);
+  const cur = await getDoc(ref).catch((e) => { throw mapAdminError(e); });
+  if (!cur.exists()) throw new AdminError("not-found");
+  await commit(deps, [{
+    audit: { action: "premium_revoke", targetPath: `premium_entitlements/${uid}`, summary: "Premium kaldırıldı" },
+    write: (b, auditId) => b.update(ref, { active: false, updatedAt: serverTimestamp(), auditId }),
+  }]);
+}
+export async function listEntitlements(deps: AdminDeps, max = 100): Promise<EntitlementRow[]> {
+  try {
+    const s = await getDocs(query(collection(deps.db, "premium_entitlements"), qLimit(max)));
+    const rows = s.docs.map((d) => entRow(d.id, d.data()));
+    await Promise.all(rows.map(async (r) => { const u = await getDoc(doc(deps.db, "users", r.uid)).catch(() => null); r.username = u?.exists() ? String(u.data()?.username ?? "") : undefined; }));
+    return rows;
+  } catch (e) { throw mapAdminError(e); }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Mesajlar + raporlar
+// ---------------------------------------------------------------------------------------------
+export type ModStatus = "ok" | "flagged" | "removed";
+export interface MessageRow { id: string; recipientUid: string; senderSession: string; body: string; createdAt: Date | null; modStatus: ModStatus; replied: boolean; questionId: string }
+const msgRow = (id: string, x: Record<string, unknown>): MessageRow => ({
+  id, recipientUid: String(x.recipientUid ?? ""), senderSession: String(x.senderSession ?? ""), body: String(x.body ?? ""), createdAt: toDate(x.createdAt),
+  modStatus: (x.modStatus as ModStatus) ?? "ok", replied: !!x.reply, questionId: String(x.questionId ?? ""),
+});
+
+export async function listMessages(deps: AdminDeps, status: ModStatus | "all" = "all", max = 200): Promise<MessageRow[]> {
+  const c: QueryConstraint[] = status === "all" ? [orderBy("createdAt", "desc")] : [where("modStatus", "==", status), orderBy("createdAt", "desc")];
+  try { return (await getDocs(query(collection(deps.db, "messages"), ...c, qLimit(max)))).docs.map((d) => msgRow(d.id, d.data())); } catch (e) { throw mapAdminError(e); }
+}
+/** Saf, test edilebilir arama: gövde, mesaj/alıcı/oturum kimliği, tarih (yyyy-aa-gg) ve soru kimliği. */
+export function filterMessages(rows: MessageRow[], term: string): MessageRow[] {
+  const t = term.trim().toLowerCase();
+  if (!t) return rows;
+  return rows.filter((m) => [m.body, m.id, m.recipientUid, m.senderSession, m.questionId, m.createdAt ? m.createdAt.toISOString().slice(0, 10) : ""].some((v) => v.toLowerCase().includes(t)));
+}
+
+export interface HintView { deviceCat: string; osCat: string; browserCat: string; screenCat: string; source: string; lang?: string; tzOffsetMin?: number; sentAt: Date | null }
+export interface MessageDetail { message: MessageRow; recipientName: string; hint: HintView | null; banned: boolean; reportIds: string[] }
+export async function getMessageDetail(deps: AdminDeps, id: string): Promise<MessageDetail> {
+  try {
+    const m = await getDoc(doc(deps.db, "messages", id));
+    if (!m.exists()) throw new AdminError("not-found");
+    const message = msgRow(id, m.data());
+    const [h, r, u, ban] = await Promise.all([
+      getDoc(doc(deps.db, "message_hints", id)),
+      getDocs(query(collection(deps.db, "message_reports"), where("messageId", "==", id), qLimit(20))),
+      getDoc(doc(deps.db, "users", message.recipientUid)),
+      getDoc(doc(deps.db, "sender_bans", message.senderSession)),
+    ]);
+    void bestEffortAudit(deps, { action: "message_view", targetPath: `messages/${id}`, summary: "Mesaj incelendi" });
+    const hd = h.data();
+    return {
+      message, recipientName: u.exists() ? String(u.data()?.username ?? "") : "",
+      hint: hd ? { deviceCat: hd.deviceCat, osCat: hd.osCat, browserCat: hd.browserCat, screenCat: hd.screenCat, source: hd.source, lang: hd.lang, tzOffsetMin: hd.tzOffsetMin, sentAt: toDate(hd.sentAt) } : null,
+      banned: ban.exists() && ban.data()?.active === true, reportIds: r.docs.map((d) => d.id),
+    };
+  } catch (e) { throw mapAdminError(e); }
+}
+
+function moderationStep(deps: AdminDeps, id: string, status: ModStatus, why: string): Step {
+  return {
+    audit: { action: "message_moderate", targetPath: `messages/${id}`, summary: `Moderasyon: ${status}`, details: { status, why: why.slice(0, 200) } },
+    write: (b, auditId) => b.update(doc(deps.db, "messages", id), status === "removed" ? { modStatus: status, body: "[removed]", auditId } : { modStatus: status, auditId }),
+  };
+}
+/** removed GERİ ALINAMAZ: gövde '[removed]' ile ezilir (kurallar yalnızca bu değere izin verir). */
+export async function moderateMessage(deps: AdminDeps, id: string, status: ModStatus, why = ""): Promise<void> {
+  await commit(deps, [moderationStep(deps, id, status, why)]);
+}
+
+function banStep(deps: AdminDeps, session: string, active: boolean, reason: string): Step {
+  return {
+    audit: { action: active ? "sender_ban" : "sender_unban", targetPath: `sender_bans/${session}`, summary: active ? "Gönderen oturumu engellendi" : "Engel kaldırıldı", details: { reason: reason.slice(0, 200) } },
+    write: (b, auditId) => b.set(doc(deps.db, "sender_bans", session), { active, reason: reason.trim().slice(0, 200), updatedAt: serverTimestamp(), auditId }),
+  };
+}
+export async function setSenderBan(deps: AdminDeps, session: string, active: boolean, reason: string): Promise<void> {
+  if (!session) throw new AdminError("invalid");
+  await requireFresh(deps);
+  await commit(deps, [banStep(deps, session, active, reason)]);
+}
+
+export type ReportStatus = "open" | "reviewing" | "dismissed" | "actioned";
+export interface ReportRow { id: string; reporterUid: string; messageId: string; reason: string; note: string; bodySnapshot: string; senderSession: string; status: ReportStatus; resolution: string; createdAt: Date | null }
+const repRow = (id: string, x: Record<string, unknown>): ReportRow => ({
+  id, reporterUid: String(x.reporterUid ?? ""), messageId: String(x.messageId ?? ""), reason: String(x.reason ?? ""), note: String(x.note ?? ""),
+  bodySnapshot: String(x.bodySnapshot ?? ""), senderSession: String(x.senderSession ?? ""), status: x.status as ReportStatus, resolution: String(x.resolution ?? ""), createdAt: toDate(x.createdAt),
+});
+export async function listReports(deps: AdminDeps, status: ReportStatus | "all" = "open", max = 200): Promise<ReportRow[]> {
+  try {
+    const c: QueryConstraint[] = status === "all" ? [] : [where("status", "==", status)];
+    const rows = (await getDocs(query(collection(deps.db, "message_reports"), ...c, qLimit(max)))).docs.map((d) => repRow(d.id, d.data()));
+    return rows.sort((a, b) => (b.createdAt?.getTime() ?? 0) - (a.createdAt?.getTime() ?? 0));
+  } catch (e) { throw mapAdminError(e); }
+}
+
+export type ReportAction = "reviewing" | "dismiss" | "remove" | "remove_and_ban";
+/**
+ * Rapor akışı: tek atomik batch. `remove*`: mesaj kaldırılır (silinmişse atlanır) + rapor `actioned`; `remove_and_ban`: ayrıca gönderen
+ * OTURUMU engellenir (hesap değil: gönderen anonimdir; kalıcı kimliği yoktur). Engel yeniden kimlik doğrulama ister.
+ */
+export async function resolveReport(deps: AdminDeps, r: ReportRow, action: ReportAction, note: string): Promise<void> {
+  if (note.length > 300) throw new AdminError("invalid");
+  const steps: Step[] = [];
+  const status: ReportStatus = action === "reviewing" ? "reviewing" : action === "dismiss" ? "dismissed" : "actioned";
+  if (action === "remove" || action === "remove_and_ban") {
+    const m = await getDoc(doc(deps.db, "messages", r.messageId)).catch((e) => { throw mapAdminError(e); });
+    if (m.exists() && m.data().modStatus !== "removed") steps.push(moderationStep(deps, r.messageId, "removed", `rapor ${r.id}`));
+  }
+  if (action === "remove_and_ban") { await requireFresh(deps); steps.push(banStep(deps, r.senderSession, true, `rapor ${r.id}: ${r.reason}`)); }
+  steps.push({
+    audit: { action: "report_update", targetPath: `message_reports/${r.id}`, summary: `Rapor: ${status}`, details: { status, action } },
+    write: (b, auditId) => b.update(doc(deps.db, "message_reports", r.id), { status, resolution: note.trim(), auditId }),
+  });
+  await commit(deps, steps);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Oyunlar
+// ---------------------------------------------------------------------------------------------
+export interface GameRow { slug: string; kind: "game" | "pack"; titleTr: string; titleEn: string; descTr: string; descEn: string; tier: "free" | "premium"; enabled: boolean; order: number; questions: string[]; hasContent: boolean; hasShowcase: boolean }
+export async function listGames(deps: AdminDeps): Promise<GameRow[]> {
+  try {
+    const [g, c] = await Promise.all([getDocs(collection(deps.db, "games")), getDocs(collection(deps.db, "game_catalog"))]);
+    const map = new Map<string, GameRow>();
+    const base = (slug: string): GameRow => map.get(slug) ?? { slug, kind: "pack", titleTr: "", titleEn: "", descTr: "", descEn: "", tier: "premium", enabled: false, order: 99, questions: [], hasContent: false, hasShowcase: false };
+    g.docs.forEach((d) => { const x = d.data(); map.set(d.id, { ...base(d.id), kind: x.kind, titleTr: x.titleTr, titleEn: x.titleEn, tier: x.tier, enabled: x.enabled === true, order: x.order, questions: x.questions ?? [], hasContent: true }); });
+    c.docs.forEach((d) => { const x = d.data(); const b = base(d.id); map.set(d.id, { ...b, kind: x.kind, titleTr: x.titleTr, titleEn: x.titleEn, descTr: x.descTr, descEn: x.descEn, tier: x.tier, order: x.order, enabled: b.hasContent ? b.enabled && x.enabled === true : x.enabled === true, hasShowcase: true }); });
+    return [...map.values()].sort((a, b) => a.order - b.order || a.slug.localeCompare(b.slug));
+  } catch (e) { throw mapAdminError(e); }
+}
+
+export interface GameInput { slug: string; kind: "game" | "pack"; titleTr: string; titleEn: string; descTr: string; descEn: string; tier: "free" | "premium"; enabled: boolean; order: number; questions: string[] }
+const BUILTIN = ["truth_or_dare", "know_me", "confessions", "flags", "first_impression"];
+export function validateGameInput(g: GameInput): string | null {
+  if (!/^[a-z0-9_]{3,40}$/.test(g.slug)) return "slug";
+  if (BUILTIN.includes(g.slug)) return "builtin";
+  if (!g.titleTr.trim() || g.titleTr.length > 80 || !g.titleEn.trim() || g.titleEn.length > 80) return "title";
+  if (g.descTr.length > 200 || g.descEn.length > 200) return "desc";
+  if (!Number.isInteger(g.order)) return "order";
+  if (g.questions.length > 50 || g.questions.some((q) => !q.trim() || q.length > 300)) return "questions";
+  return null;
+}
+function gameSteps(deps: AdminDeps, g: GameInput): Step[] {
+  const when = serverTimestamp();
+  return [
+    {
+      audit: { action: "game_upsert", targetPath: `games/${g.slug}`, summary: `İçerik kaydedildi (${g.questions.length} soru)`, details: { enabled: g.enabled, tier: g.tier } },
+      write: (b, auditId) => b.set(doc(deps.db, "games", g.slug), { slug: g.slug, kind: g.kind, titleTr: g.titleTr, titleEn: g.titleEn, tier: g.tier, enabled: g.enabled, order: g.order, questions: g.questions, updatedAt: when, auditId }),
+    },
+    {
+      audit: { action: "game_upsert", targetPath: `game_catalog/${g.slug}`, summary: "Vitrin kaydedildi", details: { enabled: g.enabled, tier: g.tier } },
+      write: (b, auditId) => b.set(doc(deps.db, "game_catalog", g.slug), { slug: g.slug, kind: g.kind, titleTr: g.titleTr, titleEn: g.titleEn, descTr: g.descTr, descEn: g.descEn, tier: g.tier, enabled: g.enabled, order: g.order, updatedAt: when, auditId }),
+    },
+  ];
+}
+export async function saveGame(deps: AdminDeps, g: GameInput): Promise<void> {
+  const err = validateGameInput(g);
+  if (err) throw new AdminError("invalid", err);
+  await commit(deps, gameSteps(deps, g));
+}
+export async function setGameEnabled(deps: AdminDeps, row: GameRow, enabled: boolean): Promise<void> {
+  if (BUILTIN.includes(row.slug)) throw new AdminError("invalid", "builtin");
+  const steps: Step[] = [];
+  const when = serverTimestamp();
+  for (const col of [row.hasContent && "games", row.hasShowcase && "game_catalog"] as const) {
+    if (!col) continue;
+    steps.push({
+      audit: { action: "game_upsert", targetPath: `${col}/${row.slug}`, summary: enabled ? "Etkinleştirildi" : "Devre dışı bırakıldı", details: { enabled } },
+      write: (b, auditId) => b.update(doc(deps.db, col, row.slug), { enabled, updatedAt: when, auditId }),
+    });
+  }
+  if (!steps.length) throw new AdminError("not-found");
+  await commit(deps, steps);
+}
+
+export interface SeedFile { games: Record<string, GameInput>; game_catalog: Record<string, GameInput> }
+/** `firebase/seed/games.premium.json` biçimi: `games` (içerik) + `game_catalog` (vitrin). Yalnızca geçerli kayıtlar içe aktarılır. */
+export function parseSeed(text: string): GameInput[] {
+  let raw: { games?: Record<string, Partial<GameInput>>; game_catalog?: Record<string, Partial<GameInput>> };
+  try { raw = JSON.parse(text); } catch { throw new AdminError("invalid", "json"); }
+  const slugs = new Set([...Object.keys(raw.games ?? {}), ...Object.keys(raw.game_catalog ?? {})]);
+  if (!slugs.size) throw new AdminError("invalid", "empty");
+  const out: GameInput[] = [];
+  for (const slug of slugs) {
+    const g = raw.games?.[slug] ?? {}; const c = raw.game_catalog?.[slug] ?? {};
+    const v: GameInput = {
+      slug, kind: (c.kind ?? g.kind ?? "pack") as GameInput["kind"], titleTr: String(c.titleTr ?? g.titleTr ?? ""), titleEn: String(c.titleEn ?? g.titleEn ?? ""),
+      descTr: String(c.descTr ?? ""), descEn: String(c.descEn ?? ""), tier: (c.tier ?? g.tier ?? "premium") as GameInput["tier"],
+      enabled: (c.enabled ?? g.enabled) === true, order: Number(c.order ?? g.order ?? 99), questions: Array.isArray(g.questions) ? g.questions.map(String) : [],
+    };
+    const err = validateGameInput(v);
+    if (err) throw new AdminError("invalid", `${slug}:${err}`);
+    out.push(v);
+  }
+  return out;
+}
+export async function importGames(deps: AdminDeps, games: GameInput[]): Promise<number> {
+  for (const g of games) await saveGame(deps, g);     // her paket kendi atomik batch'inde (batch 500 işlem sınırı)
+  return games.length;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Sistem ayarları
+// ---------------------------------------------------------------------------------------------
+export interface PublicSettings { environment: string; premiumDevMode: boolean; maintenance: boolean; announcement: string; updatedAt: Date | null }
+export async function getPublicSettings(deps: AdminDeps): Promise<PublicSettings | null> {
+  try {
+    const d = await getDoc(doc(deps.db, "admin_settings", "public"));
+    if (!d.exists()) return null;
+    const x = d.data();
+    return { environment: String(x.environment ?? ""), premiumDevMode: x.premiumDevMode === true, maintenance: x.maintenance === true, announcement: String(x.announcement ?? ""), updatedAt: toDate(x.updatedAt) };
+  } catch (e) { throw mapAdminError(e); }
+}
+export async function updatePublicSettings(deps: AdminDeps, next: { premiumDevMode: boolean; maintenance: boolean; announcement: string }): Promise<void> {
+  const cur = await getPublicSettings(deps);
+  if (!cur) throw new AdminError("not-found");
+  if (next.premiumDevMode && cur.environment !== "development") throw new AdminError("invalid", "dev-mode-production");
+  if (next.announcement.length > 200) throw new AdminError("invalid");
+  await requireFresh(deps);
+  const devChanged = next.premiumDevMode !== cur.premiumDevMode;
+  await commit(deps, [{
+    audit: {
+      action: devChanged ? "premium_dev_mode" : "settings_update", targetPath: "admin_settings/public",
+      summary: `Ayarlar: devMode=${next.premiumDevMode}, bakım=${next.maintenance}`, details: { premiumDevMode: next.premiumDevMode, maintenance: next.maintenance, environment: cur.environment },
+    },
+    write: (b, auditId) => b.update(doc(deps.db, "admin_settings", "public"), {
+      premiumDevMode: next.premiumDevMode, maintenance: next.maintenance, announcement: next.announcement.trim() ? next.announcement.trim() : deleteField(), updatedAt: serverTimestamp(), auditId,
+    }),
+  }]);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Güvenlik olayları (İSTEMCİ BEYANI)
+// ---------------------------------------------------------------------------------------------
+export interface SecurityRow { id: string; type: string; severity: string; actorUid: string; result: string; ts: Date | null; reviewed: boolean; reviewNote: string }
+export async function listSecurityEvents(deps: AdminDeps, max = 200): Promise<SecurityRow[]> {
+  try {
+    return (await getDocs(query(collection(deps.db, "security_events"), orderBy("ts", "desc"), qLimit(max)))).docs.map((d) => {
+      const x = d.data(); return { id: d.id, type: x.type, severity: x.severity, actorUid: x.actorUid, result: x.result, ts: toDate(x.ts), reviewed: x.reviewed === true, reviewNote: String(x.reviewNote ?? "") };
+    });
+  } catch (e) { throw mapAdminError(e); }
+}
+export async function reviewSecurityEvent(deps: AdminDeps, id: string, reviewed: boolean, note: string): Promise<void> {
+  if (note.length > 300) throw new AdminError("invalid");
+  await commit(deps, [{
+    audit: { action: "security_event_review", targetPath: `security_events/${id}`, summary: reviewed ? "Olay incelendi" : "İnceleme geri alındı" },
+    write: (b, auditId) => b.update(doc(deps.db, "security_events", id), { reviewed, reviewNote: note.trim(), auditId }),
+  }]);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Genel bakış + toplulaştırmalar
+// ---------------------------------------------------------------------------------------------
+export interface Counts { users: number | null; messages: number | null; flagged: number | null; openReports: number | null; unreviewedEvents: number | null; premiumActive: number | null }
+async function count(deps: AdminDeps, col: string, ...c: QueryConstraint[]): Promise<number | null> {
+  try { return (await getCountFromServer(query(collection(deps.db, col), ...c))).data().count; } catch { return null; }
+}
+export async function dashboardCounts(deps: AdminDeps): Promise<Counts> {
+  const [users, messages, flagged, openReports, unreviewedEvents, premiumActive] = await Promise.all([
+    count(deps, "users"), count(deps, "messages"), count(deps, "messages", where("modStatus", "==", "flagged")),
+    count(deps, "message_reports", where("status", "==", "open")), count(deps, "security_events", where("reviewed", "==", false)),
+    count(deps, "premium_entitlements", where("active", "==", true)),
+  ]);
+  return { users, messages, flagged, openReports, unreviewedEvents, premiumActive };
+}
+
+export interface Bucket { key: string; n: number }
+export function tally<T>(rows: T[], pick: (r: T) => string): Bucket[] {
+  const m = new Map<string, number>();
+  rows.forEach((r) => { const k = pick(r); m.set(k, (m.get(k) ?? 0) + 1); });
+  return [...m].map(([key, n]) => ({ key, n })).sort((a, b) => b.n - a.n || a.key.localeCompare(b.key));
+}
+export const dayOf = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : "—");
+
+export interface VisitSample { total: number; byDevice: Bucket[]; bySource: Bucket[]; byDay: Bucket[]; truncated: boolean }
+export async function visitSample(deps: AdminDeps, max = 500): Promise<VisitSample> {
+  try {
+    const s = await getDocs(query(collection(deps.db, "visits"), orderBy("lastAt", "desc"), qLimit(max)));
+    const rows = s.docs.map((d) => d.data());
+    return {
+      total: rows.reduce((a, r) => a + (Number(r.count) || 1), 0), byDevice: tally(rows, (r) => String(r.deviceCat)), bySource: tally(rows, (r) => String(r.source)),
+      byDay: tally(rows, (r) => dayOf(toDate(r.lastAt))).sort((a, b) => b.key.localeCompare(a.key)).slice(0, 14), truncated: s.size >= max,
+    };
+  } catch (e) { throw mapAdminError(e); }
+}
+export interface ActivityRow { id: string; uid: string; type: string; result: string; ts: Date | null }
+export async function activitySample(deps: AdminDeps, max = 300): Promise<{ rows: ActivityRow[]; byType: Bucket[] }> {
+  try {
+    const s = await getDocs(query(collection(deps.db, "user_activity"), orderBy("ts", "desc"), qLimit(max)));
+    const rows = s.docs.map((d) => { const x = d.data(); return { id: d.id, uid: x.uid, type: x.type, result: x.result, ts: toDate(x.ts) }; });
+    return { rows, byType: tally(rows, (r) => r.type) };
+  } catch (e) { throw mapAdminError(e); }
+}
+export interface MessageStats { sample: number; byDay: Bucket[]; byMod: Bucket[]; repliedPct: number; hintDevice: Bucket[]; hintSource: Bucket[] }
+export async function messageStats(deps: AdminDeps, max = 500): Promise<MessageStats> {
+  try {
+    const [m, h] = await Promise.all([
+      getDocs(query(collection(deps.db, "messages"), orderBy("createdAt", "desc"), qLimit(max))),
+      getDocs(query(collection(deps.db, "message_hints"), orderBy("sentAt", "desc"), qLimit(max))),
+    ]);
+    const rows = m.docs.map((d) => msgRow(d.id, d.data())); const hints = h.docs.map((d) => d.data());
+    return {
+      sample: rows.length, byDay: tally(rows, (r) => dayOf(r.createdAt)).sort((a, b) => b.key.localeCompare(a.key)).slice(0, 14), byMod: tally(rows, (r) => r.modStatus),
+      repliedPct: rows.length ? Math.round((rows.filter((r) => r.replied).length / rows.length) * 100) : 0,
+      hintDevice: tally(hints, (r) => String(r.deviceCat)), hintSource: tally(hints, (r) => String(r.source)),
+    };
+  } catch (e) { throw mapAdminError(e); }
+}

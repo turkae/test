@@ -131,7 +131,9 @@ service cloud.firestore {
              'user_status_change', 'premium_grant', 'premium_revoke', 'premium_dev_mode',
              'message_moderate', 'report_update', 'game_upsert', 'settings_update',
              'notification_send', 'security_event_review', 'sender_ban', 'sender_unban',
-             'profile_moderate', 'analytics_rollup'
+             'profile_moderate', 'analytics_rollup',
+             // Aşama 8: yönetici OKUMA kaydı (en iyi çaba — kurallar bir OKUMANIN kayıt bırakmasını zorlayamaz).
+             'message_view', 'user_view'
            ]
         && d.targetPath is string && d.targetPath.size() > 0 && d.targetPath.size() <= 200
         && d.result in ['success', 'denied', 'error']

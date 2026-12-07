@@ -1,22 +1,28 @@
+import type { ComponentType } from "react";
 import type { MessageKey } from "../shared/i18n";
+import { ActivityLog, AuditPage, Dashboard, MessageStatsPage, SecurityPage, VisitorsStats } from "./pages/Overview";
+import { MessagesPage, ReportsPage } from "./pages/Content";
+import { PremiumPage, UsersPage } from "./pages/People";
+import { GamesAdmin, SettingsPage } from "./pages/System";
 
 export interface AdminModule {
   path: string;
   label: MessageKey;
+  component: ComponentType;
 }
 
-// Kapsam: Super Admin'in 12 modülü. Hepsi Aşama 8'de gerçek işlevle doldurulacak.
+// Super Admin'in 12 modülü (Aşama 8: hepsi gerçek işlevle bağlıdır).
 export const ADMIN_MODULES: readonly AdminModule[] = [
-  { path: "dashboard", label: "admin.nav.dashboard" },
-  { path: "users", label: "admin.nav.users" },
-  { path: "messages", label: "admin.nav.messages" },
-  { path: "visitors", label: "admin.nav.visitors" },
-  { path: "activity", label: "admin.nav.activity" },
-  { path: "message-stats", label: "admin.nav.messageStats" },
-  { path: "premium", label: "admin.nav.premium" },
-  { path: "games", label: "admin.nav.games" },
-  { path: "reports", label: "admin.nav.reports" },
-  { path: "security", label: "admin.nav.security" },
-  { path: "settings", label: "admin.nav.settings" },
-  { path: "audit", label: "admin.nav.audit" },
+  { path: "dashboard", label: "admin.nav.dashboard", component: Dashboard },
+  { path: "users", label: "admin.nav.users", component: UsersPage },
+  { path: "messages", label: "admin.nav.messages", component: MessagesPage },
+  { path: "visitors", label: "admin.nav.visitors", component: VisitorsStats },
+  { path: "activity", label: "admin.nav.activity", component: ActivityLog },
+  { path: "message-stats", label: "admin.nav.messageStats", component: MessageStatsPage },
+  { path: "premium", label: "admin.nav.premium", component: PremiumPage },
+  { path: "games", label: "admin.nav.games", component: GamesAdmin },
+  { path: "reports", label: "admin.nav.reports", component: ReportsPage },
+  { path: "security", label: "admin.nav.security", component: SecurityPage },
+  { path: "settings", label: "admin.nav.settings", component: SettingsPage },
+  { path: "audit", label: "admin.nav.audit", component: AuditPage },
 ];

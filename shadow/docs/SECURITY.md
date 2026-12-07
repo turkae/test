@@ -155,3 +155,25 @@ Kural değişiklikleri geriye dönük uyumludur (271 eski test aynen geçer; +11
 - **I8. Android'de konuk cevaplama YOKTUR** (tasarım kararı, Aşama 4'ten beri): Android yalnızca sahip tarafıdır (oyun başlat, bağlantı paylaş, cevapları oku/sil/kapat, hikâye kartı). Anonim cevap web bağlantısıyla verilir. Android↔Firebase gerçek/emülatörle denenmedi.
 - **I9. Oturum kimliği** 20 karakterli rastgele dizgidir; bağlantıyı bilen kapalı olmayan oturuma cevap yazabilir (tasarım; spam sınırı yok, B-sınıfı).
 
+## J. Aşama 8 (Super Admin paneli): yetki modeli ve bilinen sınırlar
+Kural değişikliği tek ve geriye dönüktür: `admin_audit_logs.action` listesine **`message_view`** ve **`user_view`** eklendi (282 + 5 yeni test; eski testler aynen geçer).
+**Yetki modeli.** Admin = `admin_allowlist/{uid}` belgesi vardır (yalnızca Console'dan eklenir; istemci/panel yazamaz). Panel ayrı Hosting sitesidir (`dist/admin`);
+kullanıcı uygulaması paketinde admin bağlantısı/kodu YOKTUR (test: kaynak taraması + E2E). Panel erişimi üç katmanlıdır: oturum → allowlist belgesi → **Firestore Rules**
+(her okuma/yazma). Arayüz yalnızca kolaylıktır; devre dışı bırakılsa bile kurallar yetkisiz işlemi reddeder (entegrasyon testi: normal kullanıcı hiçbir yönetim işlemini yapamaz).
+**Kritik işlemler** (hesap durumu, Premium, ayarlar, oturum engeli) kurallarla ayrıca son 5 dk içinde **yeniden kimlik doğrulama** ve aynı batch'te eşleşen **audit kaydı** ister.
+
+**Yöneticinin görebildikleri (gizlilik sınırı).** Anonim mesajın içeriği, zamanı, alıcı UID/kullanıcı adı, gönderenin **rastgele anonim oturum kimliği** ve gönderenin
+tarayıcısının beyan ettiği kaba ipuçları (cihaz/OS/tarayıcı/ekran sınıfı, kaynak; izin verilmişse dil + saat dilimi). **Görülemeyenler/toplanmayanlar:** IP adresi, kesin konum,
+parmak izi, e-posta (Auth'ta; Firestore'da yok), gönderenin kalıcı kimliği. Panel, **SUNUCU VERİSİ** (kurallarla zorlanan/sunucu zamanlı) ve **İSTEMCİ BEYANI** (`client_reported`) alanlarını rozetle ayırır.
+
+- **J1. Okuma audit'i en iyi çabadır.** Mesaj/hesap incelemesi `message_view`/`user_view` olarak yazılır, fakat kurallar bir OKUMANIN kayıt bırakmasını zorlayamaz (sunucu yok); değiştirilmiş bir istemci kayıt bırakmadan okuyabilir. **Yazma/moderasyon audit'i ise kuralla zorunludur.**
+- **J2. Allowlist'teki her admin tam yetkilidir** (rol ayrımı yok; kısmi yetki Aşama 10 kapsamıdır). Admin kendi hesabına durum işlemi uygulayamaz (istemci engeli); kuralda bu ayrım yoktur.
+- **J3. İçerik kaldırma geri alınamaz:** gövde `[removed]` ile ezilir. Rapordaki `bodySnapshot` delili ise değişmeden kalır (rapor kaydı admin tarafından yalnızca durum/karar alanlarıyla güncellenir).
+- **J4. "Gönderen engeli" OTURUM bazlıdır.** Gönderen anonimdir; yeni anonim oturum açan engeli aşabilir. Hesap işlemleri (askıya alma/yasaklama) yalnızca kayıtlı kullanıcılar içindir. Kullanıcının kendi "dondurması" yöneticiden bağımsızdır (kullanıcı geri açabilir); yönetici işlemi askıya alma/yasaklamadır.
+- **J5. Aramalar sınırlıdır:** mesaj metin araması son 200 kayıt üzerinde istemcide yapılır (Firestore tam metin araması yok); kullanıcı araması ad ÖNEKİ veya tam UID iledir. İstatistikler (ziyaret/aktivite/mesaj) örnekleme üzerindedir ve ziyaret/aktivite/ipucu verileri istemci beyanıdır.
+- **J6. Sayımlar** `getCountFromServer` ile alınır; okunamazsa "—" gösterilir. Büyük koleksiyonlarda kota (Spark) tüketebilir.
+- **J7. `maintenance` ve `announcement` bayrakları** yalnızca saklanır/yönetilir; kullanıcı istemcileri bunları henüz zorunlu uygulamaz (bilgi amaçlı).
+- **J8. Oyun yönetimi:** yerleşik 5 ücretsiz mod panelden yönetilemez (kural düzeyinde sabit). Tohum içe aktarma istemcide doğrulanır ve her paket kendi atomik batch'inde yazılır; yarıda kesilirse bazı paketler yazılmış olabilir (tekrar çalıştırmak güvenlidir, idempotent).
+- **J9. Admin Android'de YOKTUR** (tasarım). Panel Türkçe tek dillidir (operatör aracı).
+- **J10. Gerçek Firebase'e karşı denenmedi:** `shadow-dfb6f` canlı projesinde panel, allowlist ve kurallar doğrulanmadı; yalnızca emülatör.
+

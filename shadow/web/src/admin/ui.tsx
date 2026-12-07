@@ -1,0 +1,98 @@
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { AdminError, type AdminDeps } from "./adminService";
+
+/** Super Admin arayüzü yalnızca Türkçedir (operatör aracı); kullanıcı uygulamasının TR/EN i18n paketine bağlı değildir. */
+export const ERR_TEXT: Record<string, string> = {
+  "not-signed-in": "Oturum bulunamadı.", "not-admin": "Bu hesap yönetici listesinde değil.", "invalid-credentials": "E-posta veya şifre hatalı.",
+  denied: "Reddedildi: yetkiniz yok ya da kurallar bu işlemi engelledi.", "need-reauth": "Bu işlem için şifrenizi yeniden doğrulamanız gerekir.",
+  network: "Ağ bağlantısı kurulamadı.", invalid: "Geçersiz giriş.", "not-found": "Kayıt bulunamadı.", self: "Kendi hesabınıza bu işlem uygulanamaz.", unknown: "Beklenmeyen hata.",
+};
+export const errText = (e: unknown) => ERR_TEXT[e instanceof AdminError ? e.code : "unknown"] ?? ERR_TEXT.unknown!;
+
+export const fmt = (d: Date | null | undefined) => (d ? d.toLocaleString("tr-TR", { dateStyle: "short", timeStyle: "short" }) : "—");
+
+// --- Bağlam: bağlantılar + yeniden kimlik doğrulama koruyucusu -----------------------------------
+interface Ctx { deps: AdminDeps; uid: string; guard: <T>(fn: () => Promise<T>) => Promise<T> }
+export const AdminContext = createContext<Ctx | null>(null);
+export const useAdmin = () => { const c = useContext(AdminContext); if (!c) throw new Error("AdminContext yok"); return c; };
+
+/** Kritik işlemde 'need-reauth' gelirse şifre sorar ve işlemi BİR kez yeniden dener (asıl zorlama kurallardadır). */
+export function useReauthGuard(askPassword: () => Promise<boolean>) {
+  return useCallback(async <T,>(fn: () => Promise<T>): Promise<T> => {
+    try { return await fn(); } catch (e) {
+      if (e instanceof AdminError && e.code === "need-reauth" && (await askPassword())) return fn();
+      throw e;
+    }
+  }, [askPassword]);
+}
+
+// --- Veri yükleme --------------------------------------------------------------------------------
+export function useLoad<T>(fn: () => Promise<T>, deps: unknown[]) {
+  const [state, setState] = useState<{ data: T | null; error: string | null; loading: boolean }>({ data: null, error: null, loading: true });
+  const seq = useRef(0);
+  const reload = useCallback(() => {
+    const my = ++seq.current;
+    setState((s) => ({ ...s, loading: true, error: null }));
+    fn().then((data) => { if (my === seq.current) setState({ data, error: null, loading: false }); })
+      .catch((e) => { if (my === seq.current) setState({ data: null, error: errText(e), loading: false }); });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, deps);
+  useEffect(() => { reload(); }, [reload]);
+  return { ...state, reload };
+}
+
+// --- Bileşenler ----------------------------------------------------------------------------------
+export function Panel({ title, children, actions, testId }: { title: string; children: ReactNode; actions?: ReactNode; testId?: string }) {
+  return (
+    <section className="hud-panel" data-testid={testId}>
+      <header className="hud-panel-head"><h2>{title}</h2>{actions ? <div className="hud-actions">{actions}</div> : null}</header>
+      <div className="hud-panel-body">{children}</div>
+    </section>
+  );
+}
+
+/** Güvenilirlik rozeti: SUNUCU = kurallarla zorlanan / sunucu zamanı; İSTEMCİ = client_reported (doğrulanmamış). */
+export function Trust({ kind }: { kind: "server" | "client" }) {
+  return kind === "server"
+    ? <span className="hud-badge ok" title="Kurallarla zorlanan veya sunucu zamanlı alan">SUNUCU VERİSİ</span>
+    : <span className="hud-badge warn" title="İstemcinin beyanı: sunucu tarafından doğrulanmaz (client_reported)">İSTEMCİ BEYANI</span>;
+}
+
+export function Notice({ kind = "info", children }: { kind?: "info" | "error" | "ok"; children: ReactNode }) {
+  return <div className={`hud-notice ${kind}`} role={kind === "error" ? "alert" : "status"}>{children}</div>;
+}
+
+/** İki tıklamalı onay: ilk tıklama "Emin misiniz?" ister (geri alınamaz işlemler için). */
+export function ConfirmButton({ label, confirmLabel = "Evet, onayla", onConfirm, danger, disabled, testId }: { label: string; confirmLabel?: string; onConfirm: () => void | Promise<void>; danger?: boolean; disabled?: boolean; testId?: string }) {
+  const [armed, setArmed] = useState(false);
+  if (!armed) return <button type="button" className={`hud-btn ${danger ? "danger" : ""}`} disabled={disabled} data-testid={testId} onClick={() => setArmed(true)}>{label}</button>;
+  return (
+    <span className="hud-confirm">
+      <button type="button" className="hud-btn danger" data-testid={testId ? `${testId}-yes` : undefined} onClick={async () => { setArmed(false); await onConfirm(); }}>{confirmLabel}</button>
+      <button type="button" className="hud-btn ghost" onClick={() => setArmed(false)}>Vazgeç</button>
+    </span>
+  );
+}
+
+export function Field({ label, children }: { label: string; children: ReactNode }) {
+  return <label className="hud-field"><span>{label}</span>{children}</label>;
+}
+
+export function KV({ k, v, trust }: { k: string; v: ReactNode; trust?: "server" | "client" }) {
+  return <div className="hud-kv"><dt>{k}</dt><dd>{v}{trust ? <> <Trust kind={trust} /></> : null}</dd></div>;
+}
+
+/** Eylem çalıştırıcı: meşgul/hata/başarı durumunu yönetir. */
+export function useAction() {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [done, setDone] = useState<string | null>(null);
+  const run = useCallback(async (fn: () => Promise<unknown>, okMsg = "Tamamlandı.") => {
+    setBusy(true); setError(null); setDone(null);
+    try { await fn(); setDone(okMsg); return true; } catch (e) { setError(errText(e)); return false; } finally { setBusy(false); }
+  }, []);
+  return { busy, error, done, run, clear: () => { setError(null); setDone(null); } };
+}
+export function ActionStatus({ a }: { a: { error: string | null; done: string | null } }) {
+  return <>{a.error ? <Notice kind="error">{a.error}</Notice> : null}{a.done ? <Notice kind="ok">{a.done}</Notice> : null}</>;
+}

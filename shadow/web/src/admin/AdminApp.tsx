@@ -1,39 +1,119 @@
-import { Route, Routes } from "react-router-dom";
+import { onAuthStateChanged } from "firebase/auth";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { NavLink, Navigate, Route, Routes } from "react-router-dom";
+import { getDb, getFirebaseAuth } from "../shared/firebase/client";
 import { isFirebaseConfigured } from "../shared/firebase/config";
 import { t } from "../shared/i18n";
+import { adminLogin, adminLogout, isAdminUid, reauthenticate, type AdminDeps } from "./adminService";
 import { ADMIN_MODULES } from "./modules";
+import { AdminContext, errText, Field, Notice, useReauthGuard } from "./ui";
 
 /**
- * AŞAMA 1 DURUMU: Kimlik doğrulama ve yetki kontrolü henüz YOK.
- * Bu yüzden panel içeriği hiçbir koşulda gösterilmez; yalnızca kilit ekranı vardır.
- * Menü yapısı, modüllerin kapsamını göstermek için kilit ekranında listelenir ama tıklanamaz.
- * Gerçek erişim kontrolü (Firebase Auth + admin_allowlist + Rules) Aşama 2 ve 8'de eklenecek.
+ * Super Admin kabuğu. Erişim kontrolü ÜÇ katmanlıdır ve asıl zorlama sondadır:
+ *  1) Firebase Auth oturumu yoksa yalnızca giriş formu görünür.
+ *  2) `admin_allowlist/{uid}` belgesi yoksa panel hiç render edilmez ("Erişim kapalı"); oturum kapatılır.
+ *  3) Her veri okuma/yazma Firestore Rules ile (isAdmin + audit + yeniden doğrulama) zorlanır; arayüz yalnızca kolaylıktır.
+ * Panel ayrı Hosting sitesidir (dist/admin); kullanıcı uygulamasında admin bağlantısı YOKTUR.
  */
-export function AdminApp() {
+type Phase = { s: "loading" } | { s: "out"; denied?: boolean } | { s: "ready"; uid: string };
+
+export function AdminApp({ depsOverride }: { depsOverride?: AdminDeps }) {
+  const configured = depsOverride !== undefined || isFirebaseConfigured();
+  const deps = useMemo<AdminDeps | null>(() => depsOverride ?? (configured ? { auth: getFirebaseAuth(), db: getDb() } : null), [depsOverride, configured]);
+  const [phase, setPhase] = useState<Phase>({ s: "loading" });
+  const [navOpen, setNavOpen] = useState(false);
+  const deniedRef = useRef(false);
+
+  useEffect(() => {
+    if (!deps) return;
+    return onAuthStateChanged(deps.auth, async (u) => {
+      if (!u) { setPhase({ s: "out", denied: deniedRef.current }); return; }
+      if (await isAdminUid(deps, u.uid)) { deniedRef.current = false; setPhase({ s: "ready", uid: u.uid }); }
+      else { deniedRef.current = true; await adminLogout(deps).catch(() => undefined); setPhase({ s: "out", denied: true }); }
+    });
+  }, [deps]);
+
+  // Yeniden kimlik doğrulama penceresi
+  const [reauth, setReauth] = useState<{ resolve: (ok: boolean) => void } | null>(null);
+  const askPassword = useCallback(() => new Promise<boolean>((resolve) => setReauth({ resolve })), []);
+  const guard = useReauthGuard(askPassword);
+
+  if (!deps) return <Gate>{t("admin.denied.notConfigured")}</Gate>;
+  if (phase.s === "loading") return <div className="adm-gate"><p className="hud-muted" role="status">Yükleniyor…</p></div>;
+  if (phase.s === "out") return <Login deps={deps} denied={phase.denied === true} />;
+
   return (
-    <Routes>
-      <Route path="/*" element={<AccessGate />} />
-    </Routes>
+    <AdminContext.Provider value={{ deps, uid: phase.uid, guard }}>
+      <div className="adm-shell">
+        <header className="adm-top">
+          <button className="hud-btn ghost adm-burger" aria-label="Menüyü aç/kapat" aria-expanded={navOpen} onClick={() => setNavOpen((o) => !o)}>☰</button>
+          <strong className="hud-title">SHADOW // SUPER ADMIN</strong>
+          <button className="hud-btn ghost" onClick={() => void adminLogout(deps)}>Çıkış</button>
+        </header>
+        <nav className={`adm-nav ${navOpen ? "open" : ""}`} aria-label="Yönetim modülleri">
+          {ADMIN_MODULES.map((m) => <NavLink key={m.path} to={`/${m.path}`} onClick={() => setNavOpen(false)}>{t(m.label)}</NavLink>)}
+        </nav>
+        <main className="adm-main">
+          <Routes>
+            {ADMIN_MODULES.map((m) => <Route key={m.path} path={`/${m.path}`} element={<m.component />} />)}
+            <Route path="*" element={<Navigate to="/dashboard" replace />} />
+          </Routes>
+        </main>
+        {reauth ? <ReauthDialog deps={deps} onDone={(ok) => { reauth.resolve(ok); setReauth(null); }} /> : null}
+      </div>
+    </AdminContext.Provider>
   );
 }
 
-function AccessGate() {
-  const configured = isFirebaseConfigured();
+function Gate({ children }: { children: React.ReactNode }) {
   return (
     <div className="adm-gate">
-      <div className="sh-card adm-gate-card">
-        <h1 className="sh-neon">{t("brand.name")} · {t("admin.title")}</h1>
+      <div className="hud-panel adm-gate-card">
+        <h1 className="hud-title">{t("brand.name")} · {t("admin.title")}</h1>
         <h2>{t("admin.denied.title")}</h2>
-        <p className="sh-notice" role="alert">
-          {configured ? t("admin.denied.noAuthYet") : t("admin.denied.notConfigured")}
-        </p>
-        <ul className="adm-planned" aria-label="planned modules">
-          {ADMIN_MODULES.map((m) => (
-            <li key={m.path} className="sh-muted">{t(m.label)}</li>
-          ))}
-        </ul>
+        <p className="hud-notice error" role="alert">{children}</p>
       </div>
     </div>
   );
 }
 
+function Login({ deps, denied }: { deps: AdminDeps; denied: boolean }) {
+  const [email, setEmail] = useState(""); const [pw, setPw] = useState("");
+  const [err, setErr] = useState<string | null>(denied ? "Bu hesap yönetici listesinde değil. Oturum kapatıldı." : null);
+  const [busy, setBusy] = useState(false);
+  const submit = async (e: FormEvent) => {
+    e.preventDefault(); setBusy(true); setErr(null);
+    try { await adminLogin(deps, email, pw); } catch (x) { setErr(errText(x)); } finally { setBusy(false); }
+  };
+  return (
+    <div className="adm-gate">
+      <form className="hud-panel adm-gate-card" onSubmit={submit} aria-label="Yönetici girişi">
+        <h1 className="hud-title">{t("brand.name")} · {t("admin.title")}</h1>
+        <p className="hud-muted">Yalnızca yetkili yöneticiler. Tüm işlemler kayıt altına alınır.</p>
+        {err ? <Notice kind="error">{err}</Notice> : null}
+        <Field label="E-posta"><input type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required /></Field>
+        <Field label="Şifre"><input type="password" autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} required /></Field>
+        <button className="hud-btn" type="submit" disabled={busy}>Giriş</button>
+      </form>
+    </div>
+  );
+}
+
+function ReauthDialog({ deps, onDone }: { deps: AdminDeps; onDone: (ok: boolean) => void }) {
+  const [pw, setPw] = useState(""); const [err, setErr] = useState<string | null>(null); const [busy, setBusy] = useState(false);
+  const submit = async (e: FormEvent) => {
+    e.preventDefault(); setBusy(true); setErr(null);
+    try { await reauthenticate(deps, pw); onDone(true); } catch (x) { setErr(errText(x)); setBusy(false); }
+  };
+  return (
+    <div className="adm-modal" role="dialog" aria-modal="true" aria-label="Yeniden kimlik doğrulama">
+      <form className="hud-panel" onSubmit={submit}>
+        <h2>Şifrenizi doğrulayın</h2>
+        <p className="hud-muted">Kritik işlemler için son 5 dakikada kimlik doğrulaması gerekir.</p>
+        {err ? <Notice kind="error">{err}</Notice> : null}
+        <Field label="Şifre"><input type="password" autoComplete="current-password" autoFocus value={pw} onChange={(e) => setPw(e.target.value)} aria-label="Yeniden doğrulama şifresi" /></Field>
+        <div className="hud-row"><button className="hud-btn" type="submit" disabled={busy || !pw}>Doğrula</button><button type="button" className="hud-btn ghost" onClick={() => onDone(false)}>Vazgeç</button></div>
+      </form>
+    </div>
+  );
+}

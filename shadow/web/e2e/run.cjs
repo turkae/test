@@ -24,7 +24,9 @@ async function fillRegister(page, u, consent = true) {
 
 (async () => {
   const server = spawn("npx", ["vite", "preview", "--outDir", "dist/e2e", "--host", "127.0.0.1", "--port", "4173", "--strictPort"], { cwd: __dirname + "/..", stdio: "ignore" });
-  await new Promise((r) => setTimeout(r, 2500));
+  fs.copyFileSync(__dirname + "/../dist/e2e-admin/admin.html", __dirname + "/../dist/e2e-admin/index.html");
+  const adminServer = spawn("npx", ["vite", "preview", "--outDir", "dist/e2e-admin", "--host", "127.0.0.1", "--port", "4174", "--strictPort"], { cwd: __dirname + "/..", stdio: "ignore" });
+  await new Promise((r) => setTimeout(r, 3000));
   const browser = await chromium.launch();
   try {
     const ctxA = await browser.newContext();
@@ -304,6 +306,81 @@ async function fillRegister(page, u, consent = true) {
       await pa.goto(BASE + "/app/games"); await pa.getByTestId("lock-badge-vip_deep").waitFor();
       assert.equal(await pa.getByTestId("lock-badge-vip_fun").count(), 1);
     });
+    // ---- Aşama 8: Super Admin paneli (ayrı site, ayrı port) ----
+    const ADM = "http://127.0.0.1:4174";
+    const adminMail = `adm${uniq}@test.dev`;
+    let adminPage;
+    const signUp = async (email, password) => {
+      const r = await fetch("http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:signUp?key=fake-key", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email, password, returnSecureToken: true }) });
+      assert.equal(r.status, 200); return (await r.json()).localId;
+    };
+    const noOverflow = async (p) => assert.equal(await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), true, "yatay taşma var");
+    await step("Super Admin: kullanıcı uygulamasında admin bağlantısı yok; allowlist dışı hesap panele giremez", async () => {
+      assert.equal(await pa.locator('a[href*="admin"]').count(), 0);
+      for (const path of ["/app/me", "/app/games", "/app/premium", "/app/inbox"]) { await pa.goto(BASE + path); assert.equal(await pa.locator('a[href*="admin"]').count(), 0, path); }
+      const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } }); const p = await ctx.newPage();
+      await p.goto(ADM + "/users"); await p.getByRole("form", { name: "Yönetici girişi" }).waitFor();
+      assert.equal(await p.getByRole("navigation").count(), 0);
+      await p.getByLabel("E-posta").fill(A.email); await p.getByLabel("Şifre").fill(A.pass); await p.getByRole("button", { name: "Giriş" }).click();
+      await p.getByText(/yönetici listesinde değil/).waitFor(); assert.equal(await p.getByRole("navigation").count(), 0); assert.equal(await p.getByTestId("users").count(), 0);
+      await ctx.close();
+    });
+    await step("Super Admin: yönetici girer; 12 modül, genel bakış sayımları; mobilde taşma yok", async () => {
+      const uid = await signUp(adminMail, "AdminSifre123");
+      const r = await fetch(`${FS}/admin_allowlist/${uid}`, { method: "PATCH", headers: { Authorization: "Bearer owner", "Content-Type": "application/json" }, body: JSON.stringify({ fields: { addedAt: { timestampValue: new Date().toISOString() } } }) });
+      assert.equal(r.status, 200);
+      const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } }); adminPage = await ctx.newPage();
+      await adminPage.goto(ADM + "/"); await adminPage.getByLabel("E-posta").fill(adminMail); await adminPage.getByLabel("Şifre").fill("AdminSifre123"); await adminPage.getByRole("button", { name: "Giriş" }).click();
+      await adminPage.getByTestId("dashboard").waitFor(); assert.equal(await adminPage.getByRole("navigation", { name: "Yönetim modülleri" }).locator("a").count(), 12);
+      await adminPage.getByTestId("stat-Kullanıcı").waitFor(); await adminPage.waitForFunction(() => document.querySelector('[data-testid="stat-Kullanıcı"]').textContent !== "—");
+      assert.ok(Number(await adminPage.getByTestId("stat-Kullanıcı").innerText()) >= 1);
+      await adminPage.setViewportSize({ width: 390, height: 800 });
+      for (const m of ["dashboard", "users", "messages", "reports", "games", "settings", "audit", "message-stats"]) { await adminPage.goto(`${ADM}/${m}`); await adminPage.locator(".hud-panel").first().waitFor(); await adminPage.waitForTimeout(250); await noOverflow(adminPage); }
+      await adminPage.setViewportSize({ width: 1280, height: 800 });
+    });
+    await step("Super Admin: mesaj listesi/arama/ayrıntı (sunucu verisi ≠ istemci beyanı rozetleri) ve içerik kaldırma", async () => {
+      await adminPage.goto(ADM + "/messages"); await adminPage.getByTestId("message-list").locator("li button").first().waitFor();
+      const n = await adminPage.getByTestId("message-list").locator("li").count(); assert.ok(n >= 1);
+      await adminPage.getByLabel("Mesaj ara").fill("kesinlikle-olmayan-metin-xyz"); await adminPage.getByText("Mesaj yok").waitFor(); await adminPage.getByLabel("Mesaj ara").fill("");
+      await adminPage.getByTestId("message-list").locator("li button").first().click(); await adminPage.getByTestId("message-detail").waitFor();
+      assert.ok((await adminPage.getByTestId("sender-session").innerText()).length > 10);
+      assert.ok(await adminPage.getByText("SUNUCU VERİSİ").count() >= 1); assert.ok(await adminPage.getByText("İSTEMCİ BEYANI").count() >= 1);
+      await adminPage.getByTestId("remove-message").click(); await adminPage.getByTestId("remove-message-yes").click();
+      await adminPage.getByText("İçerik kaldırıldı.").waitFor();
+      await adminPage.getByTestId("message-body").filter({ hasText: "[removed]" }).waitFor(); await adminPage.getByTestId("mod-status").filter({ hasText: "kaldırıldı" }).waitFor();
+    });
+    await step("Super Admin: şikâyet delili görünür; reddedilir; kullanıcı askıya alınır/aktifleştirilir ve Premium verilip kaldırılır", async () => {
+      await adminPage.goto(ADM + "/reports");
+      await adminPage.getByTestId("report-list").locator("li button").first().waitFor({ timeout: 8000 }).catch(async (e) => { console.log("DEBUG reports:", (await adminPage.getByTestId("reports").innerText()).slice(0, 600)); throw e; });
+      await adminPage.getByTestId("report-list").locator("li button").first().click(); await adminPage.getByTestId("report-snapshot").waitFor();
+      await adminPage.getByTestId("dismiss").click(); await adminPage.getByTestId("dismiss-yes").click(); await adminPage.getByText("Rapor reddedildi.").waitFor();
+      await adminPage.goto(ADM + "/users"); await adminPage.getByLabel("Kullanıcı ara").fill(A.user.slice(0, 8)); await adminPage.getByRole("button", { name: "Ara" }).click();
+      await adminPage.getByTestId("user-results").locator("button").first().click(); await adminPage.getByTestId("user-detail").waitFor();
+      await adminPage.getByLabel("Gerekçe").fill("e2e deneme");
+      await adminPage.getByTestId("suspend").click(); await adminPage.getByTestId("suspend-yes").click(); await adminPage.getByText("Hesap askıya alındı.").waitFor();
+      await adminPage.getByTestId("reactivate").waitFor(); assert.match(await adminPage.getByTestId("user-status").innerText(), /Askıda/);
+      await adminPage.getByTestId("reactivate").click(); await adminPage.getByTestId("reactivate-yes").click(); await adminPage.getByText("Hesap aktifleştirildi.").waitFor();
+      await adminPage.getByTestId("grant").click(); await adminPage.getByTestId("grant-yes").click(); await adminPage.getByText("Premium verildi.").waitFor();
+      await adminPage.getByTestId("revoke").click(); await adminPage.getByTestId("revoke-yes").click(); await adminPage.getByText("Premium kaldırıldı.").waitFor();
+    });
+    await step("Super Admin: oyun tohumu içe aktarılır; ayarlar (geliştirme modu) kaydedilir; denetim kayıtları tüm kritik işlemleri içerir", async () => {
+      await adminPage.goto(ADM + "/games");
+      await adminPage.getByLabel("Tohum JSON dosyası").setInputFiles(__dirname + "/../../firebase/seed/games.premium.json");
+      await adminPage.getByText("Tohum dosyası içe aktarıldı.").waitFor(); await adminPage.getByTestId("game-rows").getByText("VIP Derin Sorular").waitFor();
+      await adminPage.goto(ADM + "/settings"); await adminPage.getByTestId("env").waitFor(); assert.match(await adminPage.getByTestId("env").innerText(), /development/);
+      await adminPage.getByLabel("Geliştirme Premium modu").check(); await adminPage.getByTestId("save-settings").click(); await adminPage.getByTestId("save-settings-yes").click();
+      await adminPage.getByText("Ayarlar kaydedildi.").waitFor();
+      await adminPage.getByLabel("Geliştirme Premium modu").uncheck(); await adminPage.getByTestId("save-settings").click(); await adminPage.getByTestId("save-settings-yes").click();
+      await adminPage.getByText("Ayarlar kaydedildi.").waitFor();
+      await adminPage.goto(ADM + "/audit"); await adminPage.getByTestId("audit-list").locator("li b").first().waitFor();
+      const txt = await adminPage.getByTestId("audit-list").innerText();
+      for (const a of ["admin_login", "message_moderate", "report_update", "user_status_change", "premium_grant", "premium_revoke", "game_upsert", "premium_dev_mode"]) assert.match(txt, new RegExp(a), a);
+    });
+    await step("Super Admin: çıkış yapılınca panel kapanır; yenilemede oturum yoksa giriş formu", async () => {
+      await adminPage.getByRole("button", { name: "Çıkış" }).click(); await adminPage.getByRole("form", { name: "Yönetici girişi" }).waitFor();
+      await adminPage.reload(); await adminPage.getByRole("form", { name: "Yönetici girişi" }).waitFor(); assert.equal(await adminPage.getByRole("navigation").count(), 0);
+      await adminPage.context().close();
+    });
     await step("bağlantı geçici kapatılınca form kapanır ve bilgi gösterilir; açılınca geri gelir", async () => {
       await pa.goto(BASE + "/app/me"); await pa.getByRole("button", { name: "Profili düzenle" }).click();
       await pa.getByRole("checkbox", { name: /Anonim mesaj kabul et/ }).uncheck(); await pa.getByRole("button", { name: "Kaydet" }).click();
@@ -339,7 +416,7 @@ async function fillRegister(page, u, consent = true) {
       await p7.getByText(/bulunamadı/).waitFor(); await p7.context().close();
     });
     await step("sayfada yakalanmamış JavaScript hatası yok", async () => { assert.deepEqual(errors, []); });
-  } finally { await browser.close(); server.kill(); }
+  } finally { await browser.close(); server.kill(); adminServer.kill(); }
   const failed = results.filter((r) => r[1] !== "OK");
   console.log(`\nE2E: ${results.length - failed.length}/${results.length} başarılı`);
   process.exit(failed.length ? 1 : 0);

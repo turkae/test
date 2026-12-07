@@ -10,13 +10,14 @@ NEXUS dosyalarına ve iş akışına dokunulmaz.
 | `firebase/` | Firestore kuralları, indeksler, Hosting yapılandırması, kural testleri (Emulator) |
 | `docs/` | Mimari, kurulum, güvenlik, aşama planı |
 
-## Durum: AŞAMA 7 (Oyun Merkezi)
+## Durum: AŞAMA 8 (Super Admin paneli)
 
-Aşama 7: Doğruluk mu Cesaret mi?, Beni Ne Kadar Tanıyorsun?, İtiraf Kutusu, Red/Green Flag ve İlk İzlenim / 3 Kelime modları ile
-Premium VIP soru paketleri (web + Android sahip tarafı). Premium olmayan kullanıcı kilitli paketlerin **vitrin bilgisini** (başlık, kısa açıklama,
-kilit rozeti) görür ve dokununca "Premium Özellikler"e gider; paket **içeriği** `firestore.rules` ile yalnızca Premium'a açıktır.
-Anonim cevap web bağlantısıyla (`/g/{id}`) verilir; sahip cevapları görür ve 1080×1920 hikâye kartı paylaşır. Android'de konuk cevaplama yoktur.
-Kurallar geriye dönük uyumlu genişletildi (282 test). Test sonuçları: [TEST_REPORT_STAGE7](docs/TEST_REPORT_STAGE7.md). Önceki: Aşama 6 Premium katmanı ([rapor](docs/TEST_REPORT_STAGE6.md)).
+Aşama 8: ayrı Hosting sitesinde (`dist/admin`) koyu/HUD temalı **Super Admin paneli**. Erişim yalnızca `admin_allowlist/{uid}` ile; her işlem Firestore
+Rules ile zorlanır, kritik yazmalar yeniden kimlik doğrulama + aynı batch'te audit kaydı ister. 12 modül: genel bakış, kullanıcılar (ara, askıya al/yasakla/aç),
+mesajlar (liste, arama, ayrıntı, işaretle/kaldır, oturum engeli), şikâyetler (delil, reddet/kaldır/engelle), Premium (ver/kaldır), oyun/paket (düzenle, tohum içe aktar),
+sistem ayarları (geliştirme modu, duyuru), güvenlik olayları, ziyaretçi/aktivite/mesaj istatistikleri ve denetim kayıtları. Panel sunucu verisi ile istemci beyanını rozetle ayırır;
+IP/konum/parmak izi toplanmaz. Kullanıcı uygulamasında admin bağlantısı yoktur. Admin yalnızca webdedir (Android'de yok).
+Test sonuçları: [TEST_REPORT_STAGE8](docs/TEST_REPORT_STAGE8.md). Önceki: Aşama 7 Oyun Merkezi ([rapor](docs/TEST_REPORT_STAGE7.md)), Aşama 6 Premium katmanı ([rapor](docs/TEST_REPORT_STAGE6.md)).
 
 ### Aşama 5 (ziyaretçi analitiği — "Kim baktı?")
 

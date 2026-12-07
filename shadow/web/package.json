@@ -12,7 +12,7 @@
     "build:admin": "vite build --mode admin",
     "test": "vitest run",
     "test:integration": "vitest run --config vitest.integration.config.ts",
-    "build:e2e": "VITE_USE_EMULATORS=true VITE_FIREBASE_API_KEY=fake-key VITE_FIREBASE_AUTH_DOMAIN=demo-shadow.firebaseapp.com VITE_FIREBASE_PROJECT_ID=demo-shadow VITE_FIREBASE_APP_ID=1:1:web:e2e vite build --mode app --outDir dist/e2e",
+    "build:e2e": "VITE_USE_EMULATORS=true VITE_FIREBASE_API_KEY=fake-key VITE_FIREBASE_AUTH_DOMAIN=demo-shadow.firebaseapp.com VITE_FIREBASE_PROJECT_ID=demo-shadow VITE_FIREBASE_APP_ID=1:1:web:e2e vite build --mode app --outDir dist/e2e && VITE_USE_EMULATORS=true VITE_FIREBASE_API_KEY=fake-key VITE_FIREBASE_AUTH_DOMAIN=demo-shadow.firebaseapp.com VITE_FIREBASE_PROJECT_ID=demo-shadow VITE_FIREBASE_APP_ID=1:1:web:e2e vite build --mode admin --outDir dist/e2e-admin",
     "test:e2e": "node e2e/run.cjs"
   },
   "dependencies": {

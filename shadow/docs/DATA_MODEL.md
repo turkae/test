@@ -191,7 +191,7 @@ Alan serbest (ör. `addedAt`). **G:** kişi yalnızca **kendi** kaydını. **L/C
 `public` belgesi: `environment`, `premiumDevMode`, `maintenance`, `announcement?`, `updatedAt`, `auditId`. **G:** `public` için her giriş yapmış oturum; diğerleri admin. **C/D:** yasak (Console). **U:** admin — audit + yeniden doğrulama.
 
 ### `admin_audit_logs/{id}`
-`adminUid`, `action` (sabit liste), `targetPath`, `summary?`, `result`, `at`, `details?`. **G/L/C:** admin. **U/D:** yasak (append-only).
+`adminUid`, `action` (sabit liste; Aşama 8: `+message_view, user_view` okuma kayıtları), `targetPath`, `summary?`, `result`, `at`, `details?` (≤20 anahtar). **G/L/C:** admin. **U/D:** yasak (append-only).
 
 ---
 
