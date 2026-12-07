@@ -36,6 +36,7 @@ enum class NexusPermission(
     EXACT_ALARM(R.string.perm_alarm_title, R.string.perm_alarm_purpose, R.string.perm_alarm_features, R.string.perm_alarm_how, false),
     BATTERY_OPTIMIZATION(R.string.perm_battery_title, R.string.perm_battery_purpose, R.string.perm_battery_features, R.string.perm_battery_how, false),
     OVERLAY(R.string.perm_overlay_title, R.string.perm_overlay_purpose, R.string.perm_overlay_features, R.string.perm_overlay_how, false),
+    LOCATION(R.string.perm_location_title, R.string.perm_location_purpose, R.string.perm_location_features, R.string.perm_location_how, false),
 }
 
 /**
@@ -65,6 +66,7 @@ class PermissionCenter(private val context: Context, private val apps: AppCatalo
             NexusPermission.EXACT_ALARM -> if (Build.VERSION.SDK_INT >= 31) context.getSystemService(AlarmManager::class.java).canScheduleExactAlarms() else true
             NexusPermission.BATTERY_OPTIMIZATION -> context.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(context.packageName)
             NexusPermission.OVERLAY -> Settings.canDrawOverlays(context)
+            NexusPermission.LOCATION -> hasLocation(context)
         }
     }.getOrDefault(false)
 
@@ -74,9 +76,9 @@ class PermissionCenter(private val context: Context, private val apps: AppCatalo
         return enabled.split(':').any { ComponentName.unflattenFromString(it) == expected }
     }
 
-    /** POST_NOTIFICATIONS (Android 13+) çalışma zamanı izniyle istenir; diğerleri sistem ekranında verilir. */
+    /** POST_NOTIFICATIONS (Android 13+) ve konum çalışma zamanı izniyle istenir; diğerleri sistem ekranında verilir. */
     fun needsRuntimeRequest(p: NexusPermission): Boolean =
-        p == NexusPermission.POST_NOTIFICATIONS && Build.VERSION.SDK_INT >= 33
+        (p == NexusPermission.POST_NOTIFICATIONS && Build.VERSION.SDK_INT >= 33) || p == NexusPermission.LOCATION
 
     fun settingsIntent(p: NexusPermission): Intent {
         val pkgUri = Uri.parse("package:${context.packageName}")
@@ -92,6 +94,7 @@ class PermissionCenter(private val context: Context, private val apps: AppCatalo
                 else Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkgUri)
             NexusPermission.BATTERY_OPTIMIZATION -> Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
             NexusPermission.OVERLAY -> Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, pkgUri)
+            NexusPermission.LOCATION -> Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkgUri)
         }.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     }
 
@@ -108,3 +111,9 @@ class PermissionCenter(private val context: Context, private val apps: AppCatalo
         }.isSuccess
     }
 }
+
+/** Yaklaşık veya hassas konum izinlerinden biri verilmişse true. */
+fun hasLocation(context: Context): Boolean =
+    LOCATION_PERMISSIONS.any { ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED }
+
+val LOCATION_PERMISSIONS = arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)

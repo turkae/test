@@ -1,6 +1,7 @@
 package com.turkae.nexus.core
 
 import com.turkae.nexus.core.ai.AiPlanPrompt
+import com.turkae.nexus.core.ai.AiPlanRequest
 import com.turkae.nexus.core.ai.AiPlanResult
 import com.turkae.nexus.core.engine.PlanValidator
 import com.turkae.nexus.core.model.AccentColor
@@ -76,6 +77,22 @@ class ValidationAndJsonTest {
         assertEquals(listOf(Step.SetVolume(VolumeStream.MEDIA, 20), Step.OpenApp(label = "WhatsApp")), r.steps)
         assertEquals(2, r.unsupported.size)
         assertEquals("Gece hazırlığı", r.explanation)
+    }
+
+    @Test fun aiAnswerOnly() {
+        val r = AiPlanPrompt.parse("""{"answer":"Ankara Türkiye'nin başkentidir.","explanation":"","steps":[],"unsupported":[]}""") as AiPlanResult.Plan
+        assertEquals("Ankara Türkiye'nin başkentidir.", r.answer)
+        assertTrue(r.steps.isEmpty())
+    }
+
+    @Test fun aiLocationStepAndHistoryPrompt() {
+        val r = AiPlanPrompt.parse("""{"steps":[{"type":"get_location"}]}""") as AiPlanResult.Plan
+        assertEquals(listOf<Step>(Step.GetLocation), r.steps)
+        assertTrue(com.turkae.nexus.core.engine.PlanValidator.isReadOnly(Step.GetLocation))
+        val msg = AiPlanPrompt.userMessage(AiPlanRequest("peki yarın?", emptyList(), now = "7 Aralık 2026", history = listOf("bugün ne günü" to "Pazartesi")))
+        assertTrue(msg.contains("Şu an: 7 Aralık 2026"))
+        assertTrue(msg.contains("NEXUS: Pazartesi"))
+        assertTrue(msg.endsWith("Komut: peki yarın?"))
     }
 
     @Test fun aiGarbageIsError() = assertTrue(AiPlanPrompt.parse("üzgünüm") is AiPlanResult.Error)

@@ -85,6 +85,15 @@ class PlanValidator(private val knownAutomationIds: Set<String>) {
                 lower.length in 10..2000 && !lower.contains(' ')
         }
 
+        /**
+         * Yalnızca bilgi okuyan, cihazda hiçbir şeyi değiştirmeyen ve başka uygulama açmayan adımlar.
+         * Komut ekranında bu adımlardan oluşan planlar ek dokunuş gerekmeden çalıştırılıp sonuç ekranda gösterilir.
+         */
+        fun isReadOnly(step: Step): Boolean = when (step) {
+            Step.StatusReport, Step.GetLocation, is Step.Wait -> true
+            else -> false
+        }
+
         /** Kullanıcının ekranında iz bırakan veya geri alınamayan adımlar; yapay zekâ planlarında ayrıca vurgulanır. */
         fun isSensitive(step: Step): Boolean = when (step) {
             is Step.InputText, is Step.TapText, is Step.TapViewId, is Step.OpenUrl -> true

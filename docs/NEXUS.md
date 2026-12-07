@@ -15,12 +15,21 @@ Bağımlılıklar `AppContainer` içinde elle kurulur (ek DI kütüphanesi yok).
 ## Önemli kararlar
 
 - **Sağlayıcı seçimi:** Ayarlar'dan Claude veya Gemini seçilir; her sağlayıcının anahtarı ayrı saklanır ve istendiğinde değiştirilir/silinir.
-- **Yapay zekâ asla doğrudan çalıştırmaz.** Claude/Gemini yalnızca JSON adım planı önerir. Plan; izinli adım
+- **Yapay zekâ asla doğrudan çalıştırmaz.** Claude/Gemini yalnızca JSON yanıtı (`answer`) ve adım planı önerir. Plan; izinli adım
   türleri, sayı sınırları, paket adı biçimi ve yalnızca `https` bağlantılar açısından `PlanValidator` ile
-  doğrulanır, kullanıcıya gösterilir ve yapay zekâ planları için her seferinde ayrıca onay istenir.
+  doğrulanır ve kullanıcıya gösterilir. Cihazda değişiklik yapan planlar ancak kullanıcı „Çalıştır”a dokununca,
+  hassas adımlar (dokunma, yazma, bağlantı açma, ekran kilidi) ise ek onay penceresinden sonra çalışır.
+  Yalnızca bilgi okuyan planlar (`PlanValidator.isReadOnly`: durum raporu, konum, bekleme) ek dokunuş gerekmeden çalışır.
+- **Komut ekranı bir sohbettir:** her komutun yapay zekâ yanıtı, planı ve her adımın gerçek sonucu (durum özeti,
+  konum/adres, ekrandan okunan yazılar, hata nedeni) NEXUS ekranında tam metin olarak gösterilir; seçilip kopyalanabilir.
+  Yapay zekâya bilgi soruları doğrudan yanıtlanır ve kullanıcı istemedikçe başka uygulama açılmaz.
+  Takip soruları için önceki komutlar ve yanıtlar gönderilir; cihazdan okunan sonuçlar (konum dahil) gönderilmez.
 - **API anahtarı koda gömülmez.** Kullanıcı kendi anahtarını girer; anahtar Android Keystore'daki
   AES-256-GCM anahtarıyla şifrelenip yalnızca cihazda saklanır.
-- **Yapay zekâya giden veri:** yalnızca komut metni ve otomasyon adları. Uygulama adları cihazda eşleştirilir.
+- **Yapay zekâya giden veri:** komut metni, aynı sohbetteki önceki komut/yanıtlar, cihazın tarih-saati ve otomasyon adları.
+  Uygulama adları cihazda eşleştirilir.
+- **Konum:** yalnızca „Konumumu bul” adımı çalışırken, uygulama açıkken bir kez okunur (LocationManager; arka plan konumu
+  izni istenmez). İzin, adım ilk kullanıldığında komut ekranından istenir.
 - **Claude için sunucu tarafı yedek model (fallback) etkin:** birincil model kullanılamazsa istek otomatik olarak yedek modele yönlendirilir.
 - **Erişilebilirlik hizmeti** yalnızca kullanıcının oluşturduğu/onayladığı adımları uygular; parola alanlarını
   okumaz ve bu alanlara yazmaz; ekran içeriğini saklamaz veya göndermez.
@@ -57,7 +66,8 @@ Durum etiketleri:
 | Otomasyon listesi: çalıştır, favori, kopyala, sırala, sil, JSON içe/dışa aktar | 2 | İçe aktarılan tetikleyiciler kapalı gelir |
 | Otomasyon düzenleyici (adımlar, koşullar, tekrar, gecikme, zaman aşımı, alternatifler, tetikleyiciler, simge, renk, anahtar kelimeler) | 2 | |
 | Çalıştırma geçmişi (adım adım sonuç) | 2 | |
-| Komut merkezi (yazılı + sesli komut, plan önizleme, onay, otomasyon olarak kaydetme) | 2 | Sesli komut cihazın konuşma tanıma hizmetini kullanır |
+| Komut merkezi (sohbet görünümü, yazılı + sesli komut, yapay zekâ yanıtı, plan önizleme, adım sonuçlarını ekranda gösterme, kopyalama, otomasyon olarak kaydetme) | 2 | Sesli komut cihazın konuşma tanıma hizmetini kullanır |
+| Konumumu bul (adres + koordinat, haritada göster) | 2 | Konum izni ve açık konum hizmeti gerekir; adres için Geocoder (internet) gerekir |
 | Erişilebilirlik: metne/görünüme dokunma, yazma, kaydırma, gezinme, metin/uygulama bekleme | 2 | |
 | Ekran denetleyici | 2 | |
 | Ekran görüntüsü ve ekran kilitleme adımı | 3 | Yalnızca Android 9+ (erişilebilirlik genel işlemleri) |

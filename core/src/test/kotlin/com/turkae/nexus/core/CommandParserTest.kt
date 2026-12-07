@@ -52,6 +52,17 @@ class CommandParserTest {
 
     @Test fun runsAutomationByKeyword() = assertEquals(listOf(Step.RunAutomation("work")), steps("ofis"))
 
+    @Test fun locationQueries() {
+        listOf("Konumu bul", "Konumumu göster", "Neredeyim?", "Konumum nedir").forEach {
+            assertEquals(it, listOf<Step>(Step.GetLocation), steps(it))
+        }
+    }
+
+    @Test fun locationSettingsStillOpenSettings() {
+        assertEquals(listOf<Step>(Step.OpenSettings(SettingsPanel.LOCATION)), steps("Konumu aç"))
+        assertEquals(listOf<Step>(Step.OpenSettings(SettingsPanel.LOCATION)), steps("Konum ayarlarını aç"))
+    }
+
     @Test fun batteryStatus() = assertEquals(listOf(Step.StatusReport), steps("Pil durumumu kontrol et."))
 
     @Test fun volumeAbsolute() =

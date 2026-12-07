@@ -61,7 +61,7 @@ class AppContainer(val context: Context) {
         automationName = { id -> automations.automations.value.firstOrNull { it.id == id }?.name },
         appLabel = apps::label,
     )
-    val executor = AndroidStepExecutor(context, system, launcher, apps, device, notifier)
+    val executor = AndroidStepExecutor(context, system, launcher, apps, device, notifier, com.turkae.uygulamam.device.LocationReader(context))
     val engine = AutomationEngine(
         executor = executor,
         conditions = AndroidConditionEvaluator(device),

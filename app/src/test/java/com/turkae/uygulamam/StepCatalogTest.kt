@@ -47,6 +47,11 @@ class StepCatalogTest {
     }
 
     @Test
+    fun locationNeedsLocationPermission() {
+        assertEquals(setOf(NexusPermission.LOCATION), StepTexts.requiredPermissions(Step.GetLocation))
+    }
+
+    @Test
     fun conditionAndTriggerPermissions() {
         assertEquals(setOf(NexusPermission.ACCESSIBILITY), StepTexts.requiredPermissions(Condition.Not(Condition.TextOnScreen("x"))))
         assertEquals(setOf(NexusPermission.NOTIFICATION_LISTENER), StepTexts.requiredPermissions(Trigger.NotificationReceived("pkg")))

@@ -104,6 +104,10 @@ sealed interface Step {
     @Serializable @SerialName("status_report")
     data object StatusReport : Step
 
+    /** Cihazın konumunu (ve mümkünse adresini) okur; sonuç yalnızca cihazda gösterilir. */
+    @Serializable @SerialName("get_location")
+    data object GetLocation : Step
+
     @Serializable @SerialName("show_message")
     data class ShowMessage(val text: String) : Step
 

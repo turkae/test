@@ -34,10 +34,14 @@ data class CommandAnalysis(
     val issues: List<ValidationIssue> = emptyList(),
     val missingPermissions: Set<NexusPermission> = emptySet(),
     val aiError: String? = null,
+    /** Yapay zekânın soruya doğrudan verdiği yanıt (komut ekranında gösterilir). */
+    val answer: String = "",
 ) {
     /** Doğrulama hatası olan plan çalıştırılamaz. */
     val runnable: Boolean get() = nodes.isNotEmpty() && issues.isEmpty()
     val hasSensitiveSteps: Boolean get() = nodes.any { PlanValidator.isSensitive(it.step) }
+    /** Yalnızca bilgi okuyan, izinleri tam bir plan: ek dokunuş gerekmeden çalıştırılıp sonucu ekranda gösterilir. */
+    val autoRunnable: Boolean get() = runnable && missingPermissions.isEmpty() && nodes.all { PlanValidator.isReadOnly(it.step) }
 }
 
 /**
@@ -91,7 +95,10 @@ class CommandCenter(
     private suspend fun refs(): List<AutomationRef> =
         automations.getAll().map { AutomationRef(it.id, it.name, it.keywords) }
 
-    suspend fun analyze(command: String, forceAi: Boolean = false): CommandAnalysis {
+    /**
+     * [history]: aynı sohbetteki önceki komutlar ve NEXUS'un yanıtları; takip soruları için yapay zekâya gönderilir.
+     */
+    suspend fun analyze(command: String, forceAi: Boolean = false, history: List<Pair<String, String>> = emptyList()): CommandAnalysis {
         val text = command.trim()
         val automationRefs = refs()
         val local = CommandParser(apps.appRefs(), automationRefs).parse(text)
@@ -101,10 +108,11 @@ class CommandCenter(
             return finish(text, PlanSource.LOCAL, local.steps, unknown = local.unknown, aiError = null)
         }
 
-        return when (val result = ai.plan(AiPlanRequest(text, automationRefs))) {
+        val now = java.text.SimpleDateFormat("d MMMM yyyy EEEE HH:mm", java.util.Locale("tr", "TR")).format(java.util.Date())
+        return when (val result = ai.plan(AiPlanRequest(text, automationRefs, now = now, history = history))) {
             is AiPlanResult.Plan -> {
                 NexusLog.i("AI", "Plan alındı: ${result.steps.size} adım")
-                finish(text, PlanSource.AI, result.steps.map { resolveApps(it) }, explanation = result.explanation, unsupported = result.unsupported, aiError = null)
+                finish(text, PlanSource.AI, result.steps.map { resolveApps(it) }, explanation = result.explanation, unsupported = result.unsupported, aiError = null, answer = result.answer)
             }
             is AiPlanResult.Error -> {
                 NexusLog.w("AI", "Plan alınamadı: ${result.message}")
@@ -128,13 +136,14 @@ class CommandCenter(
         unknown: List<String> = emptyList(),
         unsupported: List<String> = emptyList(),
         aiError: String?,
+        answer: String = "",
     ): CommandAnalysis {
         val nodes = steps.map { StepNode(newId(), it) }
         val ids = automations.getAll().map { it.id }.toSet()
         val issues = PlanValidator(ids).validate(nodes)
         val granted = permissions.refresh()
         val missing = steps.flatMap { StepTexts.requiredPermissions(it) }.filter { granted[it] != true }.toSet()
-        return CommandAnalysis(command, source, nodes, explanation, unknown, unsupported, issues, missing, aiError)
+        return CommandAnalysis(command, source, nodes, explanation, unknown, unsupported, issues, missing, aiError, answer)
     }
 
     /** Ayarlar ekranındaki "Bağlantıyı test et". */

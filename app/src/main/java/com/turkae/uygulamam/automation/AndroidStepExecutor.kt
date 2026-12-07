@@ -33,6 +33,7 @@ class AndroidStepExecutor(
     private val apps: AppCatalog,
     private val device: DeviceStatusRepository,
     private val notifier: RunNotifier,
+    private val location: com.turkae.uygulamam.device.LocationReader,
 ) : StepExecutor {
 
     private fun s(id: Int, vararg args: Any): String = context.getString(id, *args)
@@ -90,6 +91,7 @@ class AndroidStepExecutor(
             StepOutcome.Success(s(R.string.ok_capture, snap.elements.size, apps.label(snap.packageName.orEmpty()), texts.joinToString(" · ")))
         }
         Step.StatusReport -> StepOutcome.Success(statusSummary())
+        Step.GetLocation -> readLocation()
         is Step.ShowMessage -> if (notifier.message(step.text)) StepOutcome.Success()
             else StepOutcome.Success(s(R.string.ok_message_toast), verified = false)
         is Step.Wait, is Step.RunAutomation -> StepOutcome.Failure(ErrorCode.INVALID, "engine")
@@ -115,6 +117,16 @@ class AndroidStepExecutor(
         val intent = Intent(Intent.ACTION_VIEW, Uri.parse(step.url)).addCategory(Intent.CATEGORY_BROWSABLE)
         step.packageName?.let { pkg -> if (apps.isInstalled(pkg)) intent.setPackage(pkg) }
         return openWithCheck(launcher.start(intent), step.url)
+    }
+
+    private suspend fun readLocation(): StepOutcome = when (val r = location.read()) {
+        is com.turkae.uygulamam.device.LocationResult.Found -> {
+            val coords = if (r.stale) s(R.string.ok_location_last, r.coords, r.accuracyM) else s(R.string.ok_location, r.coords, r.accuracyM)
+            StepOutcome.Success(r.address?.let { "$it\n$coords" } ?: coords)
+        }
+        com.turkae.uygulamam.device.LocationResult.NoPermission -> StepOutcome.Failure(ErrorCode.PERMISSION_MISSING, s(R.string.err_location_permission))
+        com.turkae.uygulamam.device.LocationResult.ServiceOff -> StepOutcome.Failure(ErrorCode.NOT_SUPPORTED, s(R.string.err_location_off))
+        com.turkae.uygulamam.device.LocationResult.Unavailable -> StepOutcome.Failure(ErrorCode.TIMEOUT, s(R.string.err_location_unavailable))
     }
 
     suspend fun statusSummary(): String = withContext(Dispatchers.Default) {

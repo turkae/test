@@ -258,6 +258,7 @@ fun StepForm(step: Step, automations: List<Automation>, onChange: (Step) -> Unit
         is Step.Wait -> NumberField(step.millis / 1000, { onChange(step.copy(millis = it * 1000)) }, stringResource(R.string.duration), 1L..600L, suffix = "sn")
         Step.CaptureScreen -> Text(stringResource(R.string.capture_note), style = MaterialTheme.typography.bodySmall, color = Nx.TextDim)
         Step.StatusReport -> Text(stringResource(R.string.status_note), style = MaterialTheme.typography.bodySmall, color = Nx.TextDim)
+        Step.GetLocation -> Text(stringResource(R.string.location_note), style = MaterialTheme.typography.bodySmall, color = Nx.TextDim)
         is Step.ShowMessage -> NexusField(step.text, { onChange(step.copy(text = it)) }, stringResource(R.string.message), singleLine = false)
         is Step.RunAutomation -> {
             FormLabel(stringResource(R.string.automation))

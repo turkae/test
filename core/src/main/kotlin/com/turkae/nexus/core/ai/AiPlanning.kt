@@ -11,6 +11,10 @@ import kotlinx.serialization.json.jsonPrimitive
 data class AiPlanRequest(
     val command: String,
     val automations: List<AutomationRef>,
+    /** Cihazın yerel tarih/saati (ör. "7 Aralık 2026 Pazartesi 21:40"); boş olabilir. */
+    val now: String = "",
+    /** Aynı oturumdaki önceki komutlar ve yanıtları (en eskiden yeniye), takip soruları için. */
+    val history: List<Pair<String, String>> = emptyList(),
 )
 
 sealed interface AiPlanResult {
@@ -19,6 +23,8 @@ sealed interface AiPlanResult {
         val explanation: String,
         /** Yapay zekânın uygulanamaz bulduğu istekler ve sebebi. */
         val unsupported: List<String>,
+        /** Soru/bilgi isteklerine doğrudan verilen Türkçe yanıt; komut ekranında gösterilir. */
+        val answer: String = "",
     ) : AiPlanResult
 
     data class Error(val message: String, val retryable: Boolean = false) : AiPlanResult
@@ -34,11 +40,20 @@ interface AiPlanProvider {
 object AiPlanPrompt {
 
     val system: String = """
-Sen NEXUS adlı kişisel bir Android otomasyon uygulamasının komut planlayıcısısın.
-Kullanıcının Türkçe komutunu, aşağıdaki adım türlerinden oluşan bir plana çevir.
-Plan çalıştırılmadan önce kullanıcıya gösterilir ve onaylatılır; sen hiçbir şeyi kendin çalıştırmazsın.
+Sen NEXUS adlı kişisel bir Android otomasyon uygulamasının asistanı ve komut planlayıcısısın.
+Kullanıcı NEXUS'un komut ekranında seninle konuşur. İki işin var:
+1) Soru, bilgi, açıklama, hesap, çeviri, öneri gibi isteklere "answer" alanında doğrudan, kısa ve net Türkçe yanıt ver.
+2) Telefonda bir işlem isteniyorsa bunu aşağıdaki adım türlerinden oluşan bir plana çevir.
+Plan kullanıcıya gösterilir; değişiklik yapan adımlar kullanıcı onaylamadan çalışmaz. Sen hiçbir şeyi kendin çalıştırmazsın.
 
 Kurallar:
+- Sonuç NEXUS ekranında gösterilmeli: kullanıcı özellikle bir uygulamayı açmanı istemedikçe başka uygulama (Haritalar,
+  tarayıcı, Google vb.) açan adım (open_app, open_url) YAZMA. Bildiğin bilgiyi "answer" içinde ver.
+- Konum sorulduğunda ("konumum", "neredeyim", "konumu bul") get_location adımını kullan; haritayı açma.
+- Pil, şarj, internet, depolama, bellek, ses durumu sorulduğunda status_report adımını kullan.
+- Saat/tarih soruları için verilen "Şu an" bilgisini kullan ve "answer" ile yanıtla.
+- Güncel veya cihaza özel bir bilgiyi bilmiyorsan uydurma; bilmediğini "answer" içinde söyle.
+- Sadece sohbet/soru ise "steps" boş liste olsun.
 - YALNIZCA aşağıdaki adım türlerini kullan. Listede olmayan bir yetenek uydurma.
 - Android'in normal uygulamalara izin vermediği işleri (Wi-Fi/Bluetooth/mobil veri/uçak modunu doğrudan açıp kapatmak,
   sistem karanlık modunu değiştirmek, başka uygulamaları zorla kapatmak) adım olarak yazma; bunun yerine ilgili
@@ -49,7 +64,7 @@ Kurallar:
 - Kullanıcının kayıtlı otomasyonu komutla örtüşüyorsa run_automation adımını kullan.
 - Ekranda bir öğeye dokunmadan önce gerekirse wait_for_text ile ekranın yüklenmesini bekle.
 - Yanıtın SADECE tek bir JSON nesnesi olsun, başka metin ekleme:
-  {"explanation": "Türkçe kısa açıklama", "steps": [ ... ], "unsupported": ["yapılamayan istek: sebep"]}
+  {"answer": "kullanıcıya doğrudan yanıt (yoksa boş)", "explanation": "plan varsa ne yapacağının kısa açıklaması", "steps": [ ... ], "unsupported": ["yapılamayan istek: sebep"]}
 
 Adım türleri (JSON "type" alanı ve parametreleri):
 - set_volume {stream: MEDIA|RING|NOTIFICATION|ALARM|CALL, percent: 0-100}
@@ -72,12 +87,25 @@ Adım türleri (JSON "type" alanı ve parametreleri):
 - wait_for_text {text, timeoutMs: 500-120000}
 - wait {millis: 0-600000}
 - capture_screen {}   (ekrandaki öğeleri rapora yazar)
-- status_report {}   (pil, bağlantı, depolama, bellek ve ses özetini verir)
+- status_report {}   (pil, bağlantı, depolama, bellek ve ses özetini NEXUS ekranında gösterir)
+- get_location {}   (cihazın konumunu ve adresini NEXUS ekranında gösterir; konum izni gerekir)
 - show_message {text}
 - run_automation {automationId}
 """.trimIndent()
 
     fun userMessage(request: AiPlanRequest): String = buildString {
+        if (request.now.isNotBlank()) {
+            appendLine("Şu an: ${request.now}")
+            appendLine()
+        }
+        if (request.history.isNotEmpty()) {
+            appendLine("Önceki konuşma (eskiden yeniye):")
+            request.history.takeLast(MAX_HISTORY).forEach { (q, a) ->
+                appendLine("Kullanıcı: ${q.take(300)}")
+                if (a.isNotBlank()) appendLine("NEXUS: ${a.take(600)}")
+            }
+            appendLine()
+        }
         if (request.automations.isNotEmpty()) {
             appendLine("Kullanıcının kayıtlı otomasyonları (id: ad):")
             request.automations.forEach { appendLine("- ${it.id}: ${it.name}") }
@@ -99,6 +127,7 @@ Adım türleri (JSON "type" alanı ve parametreleri):
         } ?: return AiPlanResult.Error("Yapay zekâ yanıtı okunamadı")
 
         val explanation = (obj["explanation"]?.let { runCatching { it.jsonPrimitive.contentOrNull }.getOrNull() }).orEmpty()
+        val answer = (obj["answer"]?.let { runCatching { it.jsonPrimitive.contentOrNull }.getOrNull() }).orEmpty().take(MAX_ANSWER)
         val unsupported = mutableListOf<String>()
         (obj["unsupported"] as? JsonArray)?.forEach { el ->
             runCatching { el.jsonPrimitive.contentOrNull }.getOrNull()?.let { unsupported += it }
@@ -113,8 +142,10 @@ Adım türleri (JSON "type" alanı ve parametreleri):
             }
         }
         if (steps.size > MAX_STEPS) return AiPlanResult.Error("Plan çok uzun (${steps.size} adım)")
-        return AiPlanResult.Plan(steps, explanation, unsupported)
+        return AiPlanResult.Plan(steps, explanation, unsupported, answer)
     }
 
     const val MAX_STEPS = 30
+    const val MAX_ANSWER = 4000
+    const val MAX_HISTORY = 4
 }

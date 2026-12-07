@@ -15,6 +15,7 @@ import androidx.compose.material.icons.rounded.FlashlightOn
 import androidx.compose.material.icons.rounded.HourglassBottom
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Monitor
 import androidx.compose.material.icons.rounded.ScreenRotation
 import androidx.compose.material.icons.rounded.Search
@@ -156,6 +157,7 @@ class StepTexts(
         is Step.Wait -> s(R.string.step_wait, duration(step.millis))
         Step.CaptureScreen -> s(R.string.step_capture)
         Step.StatusReport -> s(R.string.step_status)
+        Step.GetLocation -> s(R.string.step_location)
         is Step.ShowMessage -> s(R.string.step_message, step.text.take(40))
         is Step.RunAutomation -> s(R.string.step_run_automation, automationName(step.automationId) ?: s(R.string.unknown_automation))
     }
@@ -197,6 +199,7 @@ class StepTexts(
             is Step.SetDnd -> setOf(NexusPermission.DND_ACCESS)
             is Step.GlobalAction, is Step.TapText, is Step.TapViewId, is Step.InputText, is Step.Scroll,
             is Step.WaitForText, is Step.WaitForApp, Step.CaptureScreen -> setOf(NexusPermission.ACCESSIBILITY)
+            Step.GetLocation -> setOf(NexusPermission.LOCATION)
             else -> emptySet()
         }
 
@@ -247,6 +250,7 @@ enum class StepType(@StringRes val title: Int, val icon: ImageVector, val catego
     CAPTURE(R.string.type_capture, Icons.Rounded.Wallpaper, StepCategory.SCREEN, { Step.CaptureScreen }),
     WAIT(R.string.type_wait, Icons.Rounded.HourglassBottom, StepCategory.FLOW, { Step.Wait(2_000) }),
     STATUS(R.string.type_status, Icons.Rounded.Info, StepCategory.FLOW, { Step.StatusReport }),
+    LOCATION(R.string.type_location, Icons.Rounded.LocationOn, StepCategory.FLOW, { Step.GetLocation }),
     MESSAGE(R.string.type_message, Icons.Rounded.Campaign, StepCategory.FLOW, { Step.ShowMessage("") }),
     RUN_AUTOMATION(R.string.type_run_automation, Icons.Rounded.AccountTree, StepCategory.FLOW, { Step.RunAutomation("") }),
     ;
@@ -276,6 +280,7 @@ enum class StepType(@StringRes val title: Int, val icon: ImageVector, val catego
             Step.CaptureScreen -> CAPTURE
             is Step.Wait -> WAIT
             Step.StatusReport -> STATUS
+            Step.GetLocation -> LOCATION
             is Step.ShowMessage -> MESSAGE
             is Step.RunAutomation -> RUN_AUTOMATION
         }

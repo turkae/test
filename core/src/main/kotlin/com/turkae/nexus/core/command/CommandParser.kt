@@ -89,6 +89,7 @@ class CommandParser(
 
         scroll(t)?.let { return listOf(it) }
         waitStep(t)?.let { return listOf(it) }
+        location(t)?.let { return listOf(it) }
         settingsPanel(t)?.let { return listOf(Step.OpenSettings(it)) }
         status(t)?.let { return listOf(it) }
         ringer(t)?.let { return listOf(it) }
@@ -164,6 +165,15 @@ class CommandParser(
             has(t, "^(telefon |sistem )?ayarlar\\p{L}*( ac\\p{L}*)?$") -> SettingsPanel.SETTINGS_HOME
             else -> null
         }
+    }
+
+    /** "konumumu bul", "neredeyim", "konum nedir" → konumu oku. "konumu aç/ayarları" → ayar ekranı (settingsPanel). */
+    private fun location(t: String): Step? {
+        if (has(t, "\\b(ayar|panel|kapat|kapa)") || has(t, "\\bac(\\b|ar|in|ik)")) return null
+        val where = has(t, "\\b(nerdeyim|neredeyim|nerdeyiz|neredeyiz|bulundugum yer|su an nerede)")
+        val ask = has(t, "\\b(konum|adresim|koordinat)") &&
+            has(t, "\\b(bul|goster|nedir|ne|nere|ogren|getir|soyle|al|tespit|hangi|konumum|adresim|koordinat)")
+        return if (where || ask) Step.GetLocation else null
     }
 
     private fun status(t: String): Step? {

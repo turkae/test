@@ -49,9 +49,15 @@ fun PermissionsScreen(nav: NavHostController) {
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { center.refresh() }
 
     val notifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { center.refresh() }
+    val locationLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { r ->
+        // İzin penceresi artık gösterilmiyorsa (kalıcı ret) uygulama bilgisi ekranı açılır.
+        if (r.values.none { it } && !center.refresh().getValue(NexusPermission.LOCATION)) center.open(NexusPermission.LOCATION) else center.refresh()
+    }
     val request: (NexusPermission) -> Unit = { p ->
         if (p == NexusPermission.POST_NOTIFICATIONS && center.needsRuntimeRequest(p) && Build.VERSION.SDK_INT >= 33) {
             notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else if (p == NexusPermission.LOCATION && !state.getOrDefault(p, false)) {
+            locationLauncher.launch(com.turkae.uygulamam.permissions.LOCATION_PERMISSIONS)
         } else {
             center.open(p)
         }

@@ -83,6 +83,10 @@ class AutomationRunner(
 
     fun launch(automation: Automation, source: RunSource): Job = scope.launch { execute(automation, source) }
 
+    /** Uygulama kapsamında çalıştırır (ekrandan çıkılsa da sürer) ve raporu döndürür; komut ekranı sonucu bunu bekleyerek gösterir. */
+    fun launchForResult(automation: Automation, source: RunSource): kotlinx.coroutines.Deferred<RunReport?> =
+        scope.async { execute(automation, source) }
+
     /** Otomasyonu çalıştırır ve bitmesini bekler. Durdurulursa null döner. */
     suspend fun execute(automation: Automation, source: RunSource): RunReport? = mutex.withLock {
         val ctl = RunControl()
