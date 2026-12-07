@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link, Navigate } from "react-router-dom";
 import { refreshEmailVerified, resendVerification, unfreezeAccount, updateProfile } from "../../shared/auth/accountService";
 import type { PrivacySettings } from "../../shared/domain/types";
-import { BIO_MAX, THEMES } from "../../shared/domain/validators";
+import { BIO_MAX, THEMES, themeAccent } from "../../shared/domain/validators";
 import { t, type MessageKey } from "../../shared/i18n";
 import { getLocale } from "../../shared/i18n";
 import { useAuth } from "../auth/AuthContext";
@@ -52,7 +52,7 @@ export function MePage() {
   return (
     <div className="stack">
       <VerifyBanner />
-      <section className="sh-card profile-head">
+      <section className="sh-card profile-head" data-testid="profile-head" data-theme={profile?.themeId} style={{ borderColor: themeAccent(profile?.themeId ?? "t_default"), boxShadow: `0 0 24px ${themeAccent(profile?.themeId ?? "t_default")}44` }}>
         <Avatar id={profile?.avatarId ?? "a01"} size={88} />
         <div>
           <h2>{profile?.displayName}</h2>
@@ -65,7 +65,7 @@ export function MePage() {
           <dt>{t("profile.memberSince")}</dt><dd>{fmt(user.createdAt)}</dd>
           <dt>{t("profile.lastActive")}</dt><dd>{fmt(user.lastActiveAt)}</dd>
         </dl>
-        <small className="sh-muted">{t("profile.premiumNote")}</small>
+        <small className="sh-muted">{t("profile.premiumNote")}</small> <Link to="/app/premium">{t("premium.seeAll")}</Link>
       </section>
 
       <section className="sh-card">

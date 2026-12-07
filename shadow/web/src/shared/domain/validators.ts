@@ -45,6 +45,8 @@ export const THEMES: readonly ThemeDef[] = [
   { id: "p_ember", label: { tr: "Kor", en: "Ember" }, premium: true, accent: "#ff8a4c" },
   { id: "p_ice", label: { tr: "Buz", en: "Ice" }, premium: true, accent: "#6fd8ff" },
 ];
+/** Tema vurgu rengi; bilinmeyen kimlik varsayılana düşer. */
+export const themeAccent = (id: string) => (THEMES.find((x) => x.id === id) ?? THEMES[0]!).accent;
 export const isPremiumTheme = (id: string) => id.startsWith("p_");
 
 export function validateEmail(v: string): boolean {

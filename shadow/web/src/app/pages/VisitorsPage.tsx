@@ -5,6 +5,8 @@ import { clearVisits, loadVisitStats, type Distribution, type StatsResult } from
 import type { Account } from "../../shared/domain/types";
 import { t, tf, type MessageKey } from "../../shared/i18n";
 import { useAuth } from "../auth/AuthContext";
+import { catLabel } from "../components/catLabel";
+import { PremiumLock } from "../components/PremiumLock";
 import { Alert, Button } from "../components/ui";
 
 /** "Kim baktı?": kimlik GÖSTERMEZ; yalnızca kendi profilinin kaba, doğrulanmamış (istemci beyanı) ziyaret istatistikleri. */
@@ -18,7 +20,7 @@ export function VisitorsPage() {
   return <Visitors deps={deps} account={account} />;
 }
 
-const label = (k: string) => { const key = `visitors.cat.${k}` as MessageKey; return t(key) === key ? k : t(key); };
+const label = catLabel;
 
 function Bars({ title, rows, testid }: { title: string; rows: Distribution; testid: string }) {
   const max = Math.max(1, ...rows.map((r) => r.n));
@@ -51,7 +53,7 @@ function Visitors({ deps, account }: { deps: Deps; account: Account }) {
         <div className="sh-muted">{t("visitors.noIdentity")}</div>
         {trackingOff ? <Alert kind="info">{t("visitors.trackingOff")}</Alert> : null}
         {res === null ? <p className="sh-muted">{t("common.loading")}</p> : null}
-        {res?.status === "locked" ? <div data-testid="visitors-locked"><h3>{t("visitors.locked.title")}</h3><Alert kind="info">{t("visitors.locked.body")}</Alert></div> : null}
+        {res?.status === "locked" ? <div data-testid="visitors-locked"><PremiumLock feature="visitors" /></div> : null}
         {res?.status === "error" ? <Alert>{t("visitors.error")}</Alert> : null}
         {res?.status === "ok" ? (
           <>

@@ -17,7 +17,7 @@ vi.mock("../../shared/auth/accountService", () => svc);
 
 const ts = (ms = 0) => ({ toDate: () => new Date(ms), toMillis: () => ms }) as never;
 const account = (o: { status?: string; premium?: boolean } = {}): Account => ({
-  uid: "u1", premium: o.premium ?? false,
+  uid: "u1", premium: o.premium ?? false, premiumSource: o.premium ? "entitlement" : "none",
   user: { username: "Alice", usernameLower: "alice", createdAt: ts(), lastActiveAt: ts(), status: (o.status ?? "active") as never, locale: "tr", usernameChangedAt: null,
     settings: { notifyMessages: true, notifyGames: true, notifySystem: true, showAsVisitor: false } },
   profile: { displayName: "Alice A.", bio: "selam", avatarId: "a03", themeId: "t_default", createdAt: ts(), updatedAt: ts(),

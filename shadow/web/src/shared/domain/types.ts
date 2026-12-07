@@ -41,8 +41,10 @@ export interface Account {
   uid: string;
   user: UserDoc;
   profile: ProfileDoc | null;
-  /** premium_entitlements/{uid}.active — YALNIZCA OKUNUR; istemci yazamaz (kurallar reddeder). */
+  /** Etkin Premium (entitlement VEYA geliştirme modu; kurallardaki isPremium ile aynı mantık). YALNIZCA OKUNUR; istemci yazamaz. */
   premium: boolean;
+  /** Premium'un kaynağı: yönetici entitlement'ı, geliştirme modu ya da yok. */
+  premiumSource: "entitlement" | "dev_mode" | "none";
 }
 
 export const PRIVACY_POLICY_VERSION = "0.1-taslak";

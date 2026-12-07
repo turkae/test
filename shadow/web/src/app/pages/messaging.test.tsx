@@ -12,6 +12,8 @@ const acct = vi.hoisted(() => ({ resolveProfile: vi.fn() }));
 vi.mock("../../shared/auth/accountService", () => acct);
 vi.mock("../../shared/firebase/config", () => ({ isFirebaseConfigured: () => true }));
 vi.mock("../../shared/firebase/client", () => ({ getSenderAuth: () => ({}), getSenderDb: () => ({}), getFirebaseAuth: () => ({ currentUser: null }) }));
+const hintsSvc = vi.hoisted(() => ({ subscribeSenderHints: vi.fn(), dayPartOf: () => "evening" as const }));
+vi.mock("../../shared/messages/senderHints", () => hintsSvc);
 const visits = vi.hoisted(() => ({ recordVisit: vi.fn() }));
 vi.mock("../../shared/analytics/visitService", () => visits);
 
@@ -24,7 +26,7 @@ vi.mock("../../shared/messages/messageService", () => svc);
 const card = vi.hoisted(() => ({ renderStoryCard: vi.fn(), shareOrDownload: vi.fn() }));
 vi.mock("../../shared/share/storyCard", () => card);
 
-beforeEach(() => { Object.values(svc).forEach((f) => typeof f === "function" && "mockReset" in f && (f as ReturnType<typeof vi.fn>).mockReset()); acct.resolveProfile.mockReset(); visits.recordVisit.mockReset(); card.renderStoryCard.mockReset(); card.shareOrDownload.mockReset(); });
+beforeEach(() => { Object.values(svc).forEach((f) => typeof f === "function" && "mockReset" in f && (f as ReturnType<typeof vi.fn>).mockReset()); acct.resolveProfile.mockReset(); visits.recordVisit.mockReset(); hintsSvc.subscribeSenderHints.mockReset(); card.renderStoryCard.mockReset(); card.shareOrDownload.mockReset(); });
 
 const profile = (accepting = true) => ({
   status: "ok" as const,
@@ -89,14 +91,15 @@ describe("herkese açık profil + gönderme", () => {
 // --------------------------------------------------------------------------------------------- gelen kutusu
 const ts = (ms = 0) => ({ toDate: () => new Date(ms), toMillis: () => ms }) as never;
 const account = (status = "active"): Account => ({
-  uid: "u1", premium: false,
+  uid: "u1", premium: false, premiumSource: "none",
   user: { username: "Alice", usernameLower: "alice", createdAt: ts(), lastActiveAt: ts(), status: status as never, locale: "tr", usernameChangedAt: null, settings: { notifyMessages: true, notifyGames: true, notifySystem: true, showAsVisitor: false } },
   profile: null,
 });
 const M = (o: Partial<MessageView> & { id: string }): MessageView => ({ body: "gövde " + o.id, createdAt: new Date(1_700_000_000_000), favorite: false, archived: false, read: true, modStatus: "ok", senderBlocked: false, ...o });
 const ctx = (a: Account): AuthState => ({ phase: "ready", user: null, account: a, deps: { sentinel: 1 } as never, refresh: vi.fn(async () => {}) });
 
-function mountInbox(a = account()) {
+function mountInbox(a = account(), hintsApi?: { data?: Map<string, unknown>; locked?: boolean }) {
+  hintsSvc.subscribeSenderHints.mockImplementation((_d: unknown, _u: string, ok: (m: Map<string, unknown>) => void, locked: () => void) => { if (hintsApi?.locked) locked(); else if (hintsApi?.data) ok(hintsApi.data); return () => {}; });
   let push: (m: MessageView[]) => void = () => {};
   svc.subscribeInbox.mockImplementation((_d: unknown, _u: string, ok: (m: MessageView[]) => void) => { push = ok; return () => {}; });
   svc.markRead.mockResolvedValue(undefined);
@@ -116,6 +119,42 @@ describe("ziyaret kaydı (profil sayfası)", () => {
     acct.resolveProfile.mockResolvedValue({ status: "closed", username: "alice" });
     mountProfile(); await screen.findByText("Bu profil şu an mesaj almıyor");
     expect(visits.recordVisit).not.toHaveBeenCalled();
+  });
+});
+
+describe("Premium: gönderen ipuçları ve filtreler (gelen kutusu)", () => {
+  const premiumAcc = (): Account => ({ ...account(), premium: true, premiumSource: "dev_mode" });
+  const H = (id: string, deviceCat: string, source = "instagram") => [id, { id, deviceCat, osCat: "android", browserCat: "chrome", screenCat: "small", source, sentAt: new Date(1_700_000_000_000), trust: "client_reported" }] as const;
+
+  it("Premium değilken ipucu sorgusu ATILMAZ; filtre kilitli, ayrıntıda kilit bilgisi ve Premium ekranına bağlantı var; rozet yok", async () => {
+    const { push } = mountInbox();
+    await push([M({ id: "a" })]);
+    expect(hintsSvc.subscribeSenderHints).not.toHaveBeenCalled();
+    expect(screen.getByTestId("filters-locked")).toBeTruthy();
+    expect(screen.queryByTestId("premium-badge")).toBeNull();
+    fireEvent.click(screen.getByTestId("inbox-item"));
+    expect(await screen.findByTestId("lock-senderHints")).toBeTruthy();
+    expect(screen.queryByTestId("hints-list")).toBeNull();
+  });
+
+  it("Premium iken rozet, kaba ipuçları (kimlik/konum yok) ve 'doğrulanmamış' notu görünür; cihaz filtresi listeyi daraltır", async () => {
+    const { push } = mountInbox(premiumAcc(), { data: new Map([H("a", "mobile"), H("b", "desktop")]) });
+    await push([M({ id: "a" }), M({ id: "b" })]);
+    expect(screen.getByTestId("premium-badge")).toBeTruthy();
+    expect(screen.queryByTestId("filters-locked")).toBeNull();
+    fireEvent.click(screen.getAllByTestId("inbox-item")[0]!);
+    const list = await screen.findByTestId("hints-list");
+    expect(list.textContent).toMatch(/Mobil|Masaüstü/); expect(list.textContent).toContain("Android"); expect(list.textContent).toContain("Instagram");
+    expect(screen.getByTestId("hints").textContent).toContain("DOĞRULANMAMIŞ");
+    expect(screen.getByTestId("hints").textContent).not.toMatch(/senderSession|IP adres|konum:/i);
+    fireEvent.change(screen.getByLabelText(/Cihaz/), { target: { value: "desktop" } });
+    expect(screen.getAllByTestId("inbox-item")).toHaveLength(1);
+  });
+
+  it("istemci Premium sanıp kural reddederse (locked) arayüz kilide döner", async () => {
+    const { push } = mountInbox(premiumAcc(), { locked: true });
+    await push([M({ id: "a" })]);
+    expect(screen.getByTestId("filters-locked")).toBeTruthy();
   });
 });
 

@@ -1,9 +1,10 @@
+import { FirestoreEntitlementProvider, loadPremiumStatus } from "../premium/premium";
 import {
   createUserWithEmailAndPassword, deleteUser, EmailAuthProvider, reauthenticateWithCredential, sendEmailVerification,
   sendPasswordResetEmail, signInAnonymously, signInWithEmailAndPassword, signOut, type Auth, type User,
 } from "firebase/auth";
 import {
-  collection, deleteDoc, doc, getDoc, getDocs, query, serverTimestamp, updateDoc, where, writeBatch, type Firestore, type Timestamp,
+  collection, deleteDoc, doc, getDoc, getDocs, query, serverTimestamp, updateDoc, where, writeBatch, type Firestore,
 } from "firebase/firestore";
 import {
   isPremiumTheme, isValidAvatar, normalizeUsername, validateBio, validateDisplayName, validateEmail, validatePassword,
@@ -146,23 +147,13 @@ export async function touchActive(deps: Deps, uid: string): Promise<void> {
 // Okuma
 // ---------------------------------------------------------------------------------------------
 
-function isActiveNow(exp: { active?: boolean; expiresAt?: Timestamp | null } | undefined): boolean {
-  if (!exp || exp.active !== true) return false;
-  return !exp.expiresAt || exp.expiresAt.toMillis() > Date.now();
-}
-
 /** Sahibin kendi hesabı. `premium` YALNIZCA OKUNUR gösterimdir; yetkiyi kurallar belirler. */
 export async function loadAccount(deps: Deps, uid: string): Promise<Account | null> {
-  const [u, p, e] = await Promise.all([
-    getDoc(doc(deps.db, "users", uid)),
-    getDoc(doc(deps.db, "profiles", uid)),
-    getDoc(doc(deps.db, "premium_entitlements", uid)),
-  ]);
+  const [u, p] = await Promise.all([getDoc(doc(deps.db, "users", uid)), getDoc(doc(deps.db, "profiles", uid))]);
   if (!u.exists()) return null;
-  return {
-    uid, user: u.data() as UserDoc, profile: p.exists() ? (p.data() as ProfileDoc) : null,
-    premium: e.exists() && isActiveNow(e.data() as { active?: boolean; expiresAt?: Timestamp | null }),
-  };
+  const user = u.data() as UserDoc;
+  const prem = await loadPremiumStatus(new FirestoreEntitlementProvider(deps.db), uid, user.status);
+  return { uid, user, profile: p.exists() ? (p.data() as ProfileDoc) : null, premium: prem.active, premiumSource: prem.source };
 }
 
 // ---------------------------------------------------------------------------------------------

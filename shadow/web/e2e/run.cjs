@@ -215,6 +215,42 @@ async function fillRegister(page, u, consent = true) {
       await pa.getByRole("button", { name: "Ziyaret kayıtlarımı sil" }).click();
       await pa.getByTestId("visitors-empty").waitFor();
     });
+    await step("Premium (geliştirme modu açıkken): Premium ekranı, Premium tema seçilir ve ziyaretçiye görünür, gönderen ipuçları + filtre; mod kapanınca hepsi kilitlenir", async () => {
+      await pa.goto(BASE + "/app/premium");
+      await pa.getByText(/GELİŞTİRME MODU/).waitFor();
+      assert.match(await pa.getByTestId("feature-senderHints").innerText(), /Açık/);
+      assert.equal(await pa.getByRole("button").count() >= 0, true);
+      // Premium tema
+      await pa.goto(BASE + "/app/me"); await pa.getByRole("button", { name: "Profili düzenle" }).click();
+      const aur = pa.getByRole("radio", { name: /Aurora/ }); assert.equal(await aur.isDisabled(), false, "geliştirme modunda Premium tema seçilebilir olmalı");
+      await aur.click(); await pa.getByRole("button", { name: "Kaydet" }).click(); await pa.getByRole("button", { name: "Profili düzenle" }).waitFor();
+      const pv = await (await browser.newContext()).newPage();
+      await pv.goto(`${BASE}/${A.user}`); await pv.getByTestId("profile-head").waitFor();
+      assert.equal(await pv.getByTestId("profile-head").getAttribute("data-theme"), "p_aurora"); await pv.context().close();
+      // Yeni ziyaretçi (WhatsApp kaynağı) mesaj gönderir → alıcı ipuçlarını görür
+      const MSGH = "İpucu denemesi mesajı";
+      const vh = await (await browser.newContext({ userAgent: UA, viewport: { width: 390, height: 800 } })).newPage();
+      await vh.goto(`${BASE}/${A.user}?utm_source=whatsapp`); await vh.getByLabel("Mesajın").fill(MSGH);
+      await vh.getByRole("button", { name: "Anonim gönder" }).click(); await vh.getByTestId("send-done").waitFor(); await vh.context().close();
+      await pa.goto(BASE + "/app/inbox");
+      await pa.getByTestId("premium-badge").waitFor();
+      await pa.getByTestId("inbox-item").filter({ hasText: MSGH }).click();
+      const hl = await pa.getByTestId("hints-list").innerText();
+      assert.match(hl, /WhatsApp/); assert.match(hl, /iOS|Android|macOS/); assert.match(hl, /Mobil/);
+      assert.match(await pa.getByTestId("hints").innerText(), /DOĞRULANMAMIŞ/);
+      await pa.getByLabel(/^Kaynak/).selectOption("whatsapp"); assert.equal(await items().count(), 1);
+      await pa.getByLabel(/^Kaynak/).selectOption("instagram"); assert.equal(await items().filter({ hasText: MSGH }).count(), 0);
+      // Yönetici geliştirme modunu kapatır → kilitler geri gelir (kural düzeyinde)
+      const r = await fetch("http://127.0.0.1:8080/v1/projects/demo-shadow/databases/(default)/documents/admin_settings/public", {
+        method: "PATCH", headers: { Authorization: "Bearer owner", "Content-Type": "application/json" },
+        body: JSON.stringify({ fields: { premiumDevMode: { booleanValue: false }, environment: { stringValue: "development" } } }),
+      });
+      assert.equal(r.status, 200);
+      await pa.goto(BASE + "/app/inbox"); await pa.getByTestId("filters-locked").waitFor();
+      assert.equal(await pa.getByTestId("premium-badge").count(), 0);
+      await pa.goto(BASE + "/app/visitors"); await pa.getByTestId("lock-visitors").waitFor();
+      await pa.goto(BASE + "/app/premium"); assert.match(await pa.getByTestId("feature-themes").innerText(), /Premium gerekir/);
+    });
     await step("bağlantı geçici kapatılınca form kapanır ve bilgi gösterilir; açılınca geri gelir", async () => {
       await pa.goto(BASE + "/app/me"); await pa.getByRole("button", { name: "Profili düzenle" }).click();
       await pa.getByRole("checkbox", { name: /Anonim mesaj kabul et/ }).uncheck(); await pa.getByRole("button", { name: "Kaydet" }).click();

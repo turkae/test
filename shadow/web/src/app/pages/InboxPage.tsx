@@ -12,6 +12,9 @@ import {
 import { renderStoryCard, shareOrDownload } from "../../shared/share/storyCard";
 import { useAuth } from "../auth/AuthContext";
 import { Alert, Button, messageErrorText } from "../components/ui";
+import { subscribeSenderHints, dayPartOf, type SenderHintView } from "../../shared/messages/senderHints";
+import { catLabel } from "../components/catLabel";
+import { PremiumLock } from "../components/PremiumLock";
 import { profileUrl } from "./MePage";
 
 type Tab = "inbox" | "favorites" | "archive";
@@ -36,10 +39,24 @@ function Inbox({ deps, account, unverified }: { deps: Deps; account: Account; un
   const [selected, setSelected] = useState<string | null>(null);
   const readTried = useRef(new Set<string>());
   const active = account.user.status === "active";
+  // Premium: gönderen ipuçları (kaba, doğrulanmamış) + filtreler. Premium değilse sorgu hiç atılmaz; kural zaten reddeder.
+  const [hints, setHints] = useState<Map<string, SenderHintView>>(new Map());
+  const [hintsLocked, setHintsLocked] = useState(!account.premium);
+  const [fStatus, setFStatus] = useState<"all" | "unread" | "replied">("all");
+  const [fDevice, setFDevice] = useState("all");
+  const [fSource, setFSource] = useState("all");
+  useEffect(() => {
+    if (!account.premium) { setHintsLocked(true); setHints(new Map()); return; }
+    setHintsLocked(false);
+    return subscribeSenderHints(deps, uid, setHints, () => setHintsLocked(true), () => {});
+  }, [deps, uid, account.premium]);
 
   useEffect(() => subscribeInbox(deps, uid, (m) => { setMsgs(m); setLoadErr(null); }, (e) => setLoadErr(messageErrorText(e))), [deps, uid]);
 
-  const shown = useMemo(() => (msgs ?? []).filter((m) => (tab === "inbox" ? !m.archived : tab === "favorites" ? m.favorite : m.archived)), [msgs, tab]);
+  const shown = useMemo(() => (msgs ?? []).filter((m) => (tab === "inbox" ? !m.archived : tab === "favorites" ? m.favorite : m.archived))
+    .filter((m) => fStatus === "all" || (fStatus === "unread" ? !m.read : !!m.reply))
+    .filter((m) => fDevice === "all" || hints.get(m.id)?.deviceCat === fDevice)
+    .filter((m) => fSource === "all" || hints.get(m.id)?.source === fSource), [msgs, tab, fStatus, fDevice, fSource, hints]);
   const unread = (msgs ?? []).filter((m) => !m.read && !m.archived).length;
   const current = msgs?.find((m) => m.id === selected) ?? null;
 
@@ -55,7 +72,7 @@ function Inbox({ deps, account, unverified }: { deps: Deps; account: Account; un
     <div className="stack">
       <section className="sh-card stack">
         <div className="row" style={{ justifyContent: "space-between" }}>
-          <h2 style={{ margin: 0 }}>{t("inbox.title")}</h2>
+          <h2 style={{ margin: 0 }}>{t("inbox.title")} {account.premium ? <small className="sh-badge" data-testid="premium-badge">{t("common.premiumBadge")}</small> : null}</h2>
           {unread > 0 ? <span className="sh-badge" data-testid="unread-count">{tf("inbox.unread", { n: unread })}</span> : null}
         </div>
         {account.user.status === "frozen" ? <Alert kind="info">{t("inbox.readonly")}</Alert> : null}
@@ -65,6 +82,24 @@ function Inbox({ deps, account, unverified }: { deps: Deps; account: Account; un
           {(["inbox", "favorites", "archive"] as Tab[]).map((x) => (
             <button key={x} role="tab" aria-selected={tab === x} className={`tab${tab === x ? " on" : ""}`} onClick={() => { setTab(x); setSelected(null); }}>{t(`inbox.tab.${x}` as MessageKey)}</button>
           ))}
+        </div>
+        <div data-testid="inbox-filters" className="row" style={{ flexWrap: "wrap", gap: 8 }}>
+          <label>{t("inbox.filter.status")}{" "}
+            <select value={fStatus} onChange={(e) => setFStatus(e.target.value as typeof fStatus)}>
+              <option value="all">{t("inbox.filter.all")}</option><option value="unread">{t("inbox.filter.unread")}</option><option value="replied">{t("inbox.filter.replied")}</option>
+            </select></label>
+          {hintsLocked ? <small className="sh-muted" data-testid="filters-locked">{t("inbox.filter.locked")} <Link to="/app/premium">{t("premium.seeAll")}</Link></small> : (
+            <>
+              <label>{t("inbox.filter.device")}{" "}
+                <select value={fDevice} onChange={(e) => setFDevice(e.target.value)}>
+                  <option value="all">{t("inbox.filter.all")}</option>{["mobile", "desktop", "tablet", "other"].map((k) => <option key={k} value={k}>{catLabel(k)}</option>)}
+                </select></label>
+              <label>{t("inbox.filter.source")}{" "}
+                <select value={fSource} onChange={(e) => setFSource(e.target.value)}>
+                  <option value="all">{t("inbox.filter.all")}</option>{["direct", "instagram", "snapchat", "whatsapp", "twitter", "tiktok", "telegram", "other"].map((k) => <option key={k} value={k}>{catLabel(k)}</option>)}
+                </select></label>
+            </>
+          )}
         </div>
         {loadErr ? <Alert>{loadErr}</Alert> : null}
         {msgs === null && !loadErr ? <p className="sh-muted">{t("common.loading")}</p> : null}
@@ -86,13 +121,13 @@ function Inbox({ deps, account, unverified }: { deps: Deps; account: Account; un
           ))}
         </ul>
       </section>
-      {current ? <Detail key={current.id} deps={deps} account={account} m={current} active={active} onDeleted={() => setSelected(null)} /> : <p className="sh-muted">{t("inbox.select")}</p>}
+      {current ? <Detail key={current.id} deps={deps} account={account} m={current} hint={hints.get(current.id) ?? null} hintsLocked={hintsLocked} active={active} onDeleted={() => setSelected(null)} /> : <p className="sh-muted">{t("inbox.select")}</p>}
       <p><Link to="/app/me">{t("nav.profile")}</Link></p>
     </div>
   );
 }
 
-function Detail({ deps, account, m, active, onDeleted }: { deps: Deps; account: Account; m: MessageView; active: boolean; onDeleted: () => void }) {
+function Detail({ deps, account, m, hint, hintsLocked, active, onDeleted }: { deps: Deps; account: Account; m: MessageView; hint: SenderHintView | null; hintsLocked: boolean; active: boolean; onDeleted: () => void }) {
   const uid = account.uid;
   const [reply, setReply] = useState(m.reply?.text ?? "");
   const [busy, setBusy] = useState(false);
@@ -126,6 +161,23 @@ function Detail({ deps, account, m, active, onDeleted }: { deps: Deps; account: 
       <div className="sh-muted">{t("inbox.anonymous")} · {t("inbox.received")}: {fmt(m.createdAt)}</div>
       {question ? <div className="question-box"><small>{t("inbox.question")}</small><div>{question}</div></div> : null}
       <blockquote className="msg-body" data-testid="msg-body">{removed ? t("inbox.removed") : m.body}</blockquote>
+
+      <section data-testid="hints" className="stack">
+        <strong>{t("hints.title")}</strong>
+        {hintsLocked ? <PremiumLock feature="senderHints" /> : hint ? (
+          <>
+            <ul className="meta-list" data-testid="hints-list">
+              <li>{t("hints.device")}: {catLabel(hint.deviceCat)}</li>
+              <li>{t("hints.os")}: {catLabel(hint.osCat)}</li>
+              <li>{t("hints.browser")}: {catLabel(hint.browserCat)}</li>
+              <li>{t("hints.screen")}: {catLabel(hint.screenCat)}</li>
+              <li>{t("hints.source")}: {catLabel(hint.source)}</li>
+              {hint.sentAt ? <li>{t("hints.time")}: {t(`hints.part.${dayPartOf(hint.sentAt)}` as MessageKey)} ({fmt(hint.sentAt)})</li> : null}
+            </ul>
+            <small className="sh-muted">{t("hints.untrusted")}</small>
+          </>
+        ) : <small className="sh-muted">{t("hints.none")}</small>}
+      </section>
 
       {!removed ? (
         <div className="f-field">

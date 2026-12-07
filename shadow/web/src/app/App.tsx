@@ -7,6 +7,7 @@ import { Landing } from "./pages/Landing";
 import { ForgotPage, LoginPage, RegisterPage } from "./pages/AuthPages";
 import { MePage } from "./pages/MePage";
 import { InboxPage } from "./pages/InboxPage";
+import { PremiumPage } from "./pages/PremiumPage";
 import { VisitorsPage } from "./pages/VisitorsPage";
 import { SettingsPage } from "./pages/SettingsPage";
 import { PublicProfilePage } from "./pages/PublicProfilePage";
@@ -29,6 +30,7 @@ export function App() {
           <Route path="/app/forgot" element={<ForgotPage />} />
           <Route path="/app/me" element={<MePage />} />
           <Route path="/app/inbox" element={<InboxPage />} />
+          <Route path="/app/premium" element={<PremiumPage />} />
           <Route path="/app/visitors" element={<VisitorsPage />} />
           <Route path="/app/settings" element={<SettingsPage />} />
           <Route path="/app/privacy" element={<PrivacyPage />} />

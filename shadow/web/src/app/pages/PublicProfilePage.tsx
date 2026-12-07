@@ -6,6 +6,7 @@ import { getFirebaseAuth, getSenderAuth, getSenderDb } from "../../shared/fireba
 import { detectHints } from "../../shared/domain/hints";
 import { recordVisit } from "../../shared/analytics/visitService";
 import { t } from "../../shared/i18n";
+import { themeAccent } from "../../shared/domain/validators";
 import { Alert, Avatar } from "../components/ui";
 import { SendForm } from "../components/SendForm";
 
@@ -48,7 +49,7 @@ export function PublicProfilePage() {
   const { profile, username: name } = state.profile;
   return (
     <div className="stack">
-      <section className="sh-card profile-head">
+      <section className="sh-card profile-head" data-testid="profile-head" data-theme={profile.themeId} style={{ borderColor: themeAccent(profile.themeId), boxShadow: `0 0 24px ${themeAccent(profile.themeId)}44` }}>
         <Avatar id={profile.avatarId} size={96} />
         <div><h2>{profile.displayName}</h2><div className="sh-muted">@{name}</div></div>
         {profile.bio ? <p className="bio">{profile.bio}</p> : null}
