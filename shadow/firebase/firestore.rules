@@ -748,6 +748,29 @@ service cloud.firestore {
     }
 
     // =================================================================================
+    // game_catalog — Oyun/paket VİTRİN bilgisi (Aşama 7). Başlık + kısa açıklama + kademe; SORU İÇERİĞİ YOKTUR.
+    // Giriş yapmış herkes (anonim dahil) etkin vitrin kayıtlarını okur: ücretsiz kullanıcı kilitli Premium oyunların
+    // adını/açıklamasını görür ama içeriğe (games.questions) erişemez. Yazma yalnızca audit'li admin.
+    // İstemci sorguları `where enabled == true` içermelidir.
+    // =================================================================================
+    match /game_catalog/{slug} {
+      allow get, list: if isAdmin() || (signedIn() && resource.data.enabled == true);
+      allow create, update: if isAdmin() && validCatalog(slug);
+      allow delete: if false;
+    }
+    function validCatalog(slug) {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['slug', 'kind', 'titleTr', 'titleEn', 'descTr', 'descEn', 'tier', 'enabled', 'order', 'updatedAt', 'auditId'])
+        && d.keys().hasAll(['slug', 'kind', 'titleTr', 'titleEn', 'descTr', 'descEn', 'tier', 'enabled', 'order', 'updatedAt', 'auditId'])
+        && d.slug == slug && d.kind in ['game', 'pack'] && d.tier in ['free', 'premium']
+        && d.titleTr is string && d.titleTr.size() <= 80 && d.titleEn is string && d.titleEn.size() <= 80
+        && d.descTr is string && d.descTr.size() <= 200 && d.descEn is string && d.descEn.size() <= 200
+        && d.enabled is bool && d.order is int
+        && d.updatedAt == request.time
+        && adminAudited('game_catalog/' + slug);
+    }
+
+    // =================================================================================
     // game_sessions — Oyun oturumu (sahip kayıtlı kullanıcı). Konuk cevapları alt koleksiyonda.
     // =================================================================================
     match /game_sessions/{sessionId} {
@@ -772,19 +795,24 @@ service cloud.firestore {
     function validSessionCreate() {
       let d = request.resource.data;
       let g = get(/databases/$(database)/documents/games/$(d.gameId));
-      return d.keys().hasOnly(['ownerUid', 'gameId', 'status', 'createdAt'])
+      return d.keys().hasOnly(['ownerUid', 'gameId', 'status', 'createdAt', 'prompt'])
         && d.keys().hasAll(['ownerUid', 'gameId', 'status', 'createdAt'])
         && d.ownerUid == request.auth.uid
         && d.status == 'open' && d.createdAt == request.time
-        && g.data.enabled == true
-        // Premium oyun yalnızca Premium sahip tarafından başlatılabilir.
-        && (g.data.tier == 'free' || isPremium(request.auth.uid));
+        // Oturumun gösterdiği soru/görev (isteğe bağlı): sahibin seçtiği metin; konuklar Premium içeriği okumadan görür.
+        && (!('prompt' in d) || (d.prompt is string && d.prompt.size() >= 1 && d.prompt.size() <= 200))
+        // Yerleşik ÜCRETSİZ modlar (içerikleri istemcide) Firestore'da tanım belgesi gerektirmez; paketler gerektirir.
+        && (d.gameId in ['truth_or_dare', 'know_me', 'confessions', 'flags', 'first_impression']
+            || (g.data.enabled == true
+                // Premium oyun/paket yalnızca Premium sahip tarafından başlatılabilir.
+                && (g.data.tier == 'free' || isPremium(request.auth.uid))));
     }
     function validAnswerCreate(sessionId) {
       let d = request.resource.data;
       let s = get(/databases/$(database)/documents/game_sessions/$(sessionId));
-      return d.keys().hasOnly(['guestUid', 'text', 'createdAt'])
+      return d.keys().hasOnly(['guestUid', 'text', 'createdAt', 'choice'])
         && d.keys().hasAll(['guestUid', 'text', 'createdAt'])
+        && (!('choice' in d) || d.choice in ['truth', 'dare', 'red', 'green'])
         && d.guestUid == request.auth.uid
         && s.data.status == 'open'
         && s.data.ownerUid != request.auth.uid

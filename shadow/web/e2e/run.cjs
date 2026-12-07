@@ -251,6 +251,59 @@ async function fillRegister(page, u, consent = true) {
       await pa.goto(BASE + "/app/visitors"); await pa.getByTestId("lock-visitors").waitFor();
       await pa.goto(BASE + "/app/premium"); assert.match(await pa.getByTestId("feature-themes").innerText(), /Premium gerekir/);
     });
+    const FS = "http://127.0.0.1:8080/v1/projects/demo-shadow/databases/(default)/documents";
+    const toFs = (v) => typeof v === "string" ? { stringValue: v } : typeof v === "boolean" ? { booleanValue: v } : Number.isInteger(v) ? { integerValue: String(v) }
+      : Array.isArray(v) ? { arrayValue: { values: v.map(toFs) } } : { mapValue: { fields: Object.fromEntries(Object.entries(v).map(([k, x]) => [k, toFs(x)])) } };
+    const putDoc = async (path, obj) => {   // emulator "owner" yetkisi (kuralları atlar) = yönetici içe aktarması simülasyonu
+      const fields = Object.fromEntries(Object.entries({ ...obj, updatedAt: null, auditId: "e2e" }).filter(([k]) => k !== "updatedAt").map(([k, v]) => [k, toFs(v)]));
+      fields.updatedAt = { timestampValue: new Date().toISOString() };
+      const r = await fetch(`${FS}/${path}`, { method: "PATCH", headers: { Authorization: "Bearer owner", "Content-Type": "application/json" }, body: JSON.stringify({ fields }) });
+      assert.equal(r.status, 200, path);
+    };
+    const setDev = async (on) => {
+      const r = await fetch(`${FS}/admin_settings/public`, { method: "PATCH", headers: { Authorization: "Bearer owner", "Content-Type": "application/json" },
+        body: JSON.stringify({ fields: { premiumDevMode: { booleanValue: on }, environment: { stringValue: "development" } } }) });
+      assert.equal(r.status, 200);
+    };
+    const packSeed = JSON.parse(fs.readFileSync(__dirname + "/../../firebase/seed/games.premium.json", "utf8"));
+    let flagsLink = "";
+    await step("Oyun Merkezi (ücretsiz): vitrinde Premium paketler kilitli ve Premium ekranına gider; Red/Green oyunu başlatılır, konuk anonim yanıtlar, sahip görür ve kart indirir", async () => {
+      await pa.goto(BASE + "/app/games"); await pa.getByTestId("game-flags").waitFor();
+      assert.equal(await pa.getByTestId("lock-badge-vip_deep").count(), 1); assert.equal(await pa.getByTestId("lock-badge-flags").count(), 0);
+      assert.match(await pa.getByTestId("game-vip_deep").innerText(), /VIP Derin Sorular/);
+      await pa.getByTestId("game-vip_deep").locator("a").click(); await pa.waitForURL("**/app/premium"); await pa.getByTestId("premium-page").waitFor();
+      await pa.goto(BASE + "/app/games"); await pa.getByTestId("game-flags").locator("button").click();
+      await pa.getByLabel(/Kendi istemin/).fill("Bende gördüğün bayrak ne?"); await pa.getByRole("button", { name: "Oyunu başlat" }).click();
+      flagsLink = (await pa.getByTestId("game-link").innerText()).trim(); assert.match(flagsLink, /\/g\/[a-z0-9]{10,}$/);
+      const gp = await (await browser.newContext({ userAgent: UA, viewport: { width: 390, height: 800 } })).newPage();
+      await gp.goto(flagsLink); await gp.getByTestId("guest-game").waitFor();
+      assert.equal(await gp.getByTestId("guest-prompt").innerText(), "Bende gördüğün bayrak ne?");
+      await gp.getByRole("button", { name: "Anonim gönder" }).click(); await gp.getByText("Önce bir seçim yap.").waitFor();
+      await gp.getByRole("radio", { name: /Green flag/ }).click(); await gp.getByLabel("Yanıtın").fill("Çok dürüstsün");
+      await gp.getByRole("button", { name: "Anonim gönder" }).click(); await gp.getByTestId("guest-done").waitFor();
+      await gp.reload(); await gp.getByLabel("Yanıtın").fill("İkinci"); await gp.getByRole("radio", { name: /Red flag/ }).click();
+      await gp.getByRole("button", { name: "Anonim gönder" }).click(); await gp.getByText("Bu oyuna zaten yanıt verdin.").waitFor(); await gp.context().close();
+      await pa.getByTestId("answer-item").waitFor(); const at = await pa.getByTestId("answer-item").innerText();
+      assert.match(at, /Çok dürüstsün/); assert.match(at, /Green flag/);
+      const [dl] = await Promise.all([pa.waitForEvent("download"), pa.getByRole("button", { name: "Hikâye kartı oluştur" }).click()]);
+      const buf = fs.readFileSync(await dl.path()); assert.equal(buf.subarray(1, 4).toString(), "PNG");
+      assert.equal(buf.readUInt32BE(16), 1080); assert.equal(buf.readUInt32BE(20), 1920); assert.ok(buf.length > 20000);
+    });
+    await step("Oyun Merkezi (Premium paket): yönetici içe aktarır ve dev modu açar → paket sorusu seçilir, oturum açılır; dev mod kapanınca vitrin kilitlenir", async () => {
+      for (const [slug, d] of Object.entries(packSeed.games)) await putDoc(`games/${slug}`, d);
+      for (const [slug, d] of Object.entries(packSeed.game_catalog)) await putDoc(`game_catalog/${slug}`, d);
+      await setDev(true);
+      await pa.goto(BASE + "/app/games"); await pa.getByTestId("game-vip_deep").waitFor();
+      assert.equal(await pa.getByTestId("lock-badge-vip_deep").count(), 0, "dev modda kilit olmamalı");
+      await pa.getByTestId("game-vip_deep").locator("button").click(); await pa.getByTestId("starter").waitFor();
+      await pa.getByRole("button", { name: /Rastgele/ }).waitFor(); await pa.waitForFunction(() => !document.querySelector('[data-testid="starter"] button[disabled]'));
+      await pa.getByRole("button", { name: /Rastgele/ }).click();
+      const q = await pa.getByLabel(/Kendi istemin/).inputValue(); assert.ok(q.length > 10, "paket sorusu seçilmedi"); assert.doesNotMatch(q, /‖/);
+      await pa.getByRole("button", { name: "Oyunu başlat" }).click(); await pa.getByTestId("game-link").first().waitFor();
+      await setDev(false);
+      await pa.goto(BASE + "/app/games"); await pa.getByTestId("lock-badge-vip_deep").waitFor();
+      assert.equal(await pa.getByTestId("lock-badge-vip_fun").count(), 1);
+    });
     await step("bağlantı geçici kapatılınca form kapanır ve bilgi gösterilir; açılınca geri gelir", async () => {
       await pa.goto(BASE + "/app/me"); await pa.getByRole("button", { name: "Profili düzenle" }).click();
       await pa.getByRole("checkbox", { name: /Anonim mesaj kabul et/ }).uncheck(); await pa.getByRole("button", { name: "Kaydet" }).click();

@@ -140,6 +140,18 @@ Kurallar değişmedi; Premium kapıları Aşama 2'de kuruldu ve bu aşamada test
   Gelen kutusu **filtre arayüzü** UI katmanıdır; cihaz/kaynak filtreleri dayandığı ipucu verisi kural düzeyinde Premium'dur.
 - **H6. Süresi dolan Premium.** Mevcut `p_*` tema profilde kalır (başkaları görmeye devam eder); yeni `p_*` seçilemez. Ziyaret kayıtları ve ipuçları
   yazılmaya devam eder ama Premium olmayan sahip okuyamaz.
-- **H7. Premium oyun vitrini.** Premium olmayan kullanıcı Premium oyunların başlığını bile okuyamaz (kural). Vitrin/tanıtım metni Aşama 7'de ayrı, herkese açık bir alanla çözülmeli.
-- **H8. Android:** oyun/paket servisi bu aşamada yok (yalnızca özellik kataloğu); Android Firebase bağlantısı gerçek/emülatörle denenmedi.
+- **H7. Premium oyun vitrini.** Premium olmayan kullanıcı Premium oyunların başlığını bile okuyamaz (kural). → Aşama 7'de `game_catalog` ile çözüldü (bkz. I).
+- **H8. Android:** oyun/paket servisi Aşama 6'da yoktu → Aşama 7'de eklendi; Android Firebase bağlantısı gerçek/emülatörle denenmedi.
+
+## I. Aşama 7 (Oyun Merkezi): bilinen sınırlar
+Kural değişiklikleri geriye dönük uyumludur (271 eski test aynen geçer; +11 yeni = 282).
+- **I1. Vitrin ayrı koleksiyonda.** `game_catalog/{slug}`: giriş yapmış herkes `enabled==true` belgeleri okur (başlık, kısa açıklama, kademe); **soru içeriği yoktur** (kural `questions` alanını reddeder). Asıl içerik `games/{paket}` yalnızca Premium'a açıktır. Kilitli paketin içeriği, istemci değiştirilse bile okunamaz (testli).
+- **I2. Yerleşik 5 ücretsiz mod** (`truth_or_dare, know_me, confessions, flags, first_impression`) kural içinde sabit kimliklerdir: `games` belgesi seed edilmeden çalışır, **yönetici tarafından kapatılamaz/gizlenemez**. Kapatmak için kural/istemci sürümü gerekir.
+- **I3. Firestore yerleşik paket ipucunu GİZLEYEMEZ**, yalnızca geçersiz kılar veya yeni paket ekler (sorgu yalnız etkin belgeleri döndürür). Yeni (yalnız Firestore) paket devre dışı bırakılınca vitrinden kalkar.
+- **I4. Konuk kimliği.** Cevap belge kimliği = konuğun anonim oturum UID'sidir; sahibin istemcisi teknik olarak görebilir ama arayüzde/hikâye kartında **gösterilmez** (testli). Yeni anonim oturum açan biri "kişi başı tek yanıt" kuralını aşabilir (B-2 sınıfı).
+- **I5. Sahip durumu.** Kurallar cevap oluştururken sahibin dondurulmuş/askıda olduğunu denetlemez (rule içinde ek `get` maliyeti/döngüsü); kapalı oturum istemci aramasıyla "kullanılamaz" gösterilir. Var olmayan/kapalı/silinmiş oturum izin hatasıyla aynıdır; ayrım yapılamaz (bilgi sızdırmamak için de iyidir).
+- **I6. Filtreler istemcidedir.** İstem/yanıt içerik filtresi (küfür, bağlantı, iletişim bilgisi) atlatılabilir; kural yalnızca uzunluk/şekil denetler.
+- **I7. Paket içeriği biçimi.** Premium paket soruları "TR ‖ EN" tek dizgedir. İçe aktarma **elle**dir (`firebase/seed/games.premium.json` → Console); yönetici arayüzü Aşama 8'dedir.
+- **I8. Android'de konuk cevaplama YOKTUR** (tasarım kararı, Aşama 4'ten beri): Android yalnızca sahip tarafıdır (oyun başlat, bağlantı paylaş, cevapları oku/sil/kapat, hikâye kartı). Anonim cevap web bağlantısıyla verilir. Android↔Firebase gerçek/emülatörle denenmedi.
+- **I9. Oturum kimliği** 20 karakterli rastgele dizgidir; bağlantıyı bilen kapalı olmayan oturuma cevap yazabilir (tasarım; spam sınırı yok, B-sınıfı).
 

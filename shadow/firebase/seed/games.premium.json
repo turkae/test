@@ -1,0 +1,65 @@
+{
+ "_comment": "Admin (Console / Aşama 8 paneli) ile içe aktarılır. games/* = İÇERİK (yalnızca Premium okur); game_catalog/* = VİTRİN (herkes okur). Soru biçimi: 'TR ‖ EN'.",
+ "games": {
+  "vip_deep": {
+   "slug": "vip_deep",
+   "kind": "pack",
+   "titleTr": "VIP Derin Sorular",
+   "titleEn": "VIP Deep Questions",
+   "tier": "premium",
+   "enabled": true,
+   "order": 10,
+   "questions": [
+    "Hayatında bir şeyi değiştirebilseydin ne olurdu? ‖ If you could change one thing in your life, what would it be?",
+    "Seni en çok ne korkutuyor? ‖ What scares you the most?",
+    "Bir gün sonra her şey bitecek olsa ne yapardın? ‖ If everything ended in a day, what would you do?",
+    "En son ne zaman içten ağladın? ‖ When did you last cry sincerely?",
+    "Bana asla söylemediğin bir şey var mı? ‖ Is there something you never told me?",
+    "Beni hangi anda en çok takdir ettin? ‖ When did you admire me the most?",
+    "Hayatındaki en önemli insan kim ve neden? ‖ Who is the most important person in your life and why?",
+    "Geçmişe bir mesaj gönderebilseydin ne yazardın? ‖ If you could send a message to your past, what would you write?"
+   ]
+  },
+  "vip_fun": {
+   "slug": "vip_fun",
+   "kind": "pack",
+   "titleTr": "VIP Eğlence & Cesaret",
+   "titleEn": "VIP Fun & Dares",
+   "tier": "premium",
+   "enabled": true,
+   "order": 11,
+   "questions": [
+    "Bir saat boyunca sadece şarkıyla konuş. ‖ Speak only in song lyrics for an hour.",
+    "En komik fotoğrafını paylaşmaya cesaret eder misin? ‖ Dare to share your funniest photo?",
+    "Bir arkadaşına abartılı bir iltifat gönder. ‖ Send a friend an over-the-top compliment.",
+    "Üç dakika boyunca komik bir ses taklidi yap. ‖ Do a funny voice impression for three minutes.",
+    "En garip yeteneğini anlat. ‖ Describe your weirdest talent.",
+    "Bugün kimsenin beklemediği bir şey yap. ‖ Do something unexpected today."
+   ]
+  }
+ },
+ "game_catalog": {
+  "vip_deep": {
+   "slug": "vip_deep",
+   "kind": "pack",
+   "titleTr": "VIP Derin Sorular",
+   "titleEn": "VIP Deep Questions",
+   "descTr": "Daha derin ve düşündüren özel soru paketi.",
+   "descEn": "A deeper, more thoughtful premium question pack.",
+   "tier": "premium",
+   "enabled": true,
+   "order": 10
+  },
+  "vip_fun": {
+   "slug": "vip_fun",
+   "kind": "pack",
+   "titleTr": "VIP Eğlence & Cesaret",
+   "titleEn": "VIP Fun & Dares",
+   "descTr": "Eğlenceli ve cesur görevlerden oluşan özel paket.",
+   "descEn": "A premium pack of fun and daring tasks.",
+   "tier": "premium",
+   "enabled": true,
+   "order": 11
+  }
+ }
+}

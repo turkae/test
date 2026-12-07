@@ -78,7 +78,7 @@ private fun statusText(s: AccountStatus): String? = when (s) {
 }
 
 @Composable
-fun ProfileScreen(account: Account, onSettings: () -> Unit, onInbox: () -> Unit, onVisitors: () -> Unit, onPremium: () -> Unit, onLogout: () -> Unit, vm: AccountActionsViewModel = hiltViewModel()) {
+fun ProfileScreen(account: Account, onSettings: () -> Unit, onInbox: () -> Unit, onVisitors: () -> Unit, onPremium: () -> Unit, onGames: () -> Unit, onLogout: () -> Unit, vm: AccountActionsViewModel = hiltViewModel()) {
     val st by vm.state.collectAsStateWithLifecycle()
     var editing by remember { mutableStateOf(false) }
     // Ekrandan çıkınca eski sonuç/hata görünmesin.
@@ -118,6 +118,7 @@ fun ProfileScreen(account: Account, onSettings: () -> Unit, onInbox: () -> Unit,
         if (!editing) {
             PrimaryButton(stringResource(R.string.inbox_open), onInbox)
             OutlinedButton(onClick = onVisitors, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.visitors_title)) }
+            OutlinedButton(onClick = onGames, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.nav_games)) }
             OutlinedButton(onClick = onPremium, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.premium_title)) }
             OutlinedButton(onClick = { vm.clear(); editing = true }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.profile_edit)) }
             if (st.done == ActionDone.SAVED) Text(stringResource(R.string.common_saved), color = MaterialTheme.colorScheme.tertiary)

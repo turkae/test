@@ -10,15 +10,13 @@ NEXUS dosyalarına ve iş akışına dokunulmaz.
 | `firebase/` | Firestore kuralları, indeksler, Hosting yapılandırması, kural testleri (Emulator) |
 | `docs/` | Mimari, kurulum, güvenlik, aşama planı |
 
-## Durum: AŞAMA 6 (Premium sistem ve geliştirme modu)
+## Durum: AŞAMA 7 (Oyun Merkezi)
 
-Aşama 6: Premium, platform genelinde **tek yetki katmanı** altında birleşti. Gerçek yetki `firestore.rules` `isPremium(uid)`'dir
-(aktif hesap + yönetici entitlement'ı VEYA yalnızca `environment=development` iken `premiumDevMode`); web ve Android istemcileri
-aynı mantığı yansıtıp yalnızca arayüzü kilitler/açar. Kullanıcı entitlement'ı veya `admin_settings/public`'i yazamaz (testli).
-Eklenenler (web + Android): gönderen ipuçları (mesaj detayı), Premium temalar, gelen kutusu durum/cihaz/kaynak filtreleri + Premium
-rozeti, "Premium Özellikler" ekranı, "Kim baktı?" kilidiyle tam uyum; Aşama 7 için oyun/paket kilit altyapısı (web servis + testler).
-**Ödeme veya sahte ödeme yoktur.** Firestore kuralları **değişmedi** (271 test aynen geçer).
-Test sonuçları: [TEST_REPORT_STAGE6](docs/TEST_REPORT_STAGE6.md).
+Aşama 7: Doğruluk mu Cesaret mi?, Beni Ne Kadar Tanıyorsun?, İtiraf Kutusu, Red/Green Flag ve İlk İzlenim / 3 Kelime modları ile
+Premium VIP soru paketleri (web + Android sahip tarafı). Premium olmayan kullanıcı kilitli paketlerin **vitrin bilgisini** (başlık, kısa açıklama,
+kilit rozeti) görür ve dokununca "Premium Özellikler"e gider; paket **içeriği** `firestore.rules` ile yalnızca Premium'a açıktır.
+Anonim cevap web bağlantısıyla (`/g/{id}`) verilir; sahip cevapları görür ve 1080×1920 hikâye kartı paylaşır. Android'de konuk cevaplama yoktur.
+Kurallar geriye dönük uyumlu genişletildi (282 test). Test sonuçları: [TEST_REPORT_STAGE7](docs/TEST_REPORT_STAGE7.md). Önceki: Aşama 6 Premium katmanı ([rapor](docs/TEST_REPORT_STAGE6.md)).
 
 ### Aşama 5 (ziyaretçi analitiği — "Kim baktı?")
 

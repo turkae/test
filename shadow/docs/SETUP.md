@@ -57,3 +57,10 @@ Premium'u **yalnızca yönetici** açar (kullanıcı kendini yükseltemez; ödem
   **Üretim projesinde `environment=production` olmalıdır;** orada `premiumDevMode` hiçbir yetki vermez.
 Premium durumu uygulamada "Premium Özellikler" ekranında görünür (kaynak: yönetici / geliştirme modu).
 
+### Oyun Merkezi (Aşama 7)
+- Yerleşik 5 ücretsiz mod ek veri gerektirmez. Kuralları ve indeksleri dağıtın (`firebase deploy --only firestore`).
+- Premium paketler için `firebase/seed/games.premium.json` içindeki `games` ve `game_catalog` belgelerini Console'dan (veya Aşama 8 paneliyle) içe aktarın; kullanıcılar yazamaz.
+- Vitrin kilidi/ücretsiz akış Premium olmayan hesapla, paket akışı Premium (entitlement veya yalnızca geliştirme projesinde dev modu) ile denenir.
+- Android'in yerleşik oyun kataloğu web JSON'undan üretilir: `cd web && node scripts/androidCatalog.mjs` (web testi güncelliğini doğrular).
+- Oyun bağlantısı `PUBLIC_BASE_URL/g/{oturumId}` biçimindedir; konuk cevabı yalnızca web'dedir.
+

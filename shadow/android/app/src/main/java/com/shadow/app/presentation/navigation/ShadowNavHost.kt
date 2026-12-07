@@ -26,6 +26,8 @@ import com.shadow.app.presentation.inbox.InboxScreen
 import com.shadow.app.presentation.inbox.InboxViewModel
 import com.shadow.app.presentation.inbox.MessageDetailScreen
 import com.shadow.app.presentation.premium.PremiumScreen
+import com.shadow.app.presentation.games.GameSessionScreen
+import com.shadow.app.presentation.games.GamesScreen
 import com.shadow.app.presentation.visitors.VisitorsScreen
 import com.shadow.app.presentation.profile.ProfileScreen
 import com.shadow.app.presentation.profile.SettingsScreen
@@ -40,6 +42,9 @@ object Routes {
     const val INBOX = "inbox"
     const val VISITORS = "visitors"
     const val PREMIUM = "premium"
+    const val GAMES = "games"
+    const val GAME = "game/{id}"
+    fun game(id: String) = "game/$id"
     const val MESSAGE = "message/{id}"
     fun message(id: String) = "message/$id"
 }
@@ -77,9 +82,13 @@ private fun MainNav(account: Account, onLogout: () -> Unit) {
     val inbox: InboxViewModel = hiltViewModel()
     LaunchedEffect(account.uid, account.premium) { inbox.start(account.uid, account.premium) }
     NavHost(navController = nav, startDestination = Routes.PROFILE) {
-        composable(Routes.PROFILE) { ProfileScreen(account, onSettings = { nav.navigate(Routes.SETTINGS) }, onInbox = { nav.navigate(Routes.INBOX) }, onVisitors = { nav.navigate(Routes.VISITORS) }, onPremium = { nav.navigate(Routes.PREMIUM) }, onLogout = onLogout) }
+        composable(Routes.PROFILE) { ProfileScreen(account, onSettings = { nav.navigate(Routes.SETTINGS) }, onInbox = { nav.navigate(Routes.INBOX) }, onVisitors = { nav.navigate(Routes.VISITORS) }, onPremium = { nav.navigate(Routes.PREMIUM) }, onGames = { nav.navigate(Routes.GAMES) }, onLogout = onLogout) }
         composable(Routes.SETTINGS) { SettingsScreen(account, onBack = { nav.popBackStack() }) }
         composable(Routes.PREMIUM) { PremiumScreen(account, onBack = { nav.popBackStack() }) }
+        composable(Routes.GAMES) { GamesScreen(account, onBack = { nav.popBackStack() }, onPremium = { nav.navigate(Routes.PREMIUM) }, onOpenSession = { nav.navigate(Routes.game(it)) }) }
+        composable(Routes.GAME, arguments = listOf(navArgument("id") { type = NavType.StringType })) { entry ->
+            GameSessionScreen(account, entry.arguments?.getString("id").orEmpty(), onBack = { nav.popBackStack() })
+        }
         composable(Routes.VISITORS) { VisitorsScreen(account, onBack = { nav.popBackStack() }, onPremium = { nav.navigate(Routes.PREMIUM) }) }
         composable(Routes.INBOX) { InboxScreen(account, inbox, onOpen = { nav.navigate(Routes.message(it)) }, onBack = { nav.popBackStack() }, onPremium = { nav.navigate(Routes.PREMIUM) }) }
         composable(Routes.MESSAGE, arguments = listOf(navArgument("id") { type = NavType.StringType })) { entry ->

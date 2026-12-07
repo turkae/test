@@ -168,9 +168,13 @@ Premium oyun/soru paketi okuma ve oturum açma, `p_*` temalar. Sınırsız eriş
 **G/L:** admin; diğerleri yalnızca `enabled` ve (`free` veya Premium). **İstemci sorgusu `where('enabled','==',true)` ve `where('tier','==',…)` içermelidir.**
 **C/U:** admin (audit'li). **D:** yasak (`enabled=false`).
 
+### `game_catalog/{slug}` (Aşama 7 — herkese açık vitrin)
+`slug, kind, titleTr, titleEn, descTr(≤200), descEn, tier, enabled, order, updatedAt, auditId`. **`questions` YOKTUR.** **G/L:** admin veya giriş yapmış kullanıcı (`enabled==true`; sorgu `where('enabled','==',true)` içermeli). **C/U:** admin (audit'li). **D:** yasak.
+Örnek veri: `firebase/seed/games.premium.json` (`games` + `game_catalog`: `vip_deep`, `vip_fun`).
+
 ### `game_sessions/{id}` ve `game_sessions/{id}/answers/{guestUid}`
-Oturum: `ownerUid`, `gameId`, `status` (`open`→`closed`), `createdAt`. **C:** kayıtlı aktif sahip; Premium oyun için Premium. **G:** giriş yapmış herkes (açık oturum; id tahmin edilemez) / kapalı için sahip. **L:** sahip (sorguda `ownerUid`), admin. **U:** sahip (yalnızca kapatma). **D:** sahip.
-Cevap: `guestUid`, `text`(≤300), `createdAt`. **C:** açık oturuma, kendi UID'siyle, sahip değil. **G/L:** konuk (kendi), oturum sahibi, admin. **U:** yasak. **D:** konuk, oturum sahibi.
+Oturum: `ownerUid`, `gameId`, `status` (`open`→`closed`), `createdAt`, isteğe bağlı `prompt` (1–200). `gameId` yerleşik 5 ücretsiz moddan biri VEYA etkin `games` belgesi (Premium kademe için Premium). **C:** kayıtlı aktif sahip; Premium oyun için Premium. **G:** giriş yapmış herkes (açık oturum; id tahmin edilemez) / kapalı için sahip. **L:** sahip (sorguda `ownerUid`), admin. **U:** sahip (yalnızca kapatma). **D:** sahip.
+Cevap: `guestUid`, `text`(≤300), `createdAt`, isteğe bağlı `choice` (`truth|dare|red|green`). **C:** açık oturuma, kendi UID'siyle, sahip değil. **G/L:** konuk (kendi), oturum sahibi, admin. **U:** yasak. **D:** konuk, oturum sahibi.
 
 ### `notifications/{id}`
 `uid`, `type` (`system|moderation|premium`), `title`, `body`, `read`, `createdAt`, `auditId`. **C:** yalnızca admin (audit'li); kullanıcılar **sahte bildirim oluşturamaz**. **G/L:** sahip, admin. **U:** sahip (yalnızca `read`). **D:** sahip.

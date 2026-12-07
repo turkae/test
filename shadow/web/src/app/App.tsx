@@ -7,6 +7,8 @@ import { Landing } from "./pages/Landing";
 import { ForgotPage, LoginPage, RegisterPage } from "./pages/AuthPages";
 import { MePage } from "./pages/MePage";
 import { InboxPage } from "./pages/InboxPage";
+import { GamesPage } from "./pages/GamesPage";
+import { GuestGamePage } from "./pages/GuestGamePage";
 import { PremiumPage } from "./pages/PremiumPage";
 import { VisitorsPage } from "./pages/VisitorsPage";
 import { SettingsPage } from "./pages/SettingsPage";
@@ -30,6 +32,8 @@ export function App() {
           <Route path="/app/forgot" element={<ForgotPage />} />
           <Route path="/app/me" element={<MePage />} />
           <Route path="/app/inbox" element={<InboxPage />} />
+          <Route path="/app/games" element={<GamesPage />} />
+          <Route path="/g/:sessionId" element={<GuestGamePage />} />
           <Route path="/app/premium" element={<PremiumPage />} />
           <Route path="/app/visitors" element={<VisitorsPage />} />
           <Route path="/app/settings" element={<SettingsPage />} />
