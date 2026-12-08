@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { HomeTop } from "../components/HomeTop";
-import { getNotify, setNotify } from "../ngl/local";
+import { getHiddenWords, getLinkFilter, getNotify, isFiltered, setNotify } from "../ngl/local";
 import { ngl } from "../ngl/strings";
+import { ago } from "../ngl/time";
 import { useInbox } from "../inbox/InboxContext";
 import { Link, Navigate } from "react-router-dom";
 import type { Deps } from "../../shared/auth/accountService";
@@ -55,11 +56,16 @@ function Inbox({ deps, account }: { deps: Deps; account: Account }) {
     return subscribeSenderHints(deps, uid, setHints, () => setHintsLocked(true), () => {});
   }, [deps, uid, account.premium]);
 
-  const shown = useMemo(() => (msgs ?? []).filter((m) => (tab === "inbox" ? !m.archived : tab === "favorites" ? m.favorite : m.archived))
+  // Gizli kelime / bağlantı filtresi (cihaz tercihi): eşleşen mesajlar listede görünmez.
+  const hiddenWords = useMemo(() => getHiddenWords(), []);
+  const linkFilter = useMemo(() => getLinkFilter(), []);
+  const visible = useMemo(() => (msgs ?? []).filter((m) => !isFiltered(m.body, hiddenWords, linkFilter)), [msgs, hiddenWords, linkFilter]);
+  const hiddenCount = (msgs?.length ?? 0) - visible.length;
+  const shown = useMemo(() => visible.filter((m) => (tab === "inbox" ? !m.archived : tab === "favorites" ? m.favorite : m.archived))
     .filter((m) => fStatus === "all" || (fStatus === "unread" ? !m.read : !!m.reply))
     .filter((m) => fDevice === "all" || hints.get(m.id)?.deviceCat === fDevice)
-    .filter((m) => fSource === "all" || hints.get(m.id)?.source === fSource), [msgs, tab, fStatus, fDevice, fSource, hints]);
-  const unread = (msgs ?? []).filter((m) => !m.read && !m.archived).length;
+    .filter((m) => fSource === "all" || hints.get(m.id)?.source === fSource), [visible, tab, fStatus, fDevice, fSource, hints]);
+  const unread = visible.filter((m) => !m.read && !m.archived).length;
   const current = msgs?.find((m) => m.id === selected) ?? null;
 
   // Açılan mesaj okundu olarak işaretlenir (yalnızca bir kez denenir; kurallar da tek yazıma izin verir).
@@ -76,13 +82,12 @@ function Inbox({ deps, account }: { deps: Deps; account: Account }) {
       <NotifyRow />
       <div className="stack ngl-inbox">
       {msgs !== null && !loadErr && msgs.length === 0 ? <EmptyInbox /> : (
-      <section className="sh-card stack">
+      <section className="ngl-msgs stack">
         <div className="row" style={{ justifyContent: "space-between" }}>
           <h2 style={{ margin: 0 }}>{t("inbox.title")} {account.premium ? <small className="sh-badge" data-testid="premium-badge">{t("common.premiumBadge")}</small> : null}</h2>
           {unread > 0 ? <span className="sh-badge" data-testid="unread-count">{tf("inbox.unread", { n: unread })}</span> : null}
         </div>
         {account.user.status === "frozen" ? <Alert kind="info">{t("inbox.readonly")}</Alert> : null}
-        {/* Doğrulanmamış hesap da mesaj alır; yalnızca hatırlatma gösterilir (engelleyici DEĞİL). */}
         <div className="tabs" role="tablist">
           {(["inbox", "favorites", "archive"] as Tab[]).map((x) => (
             <button key={x} role="tab" aria-selected={tab === x} className={`tab${tab === x ? " on" : ""}`} onClick={() => { setTab(x); setSelected(null); }}>{t(`inbox.tab.${x}` as MessageKey)}</button>
@@ -114,26 +119,46 @@ function Inbox({ deps, account }: { deps: Deps; account: Account }) {
             <code className="link-box">{profileUrl(account.user.usernameLower)}</code>
           </div>
         ) : null}
-        <ul className="msg-list">
+        <ul className="ngl-rows">
           {shown.map((m) => (
             <li key={m.id}>
-              <button className={`msg-item${m.id === selected ? " on" : ""}${m.read ? "" : " unread"}`} data-testid="inbox-item" onClick={() => setSelected(m.id)}>
-                <span className={`envelope${m.read ? "" : " new"}`} aria-hidden="true">{m.read ? "💌" : "✉️"}</span>
-                {!m.read ? <span className="dot" aria-label={t("inbox.new")} /> : null}
-                {!m.read ? <span className="msg-new">{t("inbox.newMsg")}</span> : null}
-                <span className="msg-snippet">{m.modStatus === "removed" ? t("inbox.removed") : m.body}</span>
-                <span className="msg-meta">{m.favorite ? "★ " : ""}{m.reply ? "↩ " : ""}{m.senderBlocked ? `⛔ ${t("inbox.blocked")} · ` : ""}{fmt(m.createdAt)}</span>
+              <button type="button" className={`ngl-row${m.read ? "" : " unread"}${m.id === selected ? " on" : ""}`} data-testid="inbox-item" onClick={() => setSelected(m.id)}>
+                <span className={`ngl-env${m.read ? "" : " new"}`} aria-hidden="true"><EnvHeart /></span>
+                <span className="ngl-row-main">
+                  {!m.read ? <span className="ngl-row-new">{t("inbox.newMsg")}</span> : <span className="ngl-row-text">{m.modStatus === "removed" ? t("inbox.removed") : m.body}</span>}
+                  <small className="ngl-row-meta">{m.favorite ? "★ " : ""}{m.reply ? "↩ " : ""}{m.senderBlocked ? `⛔ ${t("inbox.blocked")} · ` : ""}{ago(m.createdAt, getLocale())}</small>
+                </span>
               </button>
             </li>
           ))}
         </ul>
+        {hiddenCount > 0 ? <p className="sh-muted ngl-pick" data-testid="hidden-count">{getLocale() === "tr" ? `${hiddenCount} mesaj filtre nedeniyle gizlendi` : `${hiddenCount} message(s) hidden by your filters`}</p> : null}
+        {msgs !== null && shown.length > 0 && !current ? <p className="sh-muted ngl-pick">{t("inbox.select")}</p> : null}
       </section>
       )}
-      {current ? <Detail key={current.id} deps={deps} account={account} m={current} hint={hints.get(current.id) ?? null} hintsLocked={hintsLocked} active={active} onDeleted={() => setSelected(null)} /> : <p className="sh-muted">{t("inbox.select")}</p>}
       </div>
+      {msgs !== null && msgs.length > 0 ? (
+        <div className="ngl-who">
+          {account.premium
+            ? <button type="button" className="ngl-who-btn" data-testid="who-sent" onClick={() => { const first = shown.find((x) => !x.read) ?? shown[0]; if (first) setSelected(first.id); }}>{ngl("whoSent")}</button>
+            : <Link to="/app/premium" className="ngl-who-btn" data-testid="who-sent">{ngl("whoSent")}</Link>}
+        </div>
+      ) : null}
+      {current ? (
+        <div className="ngl-overlay" role="dialog" aria-modal="true" aria-label={t("inbox.title")} onClick={(e) => { if (e.target === e.currentTarget) setSelected(null); }}>
+          <div className="ngl-overlay-card">
+            <button type="button" className="ngl-x" data-testid="detail-close" aria-label={t("common.cancel")} onClick={() => setSelected(null)}>✕</button>
+            <Detail key={current.id} deps={deps} account={account} m={current} hint={hints.get(current.id) ?? null} hintsLocked={hintsLocked} active={active} onDeleted={() => setSelected(null)} />
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }
+
+const EnvHeart = () => (
+  <svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M4 5h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zm0 2v.5l8 5 8-5V7zm16 10V9.9l-8 5-8-5V17z" opacity=".95" /><path fill="#fff" d="M12 16.2s-2.1-1.3-2.1-2.6a1.2 1.2 0 0 1 2.1-.8 1.2 1.2 0 0 1 2.1.8c0 1.3-2.1 2.6-2.1 2.6z" /></svg>
+);
 
 /** Bildirim anahtarı: yalnızca tarayıcı bildirim izni verilirse açılır (SHADOW açıkken yeni mesajda bildirim). */
 function NotifyRow() {
@@ -195,7 +220,7 @@ function Detail({ deps, account, m, hint, hintsLocked, active, onDeleted }: { de
   });
 
   return (
-    <section className="sh-card stack" data-testid="detail">
+    <section className="stack ngl-detail" data-testid="detail">
       <div className="sh-muted">{t("inbox.anonymous")} · {t("inbox.received")}: {fmt(m.createdAt)}</div>
       {question ? <div className="question-box"><small>{t("inbox.question")}</small><div>{question}</div></div> : null}
       <blockquote className="msg-body" data-testid="msg-body">{removed ? t("inbox.removed") : m.body}</blockquote>

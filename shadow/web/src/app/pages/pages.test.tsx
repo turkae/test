@@ -9,6 +9,7 @@ import { MePage } from "./MePage";
 import { ProfilePage } from "./ProfilePage";
 import { SettingsPage } from "./SettingsPage";
 
+vi.mock("../../shared/messages/messageService", () => ({ listBlocked: vi.fn(async () => []), unblockById: vi.fn() }));
 const svc = vi.hoisted(() => ({
   quickRegister: vi.fn(), loginWithIdentifier: vi.fn(), isSynthEmail: vi.fn(() => false), deleteAccount: vi.fn(), unfreezeAccount: vi.fn(),
   completeRegistration: vi.fn(), requestPasswordReset: vi.fn(), changeUsername: vi.fn(), freezeAccount: vi.fn(), updateSettings: vi.fn(),
@@ -113,6 +114,32 @@ describe("giriş formu", () => {
     fireEvent.change(screen.getByLabelText("Şifre / kurtarma kodu"), { target: { value: "x" } });
     fireEvent.click(screen.getByRole("button", { name: "Giriş yap" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Kullanıcı adı (e-posta) veya şifre hatalı.");
+  });
+});
+
+describe("ayarlar: NGL gruplu liste", () => {
+  it("gruplar ve satırlar görünür; bağlantıyı duraklatma profili günceller", async () => {
+    svc.updateProfile.mockResolvedValue(undefined);
+    mount(<SettingsPage />, ctx({ phase: "ready", account: account() }));
+    for (const x of ["Tercihler", "Güvenlik kontrolleri", "Daha fazla", "Gizli kelimeler", "Engellenmiş kullanıcılar", "Gelişmiş mesaj filtreleme", "Yardıma ihtiyacım var", "Güvenlik kaynakları", "Açık kaynak lisansları"]) expect(screen.getByText(x)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("switch", { name: "Bağlantımı duraklat" }));
+    await waitFor(() => expect(svc.updateProfile).toHaveBeenCalledWith(expect.anything(), "u1", { privacy: { acceptingMessages: false, trackVisits: true, allowReactions: true } }));
+  });
+  it("gizli kelime eklenir ve çıkarılır", () => {
+    localStorage.clear();
+    mount(<SettingsPage />, ctx({ phase: "ready", account: account() }));
+    fireEvent.click(screen.getByTestId("row-words"));
+    fireEvent.change(screen.getByLabelText("Gizlenecek kelime"), { target: { value: "reklam" } });
+    fireEvent.click(screen.getByRole("button", { name: "Ekle" }));
+    expect(screen.getByTestId("hidden-words")).toHaveTextContent("reklam");
+    fireEvent.click(screen.getByRole("button", { name: "reklam ✕" }));
+    expect(screen.getByTestId("hidden-words")).not.toHaveTextContent("reklam");
+  });
+  it("Komuta Merkezi kartı yalnızca admin hesabında görünür", () => {
+    const { unmount } = mount(<SettingsPage />, ctx({ phase: "ready", account: account() }));
+    expect(screen.queryByTestId("open-admin-settings")).toBeNull(); unmount();
+    mount(<SettingsPage />, ctx({ phase: "ready", account: { ...account(), premiumSource: "admin" as const } }));
+    expect(screen.getByTestId("open-admin-settings")).toBeInTheDocument();
   });
 });
 
@@ -222,6 +249,7 @@ describe("ayarlar ekranı", () => {
   it("hesap silme şifre girilmeden etkinleşmez ve yanlış şifre hatası gösterilir", async () => {
     svc.deleteAccount.mockRejectedValue(new AccountError("invalid-credentials"));
     mount(<SettingsPage />, ctx({ phase: "ready", account: account() }));
+    fireEvent.click(screen.getByTestId("row-delete"));
     const del = screen.getByRole("button", { name: "Hesabımı kalıcı olarak sil" });
     expect(del).toBeDisabled();
     fireEvent.change(screen.getByLabelText("Onay için şifreni gir"), { target: { value: "yanlis" } });
@@ -231,13 +259,16 @@ describe("ayarlar ekranı", () => {
   });
   it("askıdaki hesapta ayar değiştirme ve silme denemesi devre dışıdır", () => {
     mount(<SettingsPage />, ctx({ phase: "ready", account: account({ status: "suspended" }) }));
+    fireEvent.click(screen.getByTestId("row-username"));
     expect(screen.getByRole("button", { name: "Kullanıcı adını değiştir" })).toBeDisabled();
+    fireEvent.click(screen.getByTestId("row-freeze"));
     expect(screen.getByRole("button", { name: "Hesabı dondur" })).toBeDisabled();
-    expect(screen.queryByRole("button", { name: "Hesabımı kalıcı olarak sil" })).toBeNull();
+    expect(screen.queryByTestId("row-delete")).toBeNull();
   });
   it("kullanıcı adı çakışması ve bekleme süresi mesajları gösterilir", async () => {
     svc.changeUsername.mockRejectedValueOnce(new AccountError("username-taken")).mockRejectedValueOnce(new AccountError("cooldown"));
     mount(<SettingsPage />, ctx({ phase: "ready", account: account() }));
+    fireEvent.click(screen.getByTestId("row-username"));
     fireEvent.change(screen.getByLabelText("Kullanıcı adı"), { target: { value: "bob" } });
     fireEvent.click(screen.getByRole("button", { name: "Kullanıcı adını değiştir" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("alınmış");

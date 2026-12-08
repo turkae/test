@@ -1,5 +1,5 @@
 import {
-  collection, deleteDoc, doc, getDoc, onSnapshot, orderBy, query, serverTimestamp, setDoc, updateDoc, where, limit, writeBatch,
+  collection, deleteDoc, doc, getDoc, getDocs, onSnapshot, orderBy, query, serverTimestamp, setDoc, updateDoc, where, limit, writeBatch,
   type Timestamp,
 } from "firebase/firestore";
 import { checkMessage, MESSAGE_MAX } from "../domain/contentFilter";
@@ -168,6 +168,18 @@ export async function blockSender(deps: Deps, ownerUid: string, messageId: strin
 export async function unblockSender(deps: Deps, ownerUid: string, messageId: string): Promise<void> {
   const m = await readOwn(deps, messageId);
   try { await deleteDoc(doc(deps.db, "blocked_users", `${ownerUid}_${m.senderSession}`)); } catch (e) { throw mapMessageError(e); }
+}
+
+/** Engellenen oturumlar (kimlik YOK; yalnızca kimlik/zaman). Ayarlar'daki "Engellenmiş kullanıcılar" listesi için. */
+export interface BlockedView { id: string; at: Date | null }
+export async function listBlocked(deps: Deps, ownerUid: string): Promise<BlockedView[]> {
+  try {
+    const s = await getDocs(query(collection(deps.db, "blocked_users"), where("ownerUid", "==", ownerUid)));
+    return s.docs.map((x) => ({ id: x.id, at: (x.data() as { createdAt?: Timestamp | null }).createdAt?.toDate() ?? null })).sort((a, b) => (b.at?.getTime() ?? 0) - (a.at?.getTime() ?? 0));
+  } catch (e) { throw mapMessageError(e); }
+}
+export async function unblockById(deps: Deps, blockId: string): Promise<void> {
+  try { await deleteDoc(doc(deps.db, "blocked_users", blockId)); } catch (e) { throw mapMessageError(e); }
 }
 
 /** Şikâyet: gövde ve gönderen oturumu delil olarak kopyalanır (yalnızca yönetici okur). Mesaj başına tek rapor. */

@@ -6,6 +6,7 @@ import { useLocale } from "../../shared/i18n/useLocale";
 import { useAuth } from "../auth/AuthContext";
 import { useInbox } from "../inbox/InboxContext";
 import { ngl } from "../ngl/strings";
+import { getLocale } from "../../shared/i18n";
 
 const PersonIcon = () => <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4.2" fill="currentColor" /><path d="M3.8 21c.6-4.4 3.9-6.6 8.2-6.6s7.6 2.2 8.2 6.6z" fill="currentColor" /></svg>;
 const GearIcon = () => <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M19.4 13a7.7 7.7 0 0 0 0-2l2-1.6a.5.5 0 0 0 .1-.6l-1.9-3.3a.5.5 0 0 0-.6-.2l-2.4 1a7.5 7.5 0 0 0-1.7-1l-.4-2.5a.5.5 0 0 0-.5-.4h-3.8a.5.5 0 0 0-.5.4l-.4 2.5a7.5 7.5 0 0 0-1.7 1l-2.4-1a.5.5 0 0 0-.6.2L2.5 8.8a.5.5 0 0 0 .1.6l2 1.6a7.7 7.7 0 0 0 0 2l-2 1.6a.5.5 0 0 0-.1.6l1.9 3.3c.1.2.4.3.6.2l2.4-1c.5.4 1.1.7 1.7 1l.4 2.5c0 .2.3.4.5.4h3.8c.2 0 .5-.2.5-.4l.4-2.5c.6-.3 1.2-.6 1.7-1l2.4 1c.2.1.5 0 .6-.2l1.9-3.3a.5.5 0 0 0-.1-.6zM12 15.5A3.5 3.5 0 1 1 12 8.5a3.5 3.5 0 0 1 0 7z" /></svg>;
@@ -18,6 +19,27 @@ export function adminUrl(): string {
   return `https://${pid.replace(/^shadow-/, "shadow-admin-")}.web.app`;
 }
 
+const L = (tr: string, en: string) => (getLocale() === "tr" ? tr : en);
+
+/** "Bağlantı nasıl paylaşılır?" — kısa 3 adımlık anlatım. */
+export function HowToShare({ onClose }: { onClose: () => void }) {
+  const steps = [
+    [L("Bağlantını kopyala", "Copy your link"), L("Ana ekranda kartının altındaki “bağlantıyı kopyala”ya dokun.", "Tap “copy link” under your card on the home screen.")],
+    [L("Sosyal hesabına ekle", "Add it to your socials"), L("Instagram hikâyende bağlantı çıkartması, biyografinde ya da WhatsApp durumunda paylaş.", "Share it as an Instagram story link sticker, in your bio, or on WhatsApp status.")],
+    [L("Mesajları bekle", "Wait for messages"), L("Bağlantıya tıklayanlar sana anonim mesaj yazar; “mesajla” sekmesinde görürsün.", "People who open the link send you anonymous messages; read them in the inbox tab.")],
+  ];
+  return (
+    <div className="ngl-modal" role="presentation" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <section className="ngl-opts" role="dialog" aria-modal="true" aria-label={L("Bağlantı nasıl paylaşılır?", "How to share your link?")} data-testid="how-sheet">
+        <button type="button" className="ngl-x" aria-label={t("common.cancel")} onClick={onClose}>✕</button>
+        <h2>{L("Bağlantı nasıl paylaşılır?", "How to share your link?")}</h2>
+        <ol className="ngl-steps">{steps.map(([h, d], i) => <li key={i}><b>{i + 1}</b><span><strong>{h}</strong><small>{d}</small></span></li>)}</ol>
+        <button type="button" className="ngl-cta grad" onClick={onClose}>{L("Anladım", "Got it")}</button>
+      </section>
+    </div>
+  );
+}
+
 /** NGL tarzı üst çubuk: sol profil, ortada "paylaş | mesajla" başlıkları, sağda ayarlar menüsü. */
 export function HomeTop({ tab }: { tab: "share" | "inbox" }) {
   const { deps, account } = useAuth();
@@ -26,6 +48,8 @@ export function HomeTop({ tab }: { tab: "share" | "inbox" }) {
   const nav = useNavigate();
   const loc = useLocation();
   const [open, setOpen] = useState(false);
+  const [how, setHow] = useState(false);
+  const isAdmin = account?.premiumSource === "admin";
   useEffect(() => setOpen(false), [loc.pathname]);
   return (
     <header className="ngl-top">
@@ -38,17 +62,33 @@ export function HomeTop({ tab }: { tab: "share" | "inbox" }) {
       </nav>
       <button type="button" className="ngl-round" aria-expanded={open} aria-label={t("nav.more")} onClick={() => setOpen((v) => !v)}><GearIcon /></button>
       {open ? (
-        <nav className="menu-sheet" aria-label="main">
-          <Link to="/app/profile">{t("nav.profile")}</Link>
-          <Link to="/app/visitors">{t("nav.visitors")}</Link>
-          <Link to="/app/games">{t("nav.games")}</Link>
-          {account?.premiumSource === "admin" ? <a href={adminUrl()} data-testid="open-admin">🛰️ Komuta Merkezi (Süper Admin)</a> : null}
-          <Link to="/app/premium">{t("nav.premium")}</Link>
-          <Link to="/app/settings">{t("nav.settings")}</Link>
-          <button type="button" className="menu-btn" onClick={() => setLocale(locale === "tr" ? "en" : "tr")}>{locale === "tr" ? "English" : "Türkçe"}</button>
-          <button type="button" className="menu-btn" onClick={async () => { if (deps) await logout(deps); setOpen(false); nav("/"); }}>{t("common.logout")}</button>
-        </nav>
+        <div className="ngl-modal" role="presentation" onClick={(e) => { if (e.target === e.currentTarget) setOpen(false); }}>
+          <nav className="ngl-opts" role="dialog" aria-modal="true" aria-label={L("Seçenekler", "Options")} data-testid="options-sheet">
+            <button type="button" className="ngl-x" aria-label={t("common.cancel")} onClick={() => setOpen(false)}>✕</button>
+            <h2>{L("Seçenekler", "Options")}</h2>
+            {isAdmin ? (
+              <a className="ngl-cmd" href={adminUrl()} data-testid="open-admin">
+                <span className="ngl-cmd-ic" aria-hidden="true">🛰️</span>
+                <span><strong>{L("Komuta Merkezi", "Command Center")}</strong><small>{L("Süper Admin · canlı mesaj akışı ve yönetim", "Super Admin · live feed & management")}</small></span>
+                <span className="ngl-cmd-go" aria-hidden="true">›</span>
+              </a>
+            ) : null}
+            <div className="ngl-opt-group">
+              <button type="button" className="ngl-opt-row" data-testid="how-share" onClick={() => { setOpen(false); setHow(true); }}><span>{L("Bağlantı nasıl paylaşılır?", "How to share your link?")}</span><i>›</i></button>
+              <Link className="ngl-opt-row" to="/app/profile"><span>{t("nav.profile")}</span><i>›</i></Link>
+              <Link className="ngl-opt-row" to="/app/visitors"><span>{t("nav.visitors")}</span><i>›</i></Link>
+              <Link className="ngl-opt-row" to="/app/games"><span>{t("nav.games")}</span><i>›</i></Link>
+              <Link className="ngl-opt-row" to="/app/premium"><span>{t("nav.premium")}</span><i>›</i></Link>
+              <Link className="ngl-opt-row" to="/app/settings" data-testid="open-settings"><span>{t("nav.settings")}</span><i>›</i></Link>
+            </div>
+            <div className="ngl-opt-group">
+              <button type="button" className="ngl-opt-row" onClick={() => setLocale(locale === "tr" ? "en" : "tr")}><span>{locale === "tr" ? "English" : "Türkçe"}</span><i>›</i></button>
+              <button type="button" className="ngl-opt-row out" onClick={async () => { if (deps) await logout(deps); setOpen(false); nav("/"); }}><span>{t("common.logout")}</span></button>
+            </div>
+          </nav>
+        </div>
       ) : null}
+      {how ? <HowToShare onClose={() => setHow(false)} /> : null}
     </header>
   );
 }

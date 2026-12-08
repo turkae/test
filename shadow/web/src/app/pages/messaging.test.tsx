@@ -112,6 +112,29 @@ function mountInbox(a = account(), hintsApi?: { data?: Map<string, unknown>; loc
   return { push: (m: MessageView[]) => act(() => push(m)) };
 }
 
+describe("NGL gelen kutusu satırları", () => {
+  beforeEach(() => localStorage.clear());
+  it("okunmamış satır 'Yeni ileti!' gösterir, okunmuş satır metin ve göreli zaman; kim gönderdi düğmesi Premium'a gider", async () => {
+    const { push } = mountInbox();
+    await push([M({ id: "a", read: false, createdAt: new Date(Date.now() - 5 * 3600_000) }), M({ id: "b", body: "merhaba dünya", read: true, createdAt: new Date(Date.now() - 2 * 86_400_000) })]);
+    const rows = screen.getAllByTestId("inbox-item");
+    expect(rows[0]).toHaveTextContent("Yeni ileti!"); expect(rows[0]).toHaveTextContent("5 saat önce");
+    expect(rows[1]).toHaveTextContent("merhaba dünya"); expect(rows[1]).toHaveTextContent("2 gün önce");
+    expect(screen.getByTestId("who-sent")).toHaveAttribute("href", "/app/premium");
+  });
+  it("gizli kelime ve bağlantı filtresi eşleşen mesajı listeden gizler; ayrıntı kapatılabilir", async () => {
+    localStorage.setItem("shadow.hiddenWords", JSON.stringify(["Reklam"])); localStorage.setItem("shadow.filterLinks", "1");
+    const { push } = mountInbox();
+    await push([M({ id: "a", body: "ucuz reklam burada" }), M({ id: "b", body: "bak www.spam.com" }), M({ id: "c", body: "selam" })]);
+    expect(screen.getAllByTestId("inbox-item")).toHaveLength(1);
+    expect(screen.getByTestId("hidden-count")).toHaveTextContent("2 mesaj");
+    fireEvent.click(screen.getByTestId("inbox-item"));
+    expect(screen.getByTestId("detail")).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("detail-close"));
+    expect(screen.queryByTestId("detail")).toBeNull();
+  });
+});
+
 describe("ziyaret kaydı (profil sayfası)", () => {
   it("görünür profilde yalnızca kaba kategorilerle çağrılır; kapalı/yok profilde ÇAĞRILMAZ", async () => {
     acct.resolveProfile.mockResolvedValue(profile());

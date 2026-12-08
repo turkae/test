@@ -28,7 +28,7 @@ import { NotFound } from "./pages/NotFound";
 export function screenMode(path: string): "splash" | "dark" | "light" | "plain" {
   if (path === "/") return "splash";
   if (/^\/app\/(register|login|forgot)\/?$/.test(path)) return "dark";
-  if (/^\/app\/(me|inbox|profile)\/?$/.test(path) || /^\/u\/[^/]+\/?$/.test(path) || /^\/[^/]+\/?$/.test(path)) return "light";
+  if (/^\/app\/(me|inbox|profile|settings)\/?$/.test(path) || /^\/u\/[^/]+\/?$/.test(path) || /^\/[^/]+\/?$/.test(path)) return "light";
   return "plain";
 }
 

@@ -25,6 +25,7 @@ const D = {
   locked: { tr: "Premium'a özel kart", en: "Premium-only card" },
   unlock: { tr: "Kilidi aç", en: "Unlock" },
   editCard: { tr: "Kartı düzenle", en: "Edit card" },
+  whoSent: { tr: "Bunları kim gönderdi? 👀", en: "Who sent these? 👀" },
   cardStyle: { tr: "Kart tasarımı", en: "Card style" },
   reset: { tr: "Sıfırla", en: "Reset" },
   notifyTitle: { tr: "Bildirimleri aç", en: "Turn on notifications" },
