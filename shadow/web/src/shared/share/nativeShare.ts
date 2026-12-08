@@ -13,6 +13,8 @@ export interface ShadowAndroidBridge {
   /** PNG (base64) paylaşımı: yanıt kartı. */
   shareImage(base64Png: string, text: string): void;
   copy(text: string): void;
+  /** Instagram Hikâye düzenleyicisini DOĞRUDAN açar: kart çıkartma (PNG base64), iki renkli arka plan; bağlantı panoya kopyalanır. */
+  shareStoryToInstagram?(base64Png: string, url: string, topColor: string, bottomColor: string): void;
 }
 declare global { interface Window { ShadowAndroid?: ShadowAndroidBridge } }
 
@@ -67,4 +69,14 @@ export async function blobToBase64(blob: Blob): Promise<string> {
     r.onerror = () => rej(r.error);
     r.readAsDataURL(blob);
   });
+}
+
+/** Instagram Hikâye'ye kartı çıkartma olarak ekler (Android: doğrudan düzenleyici; web: sistem paylaşımı/indirme). Bağlantı her durumda panoya kopyalanır. */
+export async function shareStoryToInstagram(png: Blob, url: string, from: string, to: string): Promise<"native" | "fallback" | "failed"> {
+  await copyText(url);
+  const b = androidBridge();
+  if (b?.shareStoryToInstagram) {
+    try { b.shareStoryToInstagram(await blobToBase64(png), url, from, to); return "native"; } catch { /* düş */ }
+  }
+  return "fallback";
 }

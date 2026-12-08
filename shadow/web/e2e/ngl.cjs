@@ -80,6 +80,16 @@ async function register(page, u, avatarIdx = 0) {
   });
   await step("B farklı bilgilerle kaydolur", async () => { await register(pb, B, 3); });
 
+  await step("Paylaş!: platform hapı + 4 adımlı Instagram rehberi + son adımda paylaş düğmesi", async () => {
+    await pa.goto(pa.url().replace(/\/app\/.*/, "/app/me")); await pa.waitForTimeout(800);
+    await shot(pa, "E4c-share-home");
+    await pa.getByTestId("share-btn").click();
+    await pa.getByTestId("share-guide").waitFor(); await shot(pa, "E4d-guide1");
+    for (let i = 0; i < 3; i++) { await pa.getByTestId("guide-next").click(); if (i === 1) await shot(pa, "E4e-guide3"); }
+    await shot(pa, "E4f-guide4");
+    if (!(await pa.getByTestId("guide-go").isVisible())) throw new Error("son adımda paylaş düğmesi yok");
+    await pa.keyboard.press("Escape"); await pa.mouse.click(5, 5);
+  });
   await step("misafir A'nın kart bağlantısından yazar; mesaj YALNIZCA A'ya düşer", async () => {
     await guest.goto(`${BASE}/u/${A.user}?c=tbh`);
     await guest.getByLabel("Mesajın").fill("selam ali, bu bir test mesajıdır");
@@ -150,6 +160,6 @@ async function register(page, u, avatarIdx = 0) {
   });
 
   await browser.close(); server.kill();
-  console.log(`\nNGL E2E: ${results.length}/12 başarılı`);
+  console.log(`\nNGL E2E: ${results.length}/13 başarılı`);
   process.exit(results.length === 12 ? 0 : 1);
 })();

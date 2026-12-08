@@ -173,3 +173,36 @@ export async function renderNglCard(i: NglCardInput): Promise<Blob> {
   drawNglCard(ctx, i);
   return new Promise((res, rej) => canvas.toBlob((b) => (b ? res(b) : rej(new Error("png-failed"))), "image/png"));
 }
+
+/** Hikâye çıkartması: avatarlı gradyan üst bant + "bana anonim mesaj gönder" gövdesi; arka plan saydam. */
+export interface StickerInput { username: string; prompt: string; from: string; to: string; avatarHue: number }
+export function drawProfileSticker(ctx: CanvasRenderingContext2D, i: StickerInput, w: number, h: number): void {
+  ctx.clearRect(0, 0, w, h);
+  const R = 70, top = 150, headH = 360;
+  ctx.save(); ctx.shadowColor = "rgba(0,0,0,.22)"; ctx.shadowBlur = 40; ctx.shadowOffsetY = 14;
+  roundRect(ctx, 40, top, w - 80, h - top - 60, R); ctx.fillStyle = "#ffffff"; ctx.fill(); ctx.restore();
+  ctx.save(); roundRect(ctx, 40, top, w - 80, h - top - 60, R); ctx.clip();
+  const g = ctx.createLinearGradient(40, top, w - 40, top + headH); g.addColorStop(0, i.from); g.addColorStop(1, i.to);
+  ctx.fillStyle = g; ctx.fillRect(40, top, w - 80, headH); ctx.restore();
+  // avatar
+  const cx = w / 2, cy = top, r = 110;
+  ctx.beginPath(); ctx.arc(cx, cy, r + 14, 0, Math.PI * 2); ctx.fillStyle = "#fff"; ctx.fill();
+  const ag = ctx.createLinearGradient(cx - r, cy - r, cx + r, cy + r); ag.addColorStop(0, `hsl(${i.avatarHue} 85% 60%)`); ag.addColorStop(1, `hsl(${(i.avatarHue + 60) % 360} 70% 28%)`);
+  ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fillStyle = ag; ctx.fill();
+  ctx.fillStyle = "rgba(8,4,15,.55)"; ctx.beginPath(); ctx.ellipse(cx, cy + 6, 52, 64, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(cx - 22, cy - 2, 9, 0, Math.PI * 2); ctx.arc(cx + 22, cy - 2, 9, 0, Math.PI * 2); ctx.fill();
+  ctx.textAlign = "center"; ctx.textBaseline = "alphabetic";
+  ctx.fillStyle = "#fff"; ctx.font = `900 92px ${FONT}`; ctx.fillText(`@${i.username}`.slice(0, 18), cx, top + 270, w - 160);
+  const m = fitText(ctx, i.prompt, w - 200, h - top - headH - 150, 70, 36, "800");
+  ctx.fillStyle = "#0f1115"; ctx.font = `800 ${m.size}px ${FONT}`;
+  const bodyH = h - top - 60 - headH; const mh = m.lines.length * m.size * 1.2;
+  m.lines.forEach((l, n) => ctx.fillText(l, cx, top + headH + (bodyH - mh) / 2 + m.size + n * m.size * 1.2 - 6));
+}
+export async function renderProfileSticker(i: StickerInput): Promise<Blob> {
+  const canvas = document.createElement("canvas");
+  canvas.width = 900; canvas.height = 820;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("canvas-unsupported");
+  drawProfileSticker(ctx, i, 900, 820);
+  return new Promise((res, rej) => canvas.toBlob((b) => (b ? res(b) : rej(new Error("png-failed"))), "image/png"));
+}

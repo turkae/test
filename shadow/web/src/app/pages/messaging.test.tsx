@@ -216,7 +216,7 @@ describe("gelen kutusu", () => {
     fireEvent.click(screen.getByTestId("inbox-item"));
     expect(screen.getByTestId("msg-card")).toHaveTextContent("bana anonim olarak mesajlar gönder!");
     expect(screen.getByTestId("msg-body").textContent).toBe("gövde a");
-    expect(screen.getAllByRole("radio").map((r) => r.getAttribute("aria-label"))).toEqual(["Instagram", "Snapchat", "WhatsApp", "X (eski Twitter)"]);
+    expect(screen.getAllByRole("radio").map((r) => r.getAttribute("aria-label"))).toEqual(["Instagram", "Snapchat", "WhatsApp", "X"]);
     expect(screen.getByTestId("answer")).toHaveTextContent("cevap ver");
     openOpts();
     for (const n of ["Mesajı sil", "Göndereni engelle", "Mesaj bildir"]) expect(screen.getByRole("button", { name: new RegExp(n) })).toBeInTheDocument();

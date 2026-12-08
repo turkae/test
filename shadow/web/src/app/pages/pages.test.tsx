@@ -281,3 +281,4 @@ describe("ayarlar ekranı", () => {
     await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("7 günde bir"));
   });
 });
+

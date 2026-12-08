@@ -16,6 +16,8 @@ import { dayPartOf } from "../../shared/messages/senderHints";
 import { catLabel } from "../components/catLabel";
 import { Alert, messageErrorText } from "../components/ui";
 import { getPlatform, setPlatform } from "../ngl/local";
+import { PlatformPill } from "../components/ShareGuide";
+import { PlatformIcon } from "../components/PlatformIcon";
 import { PLATFORMS, type Platform } from "../ngl/strings";
 import { profileUrl } from "./MePage";
 
@@ -28,7 +30,6 @@ export const BG_PALETTE: ReadonlyArray<readonly [string, string]> = [
   ["#dbeafe", "#93c5fd"], ["#ede0ff", "#c4a1ff"], ["#1f2937", "#0b0f19"], ["#ff5a7a", "#ff9a3c"],
 ];
 const DEFAULT_FROM = "#ee1d8f", DEFAULT_TO = "#ff8a1e";
-const ICON: Record<Platform, string> = { instagram: "◎", snapchat: "👻", whatsapp: "✆", x: "𝕏" };
 
 /** NGL mesaj ekranı: tam ekran kart + platform seçici + "cevap ver" + Seçenekler (sil / engelle / bildir). */
 export function MessageScreen({ deps, account, m, hint, hintsLocked, active, onClose }: {
@@ -87,11 +88,7 @@ export function MessageScreen({ deps, account, m, hint, hintsLocked, active, onC
       <div className="ngl-ms-inner">
         <header className="ngl-ms-top">
           <button type="button" className="ngl-round" data-testid="detail-close" aria-label={L("Geri", "Back")} onClick={onClose}>‹</button>
-          <div className="ngl-pf" role="radiogroup" aria-label={L("Platform", "Platform")}>
-            {PLATFORMS.map((o) => (
-              <button key={o.id} type="button" role="radio" aria-checked={platform === o.id} aria-label={o.label} className={`ngl-pf-b${platform === o.id ? " on" : ""}`} onClick={() => pick(o.id)}>{ICON[o.id]}</button>
-            ))}
-          </div>
+          <PlatformPill value={platform} onChange={pick} />
           <button type="button" className="ngl-round" data-testid="msg-options" aria-label={L("Seçenekler", "Options")} onClick={() => setSheet("opts")}>⚠</button>
         </header>
 
@@ -125,7 +122,7 @@ export function MessageScreen({ deps, account, m, hint, hintsLocked, active, onC
         <p className="ngl-ms-foot">{footer}</p>
         {note ? <div className="ngl-ms-note"><Alert kind={note.kind}>{note.text}</Alert></div> : null}
         <button type="button" className="ngl-answer" data-testid="answer" disabled={busy || removed} onClick={answer}>
-          <span aria-hidden="true">{ICON[platform]}</span> {L("cevap ver", "reply")}<span className="sr-only"> ({pl.label})</span>
+          <PlatformIcon id={platform} size={22} /> {L("cevap ver", "reply")}<span className="sr-only"> ({pl.label})</span>
         </button>
       </div>
 

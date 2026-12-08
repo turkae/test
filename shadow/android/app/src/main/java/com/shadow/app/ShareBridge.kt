@@ -65,6 +65,39 @@ class ShareBridge(private val activity: Activity, private val webView: WebView, 
         }
     }
 
+    /**
+     * Instagram Hikâye düzenleyicisi DOĞRUDAN açılır: kart (PNG) çıkartma olarak, iki renkli arka plan üzerinde eklenir.
+     * Bağlantı panoya kopyalanır (kullanıcı "Bağlantı" etiketine yapıştırır). Instagram yoksa sistem paylaşım menüsüne düşer.
+     * Renkler yalnızca #RRGGBB olabilir; görsel yalnızca PNG ve ≤ ~6 MB.
+     */
+    @JavascriptInterface
+    fun shareStoryToInstagram(base64Png: String?, url: String?, topColor: String?, bottomColor: String?) {
+        if (!trusted() || !UrlPolicy.isShareableLink(url, baseUrl) || base64Png.isNullOrEmpty() || base64Png.length > 8_000_000) return
+        val bytes = try { Base64.decode(base64Png, Base64.DEFAULT) } catch (_: IllegalArgumentException) { return }
+        if (bytes.size < 8 || bytes[1] != 'P'.code.toByte() || bytes[2] != 'N'.code.toByte() || bytes[3] != 'G'.code.toByte()) return
+        val hex = Regex("^#[0-9a-fA-F]{6}$")
+        val top = topColor?.takeIf { hex.matches(it) } ?: "#EE1D8F"
+        val bottom = bottomColor?.takeIf { hex.matches(it) } ?: "#FF8A1E"
+        ui {
+            copyNow(url!!)
+            val dir = File(activity.cacheDir, "shared").apply { mkdirs() }
+            val f = File(dir, "shadow-story.png").also { it.writeBytes(bytes) }
+            val uri = FileProvider.getUriForFile(activity, "${activity.packageName}.fileprovider", f)
+            val i = Intent("com.instagram.share.ADD_TO_STORY").apply {
+                setPackage("com.instagram.android")
+                type = "image/png"
+                putExtra("source_application", activity.packageName)
+                putExtra("interactive_asset_uri", uri)
+                putExtra("top_background_color", top)
+                putExtra("bottom_background_color", bottom)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            activity.grantUriPermission("com.instagram.android", uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            try { activity.startActivity(i); Toast.makeText(activity, R.string.instagram_hint, Toast.LENGTH_LONG).show() }
+            catch (_: ActivityNotFoundException) { shareImage(base64Png, "") }
+        }
+    }
+
     /** Yanıt kartı (PNG, base64) → FileProvider ile sistem paylaşım menüsü / Instagram / WhatsApp. En çok ~6 MB. */
     @JavascriptInterface
     fun shareImage(base64Png: String?, text: String?) {

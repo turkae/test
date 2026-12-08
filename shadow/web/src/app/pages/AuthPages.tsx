@@ -3,6 +3,7 @@ import { Link, Navigate, useNavigate } from "react-router-dom";
 import { completeRegistration, isEmailTaken, isUsernameTaken, loginWithIdentifier, quickRegister, requestPasswordReset, updateProfile } from "../../shared/auth/accountService";
 import { AccountError } from "../../shared/auth/errors";
 import { validateEmail, validateUsername } from "../../shared/domain/validators";
+import { PlatformIcon } from "../components/PlatformIcon";
 import { getPlatform, newRecoveryCode, setFlag, setPlatform, setRecovery } from "../ngl/local";
 import { ngl, PLATFORMS, type Platform } from "../ngl/strings";
 import { t, type MessageKey } from "../../shared/i18n";
@@ -121,7 +122,7 @@ export function RegisterPage() {
           <div className="ngl-opts" role="radiogroup" aria-label={ngl("wherePlatform")}>
             {PLATFORMS.map((o) => (
               <button key={o.id} type="button" role="radio" aria-checked={platform === o.id} className={`ngl-opt${platform === o.id ? " on" : ""}`} onClick={() => setPlatformState(o.id)}>
-                <span className="ngl-opt-ic" style={{ background: o.bg, color: o.id === "snapchat" ? "#000" : "#fff" }}>{o.mark}</span>
+                <span className="ngl-opt-ic" style={{ background: o.bg, color: o.id === "snapchat" ? "#000" : "#fff" }}><PlatformIcon id={o.id} size={22} /></span>
                 <span>{o.label}</span><i className="ngl-radio" aria-hidden="true" />
               </button>
             ))}

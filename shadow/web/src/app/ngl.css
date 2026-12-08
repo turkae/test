@@ -345,3 +345,47 @@ button.ngl-av { cursor: pointer; }
 .ngl-replysend { border: 0; background: none; color: #1877f2; font: inherit; font-weight: 800; font-size: 1.1rem; cursor: pointer; } .ngl-replysend:disabled { opacity: .4; }
 .ngl-ms-hints:has(.ngl-whochip) { background: none; padding: 0; }
 .ngl-whochip { display: block; text-align: center; border: 2px dashed rgba(15,17,21,.25); border-radius: 999px; padding: .7rem 1rem; font-weight: 800; color: inherit !important; text-decoration: none; background: rgba(255,255,255,.5); }
+
+/* ---------- Paylaş rehberi + platform hapı (NGL) ---------- */
+.ngl-rail-wrap { position: relative; }
+.ngl-pf-over { position: absolute; z-index: 5; top: .9rem; left: 50%; transform: translateX(-50%); background: rgba(255,255,255,.28); backdrop-filter: blur(6px); padding: .15rem; width: min(19rem, 80%); justify-content: space-between; }
+.ngl-pf-over .ngl-pf-b { flex: 1; width: auto; height: 2.7rem; border-radius: 999px; color: #fff; }
+.ngl-pf-over .ngl-pf-b.on { background: #fff; color: #0f1115; }
+.ngl-pf-b svg { display: block; }
+.ngl-opt-ic svg { display: block; }
+.sg-modal { align-items: center; padding: 1rem; }
+.sg-box { position: relative; background: #fff; color: #0f1115; border-radius: 28px; padding: 1.4rem 1.2rem 1.2rem; width: min(26rem, 100%); max-height: 92vh; overflow: auto; text-align: center; display: grid; gap: .8rem; }
+.sg-box h2 { margin: .2rem 1.6rem 0; font-size: 1.55rem; line-height: 1.1; font-weight: 900; }
+.sg-box .ngl-x { position: absolute; top: .7rem; right: .8rem; }
+.sg-dots { list-style: none; display: flex; gap: .6rem; justify-content: center; margin: 0; padding: 0; }
+.sg-dots button { width: 2.6rem; height: 2.6rem; border-radius: 50%; border: 0; background: #e3e6ec; font: inherit; font-weight: 900; font-size: 1.05rem; cursor: pointer; }
+.sg-dots button.on { background: #000; color: #fff; }
+.sg-title { margin: 0; font-size: 1.35rem; font-weight: 800; display: flex; gap: .4rem; align-items: center; justify-content: center; flex-wrap: wrap; }
+.sg-ic { display: inline-grid; place-items: center; }
+.sg-tag { display: inline-flex; align-items: center; gap: .25rem; border: 1.5px solid #2a7fe0; color: #2a7fe0; border-radius: 8px; padding: .1rem .45rem; font-weight: 700; }
+.sg-tag.big { font-size: 1.5rem; background: #fff; padding: .25rem .8rem; }
+.sg-shot { position: relative; height: 15rem; border-radius: 22px; overflow: hidden; background: linear-gradient(160deg, #6f8fbd, #c9b5a6 60%, #3c3f52); display: grid; place-items: center; }
+.sg-bar { position: absolute; top: .7rem; left: .7rem; right: .7rem; display: flex; gap: .4rem; align-items: center; }
+.sg-bar i { font-style: normal; width: 2.2rem; height: 2.2rem; border-radius: 50%; background: rgba(0,0,0,.4); color: #fff; display: grid; place-items: center; margin-right: auto; }
+.sg-bar b { width: 2.2rem; height: 2.2rem; border-radius: 50%; background: rgba(0,0,0,.4); color: #fff; display: grid; place-items: center; font-size: .85rem; }
+.sg-bar b.hot { outline: 2px solid #fff; }
+.sg-finger { position: absolute; top: 3.2rem; right: 5.6rem; font-size: 2rem; animation: sgtap 1.2s ease-in-out infinite; }
+@keyframes sgtap { 50% { transform: translateY(-8px); } }
+.sg-av { width: 6rem; height: 6rem; border-radius: 50%; border: 3px solid #fff; background: radial-gradient(circle at 40% 35%, #ddd, #889); margin-top: 3rem; }
+.sg-grid { display: grid; grid-template-columns: repeat(3, auto); gap: .6rem; padding: 1rem; background: linear-gradient(160deg, #7a2f1d, #4d1f14); width: 100%; height: 100%; align-content: center; justify-content: center; }
+.sg-grid span { background: #fff; border-radius: 8px; padding: .5rem .6rem; font-size: .8rem; font-weight: 800; color: #666; display: inline-flex; align-items: center; gap: .2rem; justify-content: center; }
+.sg-grid span.hot { color: #2a7fe0; outline: 3px solid rgba(255,255,255,.9); outline-offset: 3px; }
+.sg-form { background: #3a2c26; color: #fff; width: 100%; height: 100%; padding: 1rem; display: grid; align-content: center; gap: .35rem; text-align: left; }
+.sg-form u { text-decoration: none; border-bottom: 1px solid rgba(255,255,255,.4); padding-bottom: .3rem; }
+.sg-form em { font-style: normal; font-size: .8rem; color: #9ec3ff; }
+.sg-form small { opacity: .7; } .sg-form strong { text-align: center; }
+.sg-final { display: grid; gap: .6rem; justify-items: center; }
+.sg-card { width: 8.5rem; height: 5.2rem; border-radius: 16px; background: linear-gradient(#ee1d8f 55%, #fff 55%); box-shadow: 0 8px 22px rgba(0,0,0,.3); }
+.sg-arrows { color: rgba(255,255,255,.75); font-size: 1.6rem; letter-spacing: .6rem; }
+.sg-single { display: grid; place-items: center; padding: .4rem 0; }
+.sg-pi { width: 5.5rem; height: 5.5rem; border-radius: 26px; display: grid; place-items: center; color: #fff; background: #000; }
+.sg-instagram { background: linear-gradient(135deg, #f9ce34, #ee2a7b 55%, #6228d7); }
+.sg-snapchat { background: #fffc00; color: #000; } .sg-whatsapp { background: #25d366; }
+.sg-go { display: flex; align-items: center; justify-content: center; gap: .5rem; background: #000; color: #fff; border: 0; border-radius: 999px; padding: 1.1rem; font: inherit; font-weight: 900; font-size: 1.2rem; cursor: pointer; }
+.sg-go:disabled { opacity: .6; }
+.ngl-rail-wrap .ngl-card--hero .ngl-card-top { margin-top: 3.4rem; }

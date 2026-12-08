@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Navigate, useSearchParams } from "react-router-dom";
 import { unfreezeAccount, updateProfile } from "../../shared/auth/accountService";
 import type { PrivacySettings } from "../../shared/domain/types";
-import { BIO_MAX, THEMES, themeById } from "../../shared/domain/validators";
+import { AVATAR_IDS, BIO_MAX, THEMES, themeById } from "../../shared/domain/validators";
 import { t, type MessageKey } from "../../shared/i18n";
 import { getLocale } from "../../shared/i18n";
 import { useAuth } from "../auth/AuthContext";
@@ -10,11 +10,13 @@ import { CompleteRegistrationPage } from "./AuthPages";
 import { Alert, AvatarPicker, Button, Field, errorText } from "../components/ui";
 import { PROMPT_MAX, PROMPT_PRESETS, QUESTIONS } from "../../shared/domain/questions";
 import { CARDS, cardUrl, shortLink, type ShareCard } from "../../shared/domain/cards";
-import { copyText, shareInstagramStory, shareLink, shareToWhatsApp } from "../../shared/share/nativeShare";
+import { copyText, shareLink, shareStoryToInstagram, shareToWhatsApp } from "../../shared/share/nativeShare";
+import { renderProfileSticker, shareOrDownload } from "../../shared/share/storyCard";
+import { PlatformPill, ShareGuide } from "../components/ShareGuide";
 import { track } from "../track";
 import { HomeTop } from "../components/HomeTop";
 import { NglCard } from "../components/NglCard";
-import { getPlatform, setFlag } from "../ngl/local";
+import { getPlatform, setFlag, setPlatform } from "../ngl/local";
 import { ngl, stepTwo, type Platform } from "../ngl/strings";
 import { tintOf, useTint } from "../ngl/tint";
 
@@ -67,7 +69,9 @@ function ShareHome({ account, deps, refresh }: { account: Acc; deps: D; refresh:
   const [custom, setCustom] = useState(p.prompt ?? "");
   const [err, setErr] = useState<string | null>(null);
   const rail = useRef<HTMLDivElement>(null);
-  const platform: Platform = getPlatform();
+  const [platform, setPlatformState] = useState<Platform>(getPlatform());
+  const [guide, setGuide] = useState(false);
+  const pickPlatform = (pl: Platform) => { setPlatformState(pl); setPlatform(pl); };
   const card: ShareCard = CARDS[idx]!;
   const locked = card.premium && !account.premium;
   const url = cardLink(account.user.usernameLower, card.id);
@@ -129,19 +133,31 @@ function ShareHome({ account, deps, refresh }: { account: Acc; deps: D; refresh:
     const ok = await copyText(url);
     if (ok) { setCopied(true); setHint(null); setFlag("shared"); track("link_copy", "/app/me"); window.setTimeout(() => setCopied(false), 2500); } else setHint(t("play.copyFail"));
   };
-  const share = async () => {
-    if (locked) return;
-    if (platform === "whatsapp") { await shareToWhatsApp(text, url); done("whatsapp"); return; }
-    if (platform === "x") { window.open(`https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}&url=${encodeURIComponent(url)}`, "_blank", "noopener"); done("x"); return; }
-    const how = platform === "instagram" ? await shareInstagramStory(text, url) : await shareLink(text, url);
-    if (how === "copied") { setCopied(true); setHint(platform === "instagram" ? t("home.igHint") : null); }
+  // "Paylaş!": önce NGL gibi kısa rehber açılır; son düğme gerçek paylaşımı yapar.
+  const share = () => { if (!locked) setGuide(true); };
+  const go = async () => {
+    if (platform === "whatsapp") { await shareToWhatsApp(text, url); done("whatsapp"); setGuide(false); return; }
+    if (platform === "x") { window.open(`https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}&url=${encodeURIComponent(url)}`, "_blank", "noopener"); done("x"); setGuide(false); return; }
+    if (platform === "instagram") {
+      try {
+        const png = await renderProfileSticker({ username: account.user.username, prompt: idx === 0 && p.prompt?.trim() ? p.prompt.trim() : card.prompt[locale], from: tf ?? card.from, to: tt ?? card.to, avatarHue: (Math.max(0, AVATAR_IDS.indexOf(p.avatarId)) * 47 + 270) % 360 });
+        const how = await shareStoryToInstagram(png, url, tf ?? card.from, tt ?? card.to);
+        if (how === "fallback") { await shareOrDownload(png, "shadow-hikaye.png", "SHADOW"); setHint(t("home.igHint")); }
+        setCopied(true); done("instagram"); setGuide(false);
+      } catch { setHint(t("play.copyFail")); }
+      return;
+    }
+    const how = await shareLink(text, url);
+    if (how === "copied") setCopied(true);
     if (how === "failed") setHint(t("play.copyFail"));
     if (how !== "cancelled" && how !== "failed") done(platform);
+    setGuide(false);
   };
   const g = idx === 0 ? `linear-gradient(90deg,${theme.from},${theme.to})` : `linear-gradient(90deg,${card.from},${card.to})`;
   return (
     <>
       <div className="ngl-rail-wrap">
+      <PlatformPill value={platform} onChange={pickPlatform} className="ngl-pf-over" />
       <button type="button" className="ngl-arrow left" aria-label="Önceki kart" data-testid="rail-prev" disabled={idx === 0} onClick={() => step(-1)}>‹</button>
       <button type="button" className="ngl-arrow right" aria-label="Sonraki kart" data-testid="rail-next" disabled={idx === CARDS.length - 1} onClick={() => step(1)}>›</button>
       <div className="ngl-rail" ref={rail} onScroll={onScroll} data-testid="card-rail" tabIndex={0} role="region" aria-label="Kartlar" {...drag}>
@@ -185,9 +201,10 @@ function ShareHome({ account, deps, refresh }: { account: Acc; deps: D; refresh:
           ? <a className="ngl-ghost" href="/app/premium" data-testid="unlock-card">{ngl("unlock")}</a>
           : <button type="button" className={`ngl-ghost${copied ? " ok" : ""}`} data-testid="copy-link" onClick={() => void copy()} aria-live="polite">{copied ? ngl("copied") : `🔗 ${ngl("copy")}`}</button>}
         <h3>{stepTwo(platform)}</h3>
-        <button type="button" className="ngl-share" data-testid="share-btn" style={{ background: g }} disabled={locked} onClick={() => void share()}>{ngl("shareBtn")}</button>
+        <button type="button" className="ngl-share" data-testid="share-btn" style={{ background: g }} disabled={locked} onClick={share}>{ngl("shareBtn")}</button>
         {hint ? <small className="sh-muted" role="status">{hint}</small> : null}
       </section>
+      {guide ? <ShareGuide platform={platform} onClose={() => setGuide(false)} onGo={go} /> : null}
     </>
   );
 }
