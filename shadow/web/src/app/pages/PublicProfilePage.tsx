@@ -11,6 +11,8 @@ import { NglCard } from "../components/NglCard";
 import { CARDS, cardById } from "../../shared/domain/cards";
 import { getLocale } from "../../shared/i18n";
 import { ngl } from "../ngl/strings";
+import { useTint } from "../ngl/tint";
+import { themeById } from "../../shared/domain/validators";
 import { SendForm } from "../components/SendForm";
 import { track } from "../track";
 
@@ -47,6 +49,10 @@ export function PublicProfilePage() {
     void recordVisit(senderDeps, { profileUid: visited.uid, profile: visited.profile, hints, ownUid: getFirebaseAuth().currentUser?.uid ?? null });
   }, [visited, senderDeps]);
 
+  // Sahibin kart/tema renkleri ziyaretçi ekranını da boyar.
+  const pubTheme = visited ? themeById(visited.profile.themeId) : null;
+  const pubHero = card.id === "ngl";
+  useTint(pubTheme ? (pubHero ? pubTheme.from : card.from) : undefined, pubTheme ? (pubHero ? pubTheme.to : card.to) : undefined);
   if (state === "loading") return <p className="sh-muted">{t("common.loading")}</p>;
   if (state === "unconfigured") return <section className="sh-card"><h2>@{username}</h2><Alert kind="info">{t("unconfigured.body")}</Alert></section>;
   if (state.status === "notfound") return <section className="sh-card"><h2>@{username}</h2><Alert kind="info">{t("public.notFound")}</Alert></section>;
@@ -59,7 +65,7 @@ export function PublicProfilePage() {
     <div className="ngl-public">
       <header className="ngl-ptop"><Link to="/" className="ngl-pbrand">SHADOW</Link></header>
       <div data-testid="profile-head" data-theme={profile.themeId}>
-        <NglCard card={card} avatarId={profile.avatarId} prompt={hero ? (profile.prompt?.trim() ? profile.prompt.trim() : card.prompt[getLocale()]) : undefined}>
+        <NglCard card={card} theme={themeById(profile.themeId)} avatarId={profile.avatarId} prompt={hero ? (profile.prompt?.trim() ? profile.prompt.trim() : card.prompt[getLocale()]) : undefined}>
           <p className="ngl-card-user">@{name}</p>
         </NglCard>
       </div>

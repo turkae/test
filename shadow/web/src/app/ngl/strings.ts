@@ -25,6 +25,8 @@ const D = {
   locked: { tr: "Premium'a özel kart", en: "Premium-only card" },
   unlock: { tr: "Kilidi aç", en: "Unlock" },
   editCard: { tr: "Kartı düzenle", en: "Edit card" },
+  cardStyle: { tr: "Kart tasarımı", en: "Card style" },
+  reset: { tr: "Sıfırla", en: "Reset" },
   notifyTitle: { tr: "Bildirimleri aç", en: "Turn on notifications" },
   notifySub: { tr: "Yeni mesaj aldığında bildirim al", en: "Get notified when a new message arrives" },
   notifyNote: { tr: "Bildirimler yalnızca SHADOW açıkken (arka sekmede de) çalışır.", en: "Notifications work only while SHADOW is open (also in a background tab)." },

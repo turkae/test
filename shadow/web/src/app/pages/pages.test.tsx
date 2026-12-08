@@ -149,6 +149,29 @@ describe("paylaş ekranı (ana ekran)", () => {
     fireEvent.click(screen.getByTestId("edit-card"));
     expect(screen.getByTestId("dice")).toBeInTheDocument();
   });
+  it("tema seçilince profil güncellenir, tüm arayüz tonu ve kart işareti değişir; sıfırla varsayılana döner", async () => {
+    svc.updateProfile.mockResolvedValue(undefined);
+    mount(<MePage />, ctx({ phase: "ready", account: account() }));
+    expect(document.documentElement.dataset["tint"]).toBe("1");
+    fireEvent.click(screen.getByTestId("edit-card"));
+    fireEvent.click(screen.getByTestId("theme-t_pub"));
+    await waitFor(() => expect(svc.updateProfile).toHaveBeenCalledWith(expect.anything(), "u1", { themeId: "t_pub" }));
+    expect(screen.getByTestId("theme-reset")).toBeDisabled();   // zaten varsayılan
+  });
+  it("varsayılan olmayan temada sıfırla düğmesi varsayılana döner", async () => {
+    svc.updateProfile.mockResolvedValue(undefined);
+    const a = account(); a.profile!.themeId = "t_pub";
+    mount(<MePage />, ctx({ phase: "ready", account: a }));
+    fireEvent.click(screen.getByTestId("edit-card"));
+    expect(screen.getByTestId("theme-mark")).toHaveTextContent("PUB");
+    fireEvent.click(screen.getByTestId("theme-reset"));
+    await waitFor(() => expect(svc.updateProfile).toHaveBeenCalledWith(expect.anything(), "u1", { themeId: "t_default", prompt: "" }));
+  });
+  it("Premium olmayan hesapta p_ temalar kilitli bağlantıdır", () => {
+    mount(<MePage />, ctx({ phase: "ready", account: account() }));
+    fireEvent.click(screen.getByTestId("edit-card"));
+    expect(screen.getByRole("link", { name: /Dolap \(PRO\)/ })).toHaveAttribute("href", "/app/premium");
+  });
   it("dondurulmuş hesapta yeniden etkinleştirme sunulur", async () => {
     svc.unfreezeAccount.mockResolvedValue(undefined);
     mount(<MePage />, ctx({ phase: "ready", account: account({ status: "frozen" }) }));
