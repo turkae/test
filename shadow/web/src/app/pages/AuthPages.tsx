@@ -2,8 +2,8 @@ import { useState, type FormEvent } from "react";
 import { Link, Navigate, useNavigate } from "react-router-dom";
 import { completeRegistration, loginWithIdentifier, quickRegister, requestPasswordReset } from "../../shared/auth/accountService";
 import { AccountError } from "../../shared/auth/errors";
-import { validatePassword, validateUsername } from "../../shared/domain/validators";
-import { getPlatform, setFlag, setPlatform } from "../ngl/local";
+import { validateUsername } from "../../shared/domain/validators";
+import { getPlatform, newRecoveryCode, setFlag, setPlatform, setRecovery } from "../ngl/local";
 import { ngl, PLATFORMS, type Platform } from "../ngl/strings";
 import { t, type MessageKey } from "../../shared/i18n";
 import { useLocale } from "../../shared/i18n/useLocale";
@@ -35,9 +35,9 @@ export function LoginPage() {
       <h2 className="ngl-h">{t("auth.login.title")}</h2>
       <div className="ngl-fields">
         <Field label={t("login.identifier")} autoComplete="username" autoCapitalize="none" autoCorrect="off" value={id} onChange={(e) => setId(e.target.value)} required />
-        <Field label={t("auth.password")} type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required />
+        <Field label="Kurtarma kodu" type="text" autoCapitalize="none" autoCorrect="off" spellCheck={false} autoComplete="off" value={password} onChange={(e) => setPassword(e.target.value)} required />
         {err ? <Alert>{err}</Alert> : null}
-        <p className="ngl-sub"><Link to="/app/forgot">{t("auth.login.forgot")}</Link></p>
+        <p className="ngl-sub">Kurtarma kodu hesabı oluştururken verilir; profil sayfanda da yazar.</p>
         <p className="ngl-sub">{t("auth.login.noAccount")} <Link to="/app/register">{t("nav.register")}</Link></p>
       </div>
       <button type="submit" className="ngl-cta white" disabled={busy || id.trim() === "" || password === ""}>{busy ? t("common.loading") : t("auth.login.submit")}</button>
@@ -45,8 +45,8 @@ export function LoginPage() {
   );
 }
 
-type Step = "platform" | "username" | "password" | "avatar";
-const STEPS: Step[] = ["platform", "username", "password", "avatar"];
+type Step = "platform" | "username" | "avatar";
+const STEPS: Step[] = ["platform", "username", "avatar"];
 
 /** KAYIT SİHİRBAZI (tek hesapta e-posta yok): platform → kullanıcı adı → şifre → avatar. Hesap son adımda oluşturulur. */
 export function RegisterPage() {
@@ -55,9 +55,8 @@ export function RegisterPage() {
   const nav = useNavigate();
   const [step, setStep] = useState<Step>("platform");
   const [platform, setPlatformState] = useState<Platform>(getPlatform());
-  const [username, setUsername] = useState(""); const [password, setPassword] = useState("");
+  const [username, setUsername] = useState("");
   const [avatarId, setAvatarId] = useState("a01");
-  const [consent, setConsent] = useState(false);
   const [err, setErr] = useState<string | null>(null); const [busy, setBusy] = useState(false);
   if (phase === "unconfigured") return <Unconfigured />;
   // Kayıt sürerken (Auth hesabı oluştu, belgeler henüz yazılmadı) yönlendirme yapılmaz: başarısızlıkta hata bu sayfada görünmelidir.
@@ -67,11 +66,11 @@ export function RegisterPage() {
   const uErr = validateUsername(username);
   const finish = async (picked: boolean) => {
     if (!deps) return;
-    if (!consent) { setErr(t("err.consent")); setStep("password"); return; }
     setBusy(true); setErr(null);
     try {
+      const password = newRecoveryCode();
       await quickRegister(deps, { username, password, avatarId: picked ? avatarId : "a01", locale });
-      setPlatform(platform); if (picked) setFlag("avatar");
+      setRecovery(password); setPlatform(platform); if (picked) setFlag("avatar");
       void logEvent(deps, "user", "register", "/app/register", undefined, username.trim());
       await refresh(); nav("/app/me");
     } catch (x) {
@@ -104,15 +103,8 @@ export function RegisterPage() {
             <input aria-label={t("auth.username")} autoFocus autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck={false} maxLength={20} value={username} onChange={(e) => setUsername(e.target.value.replace(/^@/, "").toLowerCase())} />
           </label>
           <p className="ngl-sub">{ngl("usernameHint")}</p>
+          <p className="ngl-sub ngl-terms">Devam ederek <Link to="/app/privacy" target="_blank">{t("auth.register.consentLink")}</Link>ni okuduğunu ve verilerinin burada açıklandığı şekilde işlenmesini kabul ettiğini onaylarsın.</p>
           {username !== "" && uErr ? <p className="ngl-err" role="alert">{t(`err.username-${uErr}` as MessageKey)}</p> : null}
-        </>
-      ) : null}
-      {step === "password" ? (
-        <>
-          <h2 className="ngl-h">{ngl("pickPassword")}</h2>
-          <label className="ngl-pill"><input aria-label={t("auth.password")} type="password" autoFocus autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} /></label>
-          <p className="ngl-sub">{ngl("passwordHint")}</p>
-          <label className="ngl-consent"><input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} /> <span>{t("auth.register.consent")} <Link to="/app/privacy" target="_blank">{t("auth.register.consentLink")}</Link></span></label>
         </>
       ) : null}
       {step === "avatar" ? (
@@ -123,7 +115,7 @@ export function RegisterPage() {
         </>
       ) : null}
       {err ? <div className="ngl-err-box"><Alert>{err}</Alert></div> : null}
-      <button type="submit" className="ngl-cta white" disabled={busy || (step === "username" && !!uErr) || (step === "password" && (!validatePassword(password) || !consent))}>
+      <button type="submit" className="ngl-cta white" disabled={busy || (step === "username" && !!uErr)}>
         {busy ? t("common.loading") : step === "avatar" ? ngl("create") : ngl("next")}
       </button>
     </form>

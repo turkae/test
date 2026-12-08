@@ -106,3 +106,7 @@ body { background: radial-gradient(1000px 500px at 85% -10%, rgba(164,91,255,.16
 .tl-list time { color: var(--hud-dim); font-family: ui-monospace, Menlo, monospace; font-size: .78rem; margin-right: .4rem; }
 .timeline { background: #0a1020; }
 @media (max-width: 760px) { .adm-nav { position: static; max-height: none; } .hud-table { min-width: 680px; } .feed-meta { grid-template-columns: minmax(0, 1fr); } .hud-confirm .hud-btn { width: auto; flex: 1 1 auto; } }
+.hud-btn.on { background: var(--hud-cyan); color: #0b0618; font-weight: 700; }
+.hud-table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+.hud-table th, .hud-table td { text-align: left; padding: .45rem .5rem; border-bottom: 1px solid var(--hud-line); }
+[role="tablist"] { flex-wrap: wrap; margin: .6rem 0; }

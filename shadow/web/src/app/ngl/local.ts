@@ -11,3 +11,11 @@ export const getFlag = (k: string) => get(`flag.${k}`) === "1";
 export const setFlag = (k: string) => set(`flag.${k}`, "1");
 export const getNotify = () => get("notify") === "1";
 export const setNotify = (on: boolean) => set("notify", on ? "1" : "0");
+
+/** Şifre yerine cihazda üretilen KURTARMA KODU (başka cihazdan giriş için). Yalnızca bu tarayıcıda saklanır. */
+export const getRecovery = () => get("recovery") ?? "";
+export const setRecovery = (c: string) => set("recovery", c);
+export function newRecoveryCode(): string {
+  const abc = "abcdefghjkmnpqrstuvwxyz23456789"; const b = new Uint8Array(20); crypto.getRandomValues(b);
+  return Array.from(b, (x) => abc[x % abc.length]).join("").replace(/(.{5})(?!$)/g, "$1-");
+}

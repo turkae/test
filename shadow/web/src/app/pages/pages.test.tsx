@@ -30,16 +30,11 @@ const mount = (ui: React.ReactNode, state: AuthState, path = "/") =>
 
 beforeEach(() => { Object.values(svc).forEach((f) => f.mockReset()); });
 
-describe("kayıt sihirbazı (platform → kullanıcı adı → şifre → avatar)", () => {
+describe("kayıt sihirbazı (platform → kullanıcı adı → avatar)", () => {
   const next = () => fireEvent.click(screen.getByRole("button", { name: /Devam etmek|Hesabı oluştur/ }));
-  const toPassword = () => {
+  const toAvatar = () => {
     next();                                                                                       // platform → kullanıcı adı
     fireEvent.change(screen.getByLabelText("Kullanıcı adı"), { target: { value: "alice" } }); next();
-  };
-  const toAvatar = () => {
-    toPassword();
-    fireEvent.change(screen.getByLabelText("Şifre"), { target: { value: "Sifre12345" } });
-    fireEvent.click(screen.getByRole("checkbox")); next();
   };
   it("ilk adım platform seçimidir; e-posta alanı hiçbir adımda YOKTUR", () => {
     mount(<RegisterPage />, ctx());
@@ -55,12 +50,10 @@ describe("kayıt sihirbazı (platform → kullanıcı adı → şifre → avatar
     expect(screen.getByRole("button", { name: "Devam etmek" })).toBeDisabled();
     expect(screen.getByRole("alert")).toHaveTextContent("3–20 karakter");
   });
-  it("gizlilik rızası ve geçerli şifre olmadan devam edilemez; servis ÇAĞRILMAZ", () => {
-    mount(<RegisterPage />, ctx()); toPassword();
-    fireEvent.change(screen.getByLabelText("Şifre"), { target: { value: "Sifre12345" } });
-    expect(screen.getByRole("button", { name: "Devam etmek" })).toBeDisabled();       // rıza yok
-    fireEvent.click(screen.getByRole("checkbox"));
-    expect(screen.getByRole("button", { name: "Devam etmek" })).toBeEnabled();
+  it("şifre/onay kutusu yoktur; kullanıcı adı adımından doğrudan avatara geçilir ve servis çağrılmaz", () => {
+    mount(<RegisterPage />, ctx()); toAvatar();
+    expect(screen.queryByLabelText("Şifre")).not.toBeInTheDocument();
+    expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
     expect(svc.quickRegister).not.toHaveBeenCalled();
   });
   it("avatar adımında hesap oluşturulur ve doğru veriler servise iletilir", async () => {
@@ -68,7 +61,7 @@ describe("kayıt sihirbazı (platform → kullanıcı adı → şifre → avatar
     mount(<RegisterPage />, ctx()); toAvatar();
     fireEvent.click(screen.getByRole("radio", { name: /avatar a05/ }));
     next();
-    await waitFor(() => expect(svc.quickRegister).toHaveBeenCalledWith(expect.anything(), { username: "alice", password: "Sifre12345", avatarId: "a05", locale: "tr" }));
+    await waitFor(() => expect(svc.quickRegister).toHaveBeenCalledWith(expect.anything(), { username: "alice", password: expect.stringMatching(/^[a-z2-9-]{23}$/), avatarId: "a05", locale: "tr" }));
   });
   it("'geç' varsayılan avatarla hesap açar", async () => {
     svc.quickRegister.mockResolvedValue({ uid: "u1", verificationSent: false });
@@ -89,7 +82,7 @@ describe("giriş formu", () => {
     svc.loginWithIdentifier.mockRejectedValue(new AccountError("invalid-credentials"));
     mount(<LoginPage />, ctx());
     fireEvent.change(screen.getByLabelText("Kullanıcı adı veya e-posta"), { target: { value: "alice" } });
-    fireEvent.change(screen.getByLabelText("Şifre"), { target: { value: "x" } });
+    fireEvent.change(screen.getByLabelText("Kurtarma kodu"), { target: { value: "x" } });
     fireEvent.click(screen.getByRole("button", { name: "Giriş yap" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Kullanıcı adı (e-posta) veya şifre hatalı.");
   });

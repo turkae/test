@@ -181,3 +181,6 @@ button.ngl-av { cursor: pointer; }
 .mode-light textarea { color: #0f1115; }
 
 @media (max-width: 380px) { .ngl-card { flex-basis: 88%; } .ngl-tab { font-size: 1.5rem; } .ngl-tabs { gap: .8rem; } }
+
+.ngl-recovery{margin:.6rem 0 0;text-align:center;font-size:.9rem}.ngl-recovery code{font-weight:700;letter-spacing:.04em;user-select:all}.ngl-recovery small{opacity:.65}
+.ngl-terms{margin-top:.8rem;font-size:.82rem}

@@ -647,7 +647,7 @@ export interface FeedRow {
   id: string; recipientUid: string; recipientName: string; body: string; createdAt: Date | null; modStatus: ModStatus; replied: boolean; senderSession: string;
   /** Gönderenin İDDİA ettiği kayıtlı hesap (aynı tarayıcıda giriş açıksa; doğrulanamaz). */
   senderName: string; senderUid: string;
-  tel: SenderTelemetry | null; referrer: string;
+  tel: SenderTelemetry | null; referrer: string; questionId: string;
 }
 
 /**
@@ -667,7 +667,7 @@ export function subscribeLiveFeed(deps: AdminDeps, onData: (rows: FeedRow[]) => 
       const m = msgRow(id, x); const t = tels.get(id);
       return {
         id, recipientUid: m.recipientUid, recipientName: names.get(m.recipientUid) ?? "", body: m.body, createdAt: m.createdAt, modStatus: m.modStatus, replied: m.replied,
-        senderSession: m.senderSession, senderName: t?.senderName ?? "", senderUid: t?.senderUid ?? "", tel: t ?? null, referrer: t?.referrer ?? "",
+        senderSession: m.senderSession, senderName: t?.senderName ?? "", senderUid: t?.senderUid ?? "", tel: t ?? null, referrer: t?.referrer ?? "", questionId: m.questionId,
       };
     }));
   };
@@ -685,11 +685,18 @@ export function subscribeLiveFeed(deps: AdminDeps, onData: (rows: FeedRow[]) => 
   return () => { alive = false; u1(); u2(); };
 }
 
+/** Mesajın atıldığı bağlantının yolu: ngl/soru-zarı → /u/<kullanıcı>, kart → /u/<kullanıcı>?c=<kart>. */
+export function feedLinkPath(r: Pick<FeedRow, "recipientName" | "questionId">): string {
+  const u = r.recipientName ? `/u/${r.recipientName}` : "/u/?";
+  const m = /^c:([a-z0-9]+)$/.exec(r.questionId);
+  return m && m[1] !== "ngl" ? `${u}?c=${m[1]}` : u;
+}
+
 /** Filtre: gövde, alıcı, IP, ülke/şehir, cihaz, tarayıcı, gönderen hesap adı. Saf ve test edilebilir. */
 export function filterFeed(rows: FeedRow[], term: string): FeedRow[] {
   const t = term.trim().toLowerCase();
   if (!t) return rows;
-  return rows.filter((r) => [r.body, r.recipientName, r.senderName, r.id, r.tel?.ip ?? "", r.tel?.country ?? "", r.tel?.city ?? "", r.tel?.deviceType ?? "", r.tel?.os ?? "", r.tel?.browser ?? ""].some((v) => v.toLowerCase().includes(t)));
+  return rows.filter((r) => [r.body, r.recipientName, r.senderName, r.id, r.tel?.ip ?? "", r.tel?.country ?? "", r.tel?.city ?? "", r.tel?.deviceType ?? "", r.tel?.os ?? "", r.tel?.browser ?? "", r.tel?.isp ?? "", r.senderSession, feedLinkPath(r)].some((v) => v.toLowerCase().includes(t)));
 }
 
 /** Kayıtlı kullanıcılar (en yeni önce). Kurallar: `users` listesi yalnızca admin. */

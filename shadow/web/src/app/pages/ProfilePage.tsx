@@ -9,6 +9,7 @@ import { useInbox } from "../inbox/InboxContext";
 import { getFlag, setFlag } from "../ngl/local";
 import { ngl } from "../ngl/strings";
 import { copyText } from "../../shared/share/nativeShare";
+import { getRecovery } from "../ngl/local";
 import { cardLink, EditProfile } from "./MePage";
 
 const Chevron = () => <span className="ngl-chev" aria-hidden="true">›</span>;
@@ -69,6 +70,7 @@ export function ProfilePage() {
         <button type="button" className="ngl-av ngl-av--big" aria-label={t("profile.avatar")} onClick={() => setEditing(true)}><Avatar id={profile?.avatarId ?? "a01"} size={120} /><span className="ngl-pencil" aria-hidden="true">✎</span></button>
         <h2 data-testid="profile-name">@{user.username}</h2>
         <button type="button" className="ngl-linkpill" data-testid="profile-link" onClick={async () => { if (await copyText(link)) setNote(t("play.copyDone")); }}>🔗 {link.replace(/^https?:\/\//, "")}</button>
+        {getRecovery() ? <p className="ngl-recovery" data-testid="recovery">Kurtarma kodun: <code>{getRecovery()}</code><br /><small>Başka cihazdan girmek için sakla. Kimseyle paylaşma.</small></p> : null}
         {account.premium ? <span className="sh-badge">{t("profile.premiumOn")}</span> : null}
       </div>
       <div className="ngl-stats">
