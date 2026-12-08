@@ -134,6 +134,22 @@ async function register(page, u, avatarIdx = 0) {
     await pa.waitForTimeout(800);
     assert.doesNotMatch(await pa.getByTestId("inbox-item").first().innerText(), /Yeni ileti!/);
   });
+  await step("SHADOW YÖNETİM duyurusu gelen kutusunda rozetle görünür, dokununca okundu olur; zar hazır soru yazar", async () => {
+    const r = await fetch(`${FS}/broadcasts/bc1`, { method: "PATCH", headers: { Authorization: "Bearer owner", "Content-Type": "application/json" }, body: JSON.stringify({ fields: { title: { stringValue: "Bakım duyurusu" }, body: { stringValue: "Bu gece kısa bir bakım var." }, createdAt: { timestampValue: new Date().toISOString() }, auditId: { stringValue: "x" } } }) });
+    assert.ok(r.ok);
+    await pa.goto(pa.url().replace(/\/app\/.*/, "/app/inbox")); await pa.waitForTimeout(1500);
+    const note = pa.getByTestId("admin-note").first(); await note.waitFor();
+    assert.match(await note.innerText(), /SHADOW YÖNETİM[\s\S]*Bakım duyurusu/);
+    await shot(pa, "E7c-admin-note");
+    assert.ok(await pa.getByTestId("tab-unread").count() > 0);
+    await note.click(); await pa.waitForTimeout(600);
+    assert.equal(await pa.getByTestId("tab-unread").count(), 0);
+    await pa.goto(pa.url().replace(/\/app\/.*/, "/app/me")); await pa.waitForTimeout(800);
+    const before = await pa.getByTestId("card-prompt").first().innerText();
+    await pa.getByTestId("roll-prompt").click(); await pa.waitForTimeout(1200);
+    assert.notEqual(await pa.getByTestId("card-prompt").first().innerText(), before);
+    await shot(pa, "E7d-dice");
+  });
   await step("tema seçilir: tüm arayüz tonu + ziyaretçi sayfası (kartta büyük başlık YOK)", async () => {
     await pa.goto(BASE + "/app/me");
     await pa.getByTestId("edit-card").click();
@@ -196,6 +212,6 @@ async function register(page, u, avatarIdx = 0) {
   });
 
   await browser.close(); server.kill(); adminServer.kill();
-  console.log(`\nNGL E2E: ${results.length}/14 başarılı`);
-  process.exit(results.length === 14 ? 0 : 1);
+  console.log(`\nNGL E2E: ${results.length}/15 başarılı`);
+  process.exit(results.length === 15 ? 0 : 1);
 })();

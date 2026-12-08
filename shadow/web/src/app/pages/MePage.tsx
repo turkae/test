@@ -8,7 +8,7 @@ import { getLocale } from "../../shared/i18n";
 import { useAuth } from "../auth/AuthContext";
 import { CompleteRegistrationPage } from "./AuthPages";
 import { Alert, AvatarPicker, Button, Field, errorText } from "../components/ui";
-import { PROMPT_MAX } from "../../shared/domain/questions";
+import { PROMPT_MAX, PROMPT_PRESETS } from "../../shared/domain/questions";
 import { CARDS, cardUrl, shortLink, type ShareCard } from "../../shared/domain/cards";
 import { copyText, shareLink, shareStoryToInstagram, shareToWhatsApp } from "../../shared/share/nativeShare";
 import { renderProfileSticker, shareOrDownload } from "../../shared/share/storyCard";
@@ -120,6 +120,13 @@ function ShareHome({ account, deps, refresh }: { account: Acc; deps: D; refresh:
   const openEdit = () => { setCustom(p.prompt?.trim() || CARDS[0]!.prompt[locale]); setEditor(true); };
   // Kart metni kartın üzerinde yazılır; alan dışına çıkınca ya da Aa'ya basınca kaydedilir.
   const commitEdit = () => { const v = custom.trim(); if (v && v !== p.prompt) void save({ prompt: v }); };
+  // Zar: her dokunuşta sıradaki hazır soru şablonu kartın metni olur ve kaydedilir (kendi metnini Aa ile yazabilirsin).
+  const rollPrompt = () => {
+    if (editor) setEditor(false);
+    const cur = (p.prompt?.trim() || "").toLowerCase();
+    const i = PROMPT_PRESETS.findIndex((x) => x[locale].toLowerCase() === cur || x.tr.toLowerCase() === cur || x.en.toLowerCase() === cur);
+    void save({ prompt: PROMPT_PRESETS[(i + 1) % PROMPT_PRESETS.length]![locale] });
+  };
   // 🎨: her dokunuşta sıradaki tasarım (Premium değilse kilitli olanlar atlanır) uygulanır ve kaydedilir.
   const cycleTheme = () => {
     const pool = THEMES.filter((th) => !th.premium || account.premium);
@@ -160,7 +167,7 @@ function ShareHome({ account, deps, refresh }: { account: Acc; deps: D; refresh:
     if (how !== "cancelled" && how !== "failed") done(platform);
     setGuide(false);
   };
-  const g = idx === 0 ? `linear-gradient(90deg,${theme.from},${theme.to})` : `linear-gradient(90deg,${card.from},${card.to})`;
+  const g = idx === 0 ? `linear-gradient(90deg,${theme.from},${theme.mid ?? theme.from},${theme.to})` : `linear-gradient(90deg,${card.from},${card.to})`;
   return (
     <>
       <div className="ngl-rail-wrap">
@@ -174,6 +181,7 @@ function ShareHome({ account, deps, refresh }: { account: Acc; deps: D; refresh:
             <NglCard key={c.id} card={c} avatarId={p.avatarId} photo={hero ? p.photo : undefined} locked={lk} theme={theme} prompt={hero ? (p.prompt?.trim() ? p.prompt.trim() : c.prompt[locale]) : undefined} onAvatar={hero ? () => setAvatarPick(true) : undefined}
               edit={hero && editor ? { value: custom, max: PROMPT_MAX, onChange: setCustom, onDone: commitEdit } : null} onPromptTap={hero ? openEdit : undefined}>
               {hero ? <>
+                <button type="button" className="ngl-dice" aria-label={ngl("dice")} title={ngl("dice")} data-testid="roll-prompt" onClick={rollPrompt}><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="4.2" fill="none" stroke="currentColor" strokeWidth="2" /><circle cx="8.6" cy="8.6" r="1.5" fill="currentColor" /><circle cx="15.4" cy="8.6" r="1.5" fill="currentColor" /><circle cx="12" cy="12" r="1.5" fill="currentColor" /><circle cx="8.6" cy="15.4" r="1.5" fill="currentColor" /><circle cx="15.4" cy="15.4" r="1.5" fill="currentColor" /></svg></button>
                 <button type="button" className="ngl-brush" aria-label={ngl("cardStyle")} data-testid="edit-card" onClick={cycleTheme}>🎨</button>
                 <button type="button" className="ngl-textbtn" aria-label={ngl("editCard")} aria-expanded={editor} data-testid="edit-text" onClick={() => { if (editor) { commitEdit(); setEditor(false); } else openEdit(); }}>Aa</button>
                 {p.themeId !== "t_default" ? <button type="button" className="ngl-reset ngl-reset-card" data-testid="theme-reset" aria-label={ngl("reset")} title={ngl("reset")} onClick={() => void save({ themeId: "t_default" })}>↻</button> : null}

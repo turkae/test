@@ -18,7 +18,7 @@ export function VisitorsStats() {
   const { data, error, loading } = useLoad(() => visitSample(deps), [deps]);
   return (
     <Panel title="Ziyaretçi Analizi" testId="visitors-stats" actions={<Trust kind="client" />}>
-      <Notice>Ziyaret kayıtları istemci beyanıdır (client_reported); IP, konum veya parmak izi tutulmaz. Son 500 kayıt örneklenir.</Notice>
+      <Notice>Ziyaret kayıtları istemci beyanıdır (client_reported). Ayrıntılı IP/konum/cihaz dökümü İzleme › Canlı oturumlar sayfasındadır. Son 500 kayıt örneklenir.</Notice>
       <Loading error={error} loading={loading} />
       {data ? <>
         <KV k="Toplam ziyaret (örnek)" v={data.total} />{data.truncated ? <Notice>Örnek kesildi: gerçek sayı daha yüksek olabilir.</Notice> : null}
@@ -33,7 +33,7 @@ export function ActivityLog() {
   const { data, error, loading } = useLoad(() => activitySample(deps), [deps]);
   return (
     <Panel title="Aktivite Kayıtları" testId="activity" actions={<Trust kind="client" />}>
-      <Notice>Aktivite olayları istemci beyanıdır; yalnızca gerekli uygulama içi olaylar tutulur. Son 300 olay.</Notice>
+      <Notice>Aktivite olayları istemci beyanıdır. Son 300 olay.</Notice>
       <Loading error={error} loading={loading} />
       {data ? <>
         <Buckets title="Olay türüne göre" rows={data.byType} />

@@ -1,6 +1,6 @@
 /**
  * Gönderen ipuçları (message_hints): YALNIZCA kaba kategoriler ve İSTEMCİ BEYANI (trust = client_reported).
- * IP, kesin konum, tam user-agent, parmak izi ve ayrıntılı ekran boyutu TOPLANMAZ ve kurallar bunları yazdırmaz.
+ * Bu "ipucu" belgesi yalnızca kaba kategoriler içerir (Premium alıcıya görünür). IP/konum/cihaz ayrıntısı ayrı `message_telemetry` belgesinde yalnızca yöneticiye görünür.
  */
 export type DeviceCat = "mobile" | "desktop" | "tablet" | "other";
 export type OsCat = "android" | "ios" | "windows" | "macos" | "linux" | "other";

@@ -1,11 +1,12 @@
-import { CountUp } from "../Theme";
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { dashboardCounts, feedLinkPath, getPublicSettings, subscribeLiveFeed, tally, type Counts, type FeedRow } from "../adminService";
+import { dashboardCounts, feedLinkPath, getPublicSettings, isOnline, subscribeLiveFeed, subscribeSessions, type Counts, type FeedRow, type SessionRow } from "../adminService";
+import { Icon } from "../Icon";
+import { CountUp } from "../Theme";
+import { DEVICE_TR, place } from "../MessageSheet";
 import { Notice, Trust, useAdmin, useLoad } from "../ui";
 
 const HM = (d: Date | null) => (d ? d.toLocaleTimeString("tr-TR", { timeZone: "Europe/Istanbul", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false }) : "—");
-const DEV: Record<string, string> = { android: "Android", iphone: "iPhone", windows: "Windows", mac: "Mac", linux: "Linux", other: "Diğer" };
 
 /** Son 24 saatin saatlik mesaj dağılımı (İstanbul saati). Girdi: canlı akıştaki mesajlar (en fazla 100). */
 export function hourly(rows: FeedRow[], now = Date.now()): number[] {
@@ -18,101 +19,86 @@ export function hourly(rows: FeedRow[], now = Date.now()): number[] {
   return out;
 }
 
-function Chip({ tone, children }: { tone: "ok" | "warn" | "bad" | "dim"; children: string }) { return <span className={`cc-chip ${tone}`}>{children}</span>; }
+type Radar = { key: string; at: number; kind: "msg" | "visit"; title: string; sub: string; to: string };
 
-/** GENEL BAKIŞ = komuta merkezi ana ekranı: dikkat gerektirenler, KPI'lar (tıklanır), canlı akış özeti, saatlik grafik, her modüle kart. */
+/** GENEL BAKIŞ: 4 kompakt KPI, 24 saatlik grafik ve canlı radar (siteye girenler + atılan mesajlar tek akışta). */
 export function Dashboard() {
   const { deps } = useAdmin();
   const counts = useLoad(() => dashboardCounts(deps), [deps]);
   const settings = useLoad(() => getPublicSettings(deps), [deps]);
   const [feed, setFeed] = useState<FeedRow[]>([]);
+  const [sess, setSess] = useState<SessionRow[]>([]);
   const [link, setLink] = useState<"connecting" | "ok" | "error">("connecting");
   useEffect(() => {
-    try { return subscribeLiveFeed(deps, (r) => { setFeed(r); setLink("ok"); }, () => setLink("error"), 100); } catch { setLink("error"); return undefined; }
+    let stopA: (() => void) | undefined; let stopB: (() => void) | undefined;
+    try {
+      stopA = subscribeLiveFeed(deps, (r) => { setFeed(r); setLink("ok"); }, () => setLink("error"), 100);
+      stopB = subscribeSessions(deps, setSess, () => undefined, 40);
+    } catch { setLink("error"); }
+    return () => { stopA?.(); stopB?.(); };
   }, [deps]);
   const c: Counts | null = counts.data;
   const bars = useMemo(() => hourly(feed), [feed]);
   const max = Math.max(1, ...bars);
-  const topIps = useMemo(() => tally(feed.filter((r) => r.tel), (r) => r.tel!.ip).slice(0, 5), [feed]);
-  const topDev = useMemo(() => tally(feed.filter((r) => r.tel), (r) => DEV[r.tel!.deviceType] ?? r.tel!.deviceType).slice(0, 5), [feed]);
-  const topRcv = useMemo(() => tally(feed, (r) => "@" + (r.recipientName || r.recipientUid.slice(0, 8))).slice(0, 5), [feed]);
   const s = settings.data;
-
-  const kpis: Array<{ label: string; n: number | null | undefined; to: string; icon: string; tone?: string }> = [
-    { label: "Kullanıcı", n: c?.users, to: "/users", icon: "👥" },
-    { label: "Mesaj", n: c?.messages, to: "/messages", icon: "💬" },
-    { label: "Bugün gelen mesaj", n: c?.messagesToday, to: "/live", icon: "⚡" },
-    { label: "Aktif oturum (son 5 dk)", n: c?.activeSessions, to: "/telemetry", icon: "🟢" },
-    { label: "İşaretli mesaj", n: c?.flagged, to: "/messages", icon: "⚑", tone: "warn" },
-    { label: "Açık şikâyet", n: c?.openReports, to: "/reports", icon: "🚩", tone: "warn" },
-    { label: "İncelenmemiş güvenlik olayı", n: c?.unreviewedEvents, to: "/security", icon: "🛡️", tone: "warn" },
-    { label: "Aktif Premium", n: c?.premiumActive, to: "/premium", icon: "💎" },
-    { label: "Engelli IP", n: c?.bannedIps, to: "/telemetry", icon: "⛔" },
+  const online = sess.filter((x) => isOnline(x.lastSeen)).length;
+  const radar = useMemo<Radar[]>(() => {
+    const m: Radar[] = feed.slice(0, 25).map((r) => ({ key: `m${r.id}`, at: r.createdAt?.getTime() ?? 0, kind: "msg", title: `@${r.senderName || "anonim"} → @${r.recipientName || r.recipientUid.slice(0, 8)}`, sub: `${r.body} · ${r.tel ? `${r.tel.ip} · ${place(r.tel)}` : feedLinkPath(r)}`, to: `/live?m=${r.id}` }));
+    const v: Radar[] = sess.slice(0, 25).map((x) => ({ key: `s${x.id}`, at: x.firstSeen?.getTime() ?? 0, kind: "visit", title: `${x.role === "user" ? `@${x.username || "üye"}` : "Ziyaretçi"} siteye girdi`, sub: `${x.ip} · ${place(x)} · ${DEVICE_TR[x.deviceType] ?? x.deviceType} · ${x.path || "/"}`, to: `/telemetry?ip=${encodeURIComponent(x.ip)}` }));
+    return [...m, ...v].sort((a, b) => b.at - a.at).slice(0, 14);
+  }, [feed, sess]);
+  const attention = [
+    { n: c?.flagged ?? 0, to: "/messages", label: "işaretli mesaj" },
+    { n: c?.openReports ?? 0, to: "/reports", label: "açık şikâyet" },
+    { n: c?.unreviewedEvents ?? 0, to: "/security", label: "incelenmemiş güvenlik olayı" },
+  ].filter((k) => k.n > 0);
+  const kpis: Array<{ label: string; n: number | null | undefined; to: string; icon: string; id: string }> = [
+    { label: "Toplam kullanıcı", n: c?.users, to: "/users", icon: "users", id: "Kullanıcı" },
+    { label: "Bugünkü mesaj", n: c?.messagesToday, to: "/live", icon: "messages", id: "Bugünkü mesaj" },
+    { label: "Çevrimiçi oturum", n: c?.activeSessions ?? online, to: "/telemetry", icon: "live", id: "Çevrimiçi oturum" },
+    { label: "Engelli IP", n: c?.bannedIps, to: "/telemetry", icon: "ban", id: "Engelli IP" },
   ];
-  const attention = kpis.filter((k) => k.tone === "warn" && (k.n ?? 0) > 0);
-
   return (
     <section className="hud-panel cc" data-testid="dashboard">
-      <header className="hud-panel-head"><h2>Genel bakış</h2><div className="hud-actions"><Trust kind="server" /> <button type="button" className="hud-btn ghost" onClick={() => { counts.reload(); settings.reload(); }}>↻ Yenile</button></div></header>
+      <header className="hud-panel-head"><h2>Genel bakış</h2><div className="hud-actions"><Trust kind="server" /> <button type="button" className="hud-btn ghost" onClick={() => { counts.reload(); settings.reload(); }}><Icon name="refresh" size={16} /> Yenile</button></div></header>
       <div className="hud-panel-body">
         {counts.error ? <Notice kind="error">{counts.error}</Notice> : null}
-
-        <div className="cc-status" aria-label="Sistem durumu">
-          <Chip tone={link === "ok" ? "ok" : link === "error" ? "bad" : "dim"}>{link === "ok" ? "● Canlı bağlantı" : link === "error" ? "● Bağlantı hatası" : "● Bağlanıyor"}</Chip>
-          <Chip tone={s ? (s.maintenance ? "bad" : "ok") : "dim"}>{s ? (s.maintenance ? "Bakım modu: AÇIK" : "Bakım modu: kapalı") : settings.error ? "Ayarlar okunamadı" : "Ayar belgesi yok (varsayılanlar)"}</Chip>
-          <Chip tone={s ? (s.registrationsOpen ? "ok" : "warn") : "dim"}>{s ? (s.registrationsOpen ? "Yeni kayıt: açık" : "Yeni kayıt: KAPALI") : "Yeni kayıt: açık (varsayılan)"}</Chip>
-          <Chip tone={s?.premiumDevMode ? "warn" : "dim"}>{s?.premiumDevMode ? "Premium geliştirici modu: AÇIK" : "Premium geliştirici modu: kapalı"}</Chip>
-          <Link className="cc-chip dim" to="/settings">Ayarlar →</Link>
-        </div>
-
-        {attention.length > 0 ? (
-          <div className="cc-attn" role="status" data-testid="attention">
-            <b>Dikkat gerektirenler:</b>
-            {attention.map((k) => <Link key={k.label} to={k.to} className="cc-chip warn">{k.icon} {k.n} {k.label.toLowerCase()}</Link>)}
-          </div>
-        ) : <div className="cc-attn ok" data-testid="attention">✓ Bekleyen şikâyet, işaretli mesaj veya incelenmemiş olay yok.</div>}
-
-        <div className="cc-kpis">
+        <div className="cc-kpis four">
           {kpis.map((k) => (
-            <Link key={k.label} to={k.to} className={`hud-stat cc-kpi${k.tone ? " " + k.tone : ""}`}>
-              <span className="cc-kpi-top"><span aria-hidden="true">{k.icon}</span><span className="hud-muted">{k.label}</span></span>
-              <strong data-testid={`stat-${k.label}`}>{k.n == null ? "—" : <CountUp n={k.n} />}</strong>
+            <Link key={k.id} to={k.to} className="hud-stat cc-kpi">
+              <span className="cc-kpi-top"><Icon name={k.icon} size={18} /><span className="hud-muted">{k.label}</span></span>
+              <strong data-testid={`stat-${k.id}`}>{k.n == null ? "—" : <CountUp n={k.n} />}</strong>
             </Link>
           ))}
         </div>
-
-        <div className="cc-cols">
-          <div className="cc-box">
-            <div className="cc-box-h"><h3>Canlı akış</h3><Link to="/live">Tümünü aç →</Link></div>
-            {feed.length === 0 ? <p className="hud-muted">{link === "error" ? "Akış okunamadı (yetki/ağ)." : "Henüz mesaj yok. Yeni mesaj anında burada belirir."}</p> : (
-              <ul className="cc-feed" data-testid="mini-feed">
-                {feed.slice(0, 7).map((r) => (
-                  <li key={r.id}><Link to={`/live?m=${r.id}`}>
-                    <span className="cc-feed-top"><b>@{r.senderName || "anonim"} → @{r.recipientName || r.recipientUid.slice(0, 8)}</b><span className="hud-muted">{HM(r.createdAt)}</span></span>
-                    <span className="cc-feed-body">{r.body}</span>
-                    <span className="cc-feed-meta">{r.tel ? `${r.tel.ip} · ${r.tel.city}` : "telemetri yok"} · <code>{feedLinkPath(r)}</code></span>
-                  </Link></li>
-                ))}
-              </ul>
-            )}
-          </div>
-          <div className="cc-box">
-            <div className="cc-box-h"><h3>Son 24 saat (mesaj/saat)</h3><span className="hud-muted">UTC+3</span></div>
-            <div className="cc-chart" role="img" aria-label="Saatlik mesaj sayısı grafiği">
-              {bars.map((n, i) => <span key={i} className="cc-bar" title={`${n} mesaj`} style={{ height: `${Math.max(4, (n / max) * 100)}%` }} data-on={n > 0} />)}
-            </div>
-            <div className="cc-axis"><span>−24 sa</span><span>−12 sa</span><span>şimdi</span></div>
-            <div className="cc-tops">
-              <div><h4>En çok mesaj alan</h4>{topRcv.length ? topRcv.map((b) => <div key={b.key} className="hud-bar"><span>{b.key}</span><b>{b.n}</b></div>) : <p className="hud-muted">—</p>}</div>
-              <div><h4>Gönderen IP</h4>{topIps.length ? topIps.map((b) => <div key={b.key} className="hud-bar"><span>{b.key}</span><b>{b.n}</b></div>) : <p className="hud-muted">—</p>}</div>
-              <div><h4>Cihaz</h4>{topDev.length ? topDev.map((b) => <div key={b.key} className="hud-bar"><span>{b.key}</span><b>{b.n}</b></div>) : <p className="hud-muted">—</p>}</div>
-            </div>
-          </div>
+        <div className="cc-status" aria-label="Sistem durumu">
+          <span className={`cc-chip ${link === "ok" ? "ok" : link === "error" ? "bad" : "dim"}`}><i className="pulse" />{link === "ok" ? "Canlı bağlantı" : link === "error" ? "Bağlantı hatası" : "Bağlanıyor"}</span>
+          {s?.maintenance ? <span className="cc-chip bad">Bakım modu AÇIK</span> : null}
+          {s && !s.registrationsOpen ? <span className="cc-chip warn">Yeni kayıt KAPALI</span> : null}
+          {!s && !settings.loading ? <Link className="cc-chip warn" to="/settings">Ayar belgesi yok: oluştur</Link> : null}
+          {attention.map((k) => <Link key={k.label} to={k.to} className="cc-chip warn">{k.n} {k.label}</Link>)}
         </div>
-
+        <div className="cc-box">
+          <div className="cc-box-h"><h3>Son 24 saat · mesaj/saat</h3><span className="hud-muted">UTC+3</span></div>
+          <div className="cc-chart" role="img" aria-label="Saatlik mesaj sayısı grafiği">
+            {bars.map((n, i) => <span key={i} className="cc-bar" title={`${n} mesaj`} style={{ height: `${Math.max(4, (n / max) * 100)}%` }} data-on={n > 0} />)}
+          </div>
+          <div className="cc-axis"><span>−24 sa</span><span>−12 sa</span><span>şimdi</span></div>
+        </div>
+        <div className="cc-box" data-testid="radar">
+          <div className="cc-box-h"><h3>Canlı akış radarı</h3><Link to="/live">Tüm mesajlar</Link></div>
+          {radar.length === 0 ? <p className="hud-muted">{link === "error" ? "Akış okunamadı (yetki/ağ)." : "Henüz hareket yok. Siteye giren ve mesaj atan herkes burada anında belirir."}</p> : (
+            <ul className="cc-feed radar" data-testid="mini-feed">
+              {radar.map((r) => (
+                <li key={r.key}><Link to={r.to} className={r.kind}>
+                  <span className="cc-feed-top"><b><Icon name={r.kind === "msg" ? "messages" : "globe"} size={14} /> {r.title}</b><span className="hud-muted">{HM(new Date(r.at))}</span></span>
+                  <span className="cc-feed-meta">{r.sub}</span>
+                </Link></li>
+              ))}
+            </ul>
+          )}
+        </div>
       </div>
     </section>
   );
 }
-
-

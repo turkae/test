@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { t } from "../shared/i18n";
 import { ADMIN_MODULES } from "./modules";
+import { Icon } from "./Icon";
 
 /** Türkçe/ASCII farkını yok sayan arama katlaması (ı→i, ş→s …): "ip" yazan "IP" bulur. */
 export const fold = (v: string) => v.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/ı/g, "i").toLowerCase();
@@ -15,7 +16,7 @@ export function CommandPalette({ open, onClose, onLogout }: { open: boolean; onC
   const input = useRef<HTMLInputElement>(null);
   const items: Item[] = useMemo(() => [
     ...ADMIN_MODULES.map((m) => ({ id: m.path, icon: m.icon, title: t(m.label), desc: m.desc, run: () => nav(`/${m.path}`) })),
-    { id: "logout", icon: "⏻", title: "Çıkış yap", desc: "Yönetici oturumunu kapat.", run: onLogout },
+    { id: "logout", icon: "logout", title: "Çıkış yap", desc: "Yönetici oturumunu kapat.", run: onLogout },
   ], [nav, onLogout]);
   const shown = useMemo(() => {
     const k = fold(q.trim());
@@ -39,13 +40,13 @@ export function CommandPalette({ open, onClose, onLogout }: { open: boolean; onC
           {shown.map((x, n) => (
             <li key={x.id} role="option" aria-selected={n === i}>
               <button type="button" className={`pal-item${n === i ? " on" : ""}`} onMouseEnter={() => setI(n)} onClick={() => go(x)}>
-                <span className="pal-ic" aria-hidden="true">{x.icon}</span><span><b>{x.title}</b><small>{x.desc}</small></span>
+                <span className="pal-ic"><Icon name={x.icon} size={20} /></span><span><b>{x.title}</b><small>{x.desc}</small></span>
               </button>
             </li>
           ))}
           {shown.length === 0 ? <li className="hud-muted pal-empty">Sonuç yok.</li> : null}
         </ul>
-        <div className="pal-foot">↑↓ seç · Enter aç · Esc kapat</div>
+        <div className="pal-foot">Yukarı/aşağı seç · Enter aç · Esc kapat</div>
       </div>
     </div>
   );

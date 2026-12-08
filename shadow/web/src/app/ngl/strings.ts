@@ -26,6 +26,7 @@ const D = {
   unlock: { tr: "Kilidi aç", en: "Unlock" },
   editCard: { tr: "Kartı düzenle", en: "Edit card" },
   whoSent: { tr: "Bunları kim gönderdi? 👀", en: "Who sent these? 👀" },
+  dice: { tr: "Rastgele soru", en: "Random question" },
   cardStyle: { tr: "Kart tasarımı", en: "Card style" },
   reset: { tr: "Sıfırla", en: "Reset" },
   notifyTitle: { tr: "Bildirimleri aç", en: "Turn on notifications" },

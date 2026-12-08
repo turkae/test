@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { createPublicSettings, clearAllLogs, clearOldLogs, getPublicSettings, importGames, listGames, parseSeed, saveGame, setGameEnabled, updatePublicSettings, type GameInput, type GameRow } from "../adminService";
+import { createPublicSettings, clearAllLogs, deleteBroadcast, listBroadcasts, sendBroadcast, clearOldLogs, getPublicSettings, importGames, listGames, parseSeed, saveGame, setGameEnabled, updatePublicSettings, type GameInput, type GameRow } from "../adminService";
 import { ActionStatus, ConfirmButton, Field, fmt, Notice, Panel, Trust, useAction, useAdmin, useLoad } from "../ui";
 
 const EMPTY: GameInput = { slug: "", kind: "pack", titleTr: "", titleEn: "", descTr: "", descEn: "", tier: "premium", enabled: true, order: 20, questions: [] };
@@ -60,6 +60,31 @@ export function GamesAdmin() {
   );
 }
 
+/** "SHADOW YÖNETİM" toplu duyurusu: tüm kayıtlı kullanıcıların gelen kutusunun en üstünde özel yönetici rozetiyle görünür. */
+function BroadcastPanel() {
+  const { deps, guard } = useAdmin();
+  const list = useLoad(() => listBroadcasts(deps), [deps]);
+  const a = useAction();
+  const [title, setTitle] = useState("SHADOW YÖNETİM"); const [body, setBody] = useState("");
+  return (
+    <Panel title="Tüm kullanıcılara duyuru" testId="broadcast">
+      <p className="hud-muted">Gönderilen mesaj her kullanıcının gelen kutusunda "SHADOW YÖNETİM" rozetiyle görünür ve okunmamış sayacına eklenir. Tek kullanıcıya mesaj için Kullanıcılar sayfasını kullan.</p>
+      <ActionStatus a={a} />
+      <Field label="Başlık (en çok 80)"><input aria-label="Duyuru başlığı" value={title} maxLength={80} onChange={(e) => setTitle(e.target.value)} /></Field>
+      <Field label={`Mesaj (${body.length}/300)`}><textarea aria-label="Duyuru mesajı" rows={3} value={body} maxLength={300} onChange={(e) => setBody(e.target.value)} /></Field>
+      <ConfirmButton label="Herkese gönder" confirmLabel="Onayla: tüm kullanıcılara gönder" disabled={a.busy || !title.trim() || !body.trim()} testId="send-broadcast"
+        onConfirm={async () => { if (await a.run(() => guard(() => sendBroadcast(deps, title, body)), "Duyuru gönderildi.")) { setBody(""); list.reload(); } }} />
+      <ul className="hud-list" data-testid="broadcast-list">
+        {(list.data ?? []).map((b) => (
+          <li key={b.id}><b>{b.title}</b> <span className="hud-muted">{fmt(b.createdAt)}</span><div className="hud-wrap">{b.body}</div>
+            <ConfirmButton label="Sil" danger disabled={a.busy} onConfirm={async () => { if (await a.run(() => guard(() => deleteBroadcast(deps, b.id)), "Duyuru silindi.")) list.reload(); }} /></li>
+        ))}
+        {!list.loading && (list.data ?? []).length === 0 ? <li className="hud-muted">Henüz duyuru yok.</li> : null}
+      </ul>
+    </Panel>
+  );
+}
+
 export function SettingsPage() {
   const { deps, guard } = useAdmin();
   const s = useLoad(() => getPublicSettings(deps), [deps]);
@@ -68,7 +93,7 @@ export function SettingsPage() {
   const [days, setDays] = useState("30");
   const cur = s.data;
   const d = draft ?? (cur ? { dev: cur.premiumDevMode, maint: cur.maintenance, text: cur.announcement, reg: cur.registrationsOpen } : null);
-  return (
+  return (<>
     <Panel title="Sistem Ayarları" testId="settings">
       {s.error ? <Notice kind="error">{s.error}</Notice> : null}
       {!s.loading && !cur && !s.error ? (
@@ -107,5 +132,6 @@ export function SettingsPage() {
         </>
       ) : null}
     </Panel>
-  );
+    <BroadcastPanel />
+  </>);
 }

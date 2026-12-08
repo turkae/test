@@ -45,5 +45,13 @@ export const PROMPT_PRESETS: readonly { tr: string; en: string }[] = [
   { tr: "Hakkımda en dürüst düşüncen ne?", en: "What's your most honest thought about me?" },
   { tr: "Bana itiraf etmek istediğin bir şey var mı?", en: "Is there something you want to confess to me?" },
   { tr: "Bende en çok neyi merak ediyorsun?", en: "What are you most curious about me?" },
+  { tr: "Bana anonim bir itirafta bulun", en: "Make an anonymous confession to me" },
+  { tr: "Hakkımdaki ilk düşüncen neydi?", en: "What was your first impression of me?" },
+  { tr: "Bana sormaya çekindiğin şey ne?", en: "What are you too shy to ask me?" },
+  { tr: "Beni 3 kelimeyle anlat", en: "Describe me in 3 words" },
+  { tr: "Benimle ilgili en büyük sırrın ne?", en: "What's your biggest secret about me?" },
+  { tr: "Bende değiştirmemi istediğin bir şey var mı?", en: "Is there something you'd change about me?" },
+  { tr: "Bana bir soru sor, dürüstçe cevaplayacağım", en: "Ask me anything, I'll answer honestly" },
+  { tr: "Sence beni en iyi ne tanımlar?", en: "What do you think defines me best?" },
 ];
 export const cardPrompt = (prompt: string | undefined, locale: "tr" | "en"): string => (prompt && prompt.trim() ? prompt.trim() : PROMPT_PRESETS[0]![locale]);

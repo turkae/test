@@ -127,6 +127,21 @@ describe("game_sessions/answers (konuk cevapları)", () => {
   });
 });
 
+describe("broadcasts (SHADOW YÖNETİM duyurusu)", () => {
+  const bc = (id: string, o: Record<string, unknown> = {}) => ({ title: "Duyuru", body: "Merhaba", createdAt: serverTimestamp(), auditId: id, ...o });
+  it("kullanıcı oluşturamaz; admin audit'li oluşturur, kayıtlı kullanıcı okur, anonim okuyamaz", async () => {
+    await assertFails(setDoc(doc(registered(e, "u2"), "broadcasts", "b1"), bc("x")));
+    const a = admin(e);
+    await assertSucceeds(auditedBatch(a, { target: "broadcasts/b1", action: "notification_send", writes: (b, id) => b.set(doc(a, "broadcasts", "b1"), bc(id)) }));
+    await assertFails(setDoc(doc(a, "broadcasts", "b2"), bc("yok")));
+    await assertFails(auditedBatch(a, { target: "broadcasts/b3", action: "notification_send", writes: (b, id) => b.set(doc(a, "broadcasts", "b3"), bc(id, { body: "x".repeat(301) })) }));
+    await assertSucceeds(getDoc(doc(registered(e, "u2"), "broadcasts", "b1")));
+    await assertFails(getDoc(doc(anon(e, "a"), "broadcasts", "b1")));
+    await assertFails(deleteDoc(doc(registered(e, "u2"), "broadcasts", "b1")));
+    await assertSucceeds(deleteDoc(doc(a, "broadcasts", "b1")));
+  });
+});
+
 describe("notifications", () => {
   const note = (uid: string, id: string, o: Record<string, unknown> = {}) => ({ uid, type: "system", title: "Merhaba", body: "Duyuru", read: false, createdAt: serverTimestamp(), auditId: id, ...o });
   it("kullanıcı kendine veya başkasına bildirim OLUŞTURAMAZ (sahte bildirim riski)", async () => {

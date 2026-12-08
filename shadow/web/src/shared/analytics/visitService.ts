@@ -1,6 +1,6 @@
 /**
  * Ziyaretçi analitiği (Aşama 5). Tüm veriler İSTEMCİ BEYANIDIR (trust = client_reported) ve sunucu tarafından doğrulanmaz.
- * Toplanmayanlar: IP, konum, parmak izi, tam user-agent, kimlik. Yalnızca kaba kategori + gün.
+ * Bu servis yalnızca kaba kategori + gün yazar (profil sahibine gösterilen ziyaret sayacı). IP/cihaz ayrıntısı telemetri belgelerindedir ve yalnızca yöneticiye görünür.
  * "Kim baktı?" gerçek kimlik göstermez: web'de ziyaretçi anonim oturumdur, `visitorUid` hiç yazılmaz.
  */
 import {

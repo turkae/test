@@ -2,7 +2,7 @@ import {
   EmailAuthProvider, reauthenticateWithCredential, signInWithEmailAndPassword, signOut, type Auth,
 } from "firebase/auth";
 import {
-  collection, deleteField, doc, getCountFromServer, getDoc, getDocs, limit as qLimit, onSnapshot, orderBy, query, serverTimestamp, Timestamp,
+  collection, deleteDoc, deleteField, doc, getCountFromServer, getDoc, getDocs, limit as qLimit, onSnapshot, orderBy, query, serverTimestamp, Timestamp,
   where, writeBatch, type Firestore, type QueryConstraint, type WriteBatch,
 } from "firebase/firestore";
 
@@ -206,6 +206,28 @@ export async function sendNotification(deps: AdminDeps, uid: string, type: NoteT
   return ref.id;
 }
 
+/** "SHADOW YÖNETİM" toplu duyurusu: tek belge (Spark planında kullanıcı başına yazmadan tüm kayıtlı kullanıcılara görünür). */
+export interface BroadcastRow { id: string; title: string; body: string; createdAt: Date | null }
+export async function sendBroadcast(deps: AdminDeps, title: string, body: string): Promise<string> {
+  const t = title.trim(); const b = body.trim();
+  if (!t || t.length > 80 || !b || b.length > 300) throw new AdminError("invalid");
+  const ref = doc(collection(deps.db, "broadcasts"));
+  await commit(deps, [{
+    audit: { action: "notification_send", targetPath: `broadcasts/${ref.id}`, summary: "Toplu duyuru (SHADOW YÖNETİM)", details: { to: "all" } },
+    write: (batch, auditId) => batch.set(ref, { title: t, body: b, createdAt: serverTimestamp(), auditId }),
+  }]);
+  return ref.id;
+}
+export async function listBroadcasts(deps: AdminDeps, max = 30): Promise<BroadcastRow[]> {
+  try {
+    const s = await getDocs(query(collection(deps.db, "broadcasts"), orderBy("createdAt", "desc"), qLimit(max)));
+    return s.docs.map((d) => { const x = d.data(); return { id: d.id, title: String(x["title"] ?? ""), body: String(x["body"] ?? ""), createdAt: (x["createdAt"] as { toDate?: () => Date } | undefined)?.toDate?.() ?? null }; });
+  } catch (e) { throw mapAdminError(e); }
+}
+export async function deleteBroadcast(deps: AdminDeps, id: string): Promise<void> {
+  try { await deleteDoc(doc(deps.db, "broadcasts", id)); } catch (e) { throw mapAdminError(e); }
+}
+
 export async function listEntitlements(deps: AdminDeps, max = 100): Promise<EntitlementRow[]> {
   try {
     const s = await getDocs(query(collection(deps.db, "premium_entitlements"), qLimit(max)));
@@ -237,7 +259,7 @@ export function filterMessages(rows: MessageRow[], term: string): MessageRow[] {
 }
 
 export interface HintView { deviceCat: string; osCat: string; browserCat: string; screenCat: string; source: string; lang?: string; tzOffsetMin?: number; sentAt: Date | null }
-export interface MessageDetail { message: MessageRow; recipientName: string; hint: HintView | null; banned: boolean; reportIds: string[]; telemetry: SenderTelemetry | null }
+export interface MessageDetail { message: MessageRow; recipientName: string; hint: HintView | null; banned: boolean; reportIds: string[]; telemetry: SenderTelemetry | null; senderUid: string; senderName: string; referrer: string }
 export async function getMessageDetail(deps: AdminDeps, id: string): Promise<MessageDetail> {
   try {
     const m = await getDoc(doc(deps.db, "messages", id));
@@ -257,6 +279,7 @@ export async function getMessageDetail(deps: AdminDeps, id: string): Promise<Mes
       hint: hd ? { deviceCat: hd.deviceCat, osCat: hd.osCat, browserCat: hd.browserCat, screenCat: hd.screenCat, source: hd.source, lang: hd.lang, tzOffsetMin: hd.tzOffsetMin, sentAt: toDate(hd.sentAt) } : null,
       banned: ban.exists() && ban.data()?.active === true, reportIds: r.docs.map((d) => d.id),
       telemetry: tel.exists() ? telemetryRow(tel.data()) : null,
+      senderUid: tel.exists() ? String(tel.data()?.senderUid ?? "") : "", senderName: tel.exists() ? String(tel.data()?.senderName ?? "") : "", referrer: tel.exists() ? String(tel.data()?.referrer ?? "") : "",
     };
   } catch (e) { throw mapAdminError(e); }
 }
@@ -543,6 +566,10 @@ export async function listSessions(deps: AdminDeps, max = 300): Promise<SessionR
   try {
     return (await getDocs(query(collection(deps.db, "client_sessions"), orderBy("lastSeen", "desc"), qLimit(max)))).docs.map((d) => sessionRow(d.id, d.data()));
   } catch (e) { throw mapAdminError(e); }
+}
+/** Canlı radar: en son oturumlar (siteye girenler) gerçek zamanlı. Dönen fonksiyon dinlemeyi bırakır. */
+export function subscribeSessions(deps: AdminDeps, onData: (rows: SessionRow[]) => void, onError: (e: AdminError) => void, max = 40): () => void {
+  return onSnapshot(query(collection(deps.db, "client_sessions"), orderBy("lastSeen", "desc"), qLimit(max)), (s) => onData(s.docs.map((d) => sessionRow(d.id, d.data()))), (e) => onError(mapAdminError(e)));
 }
 export interface EventRow { id: string; sessionId: string; uid: string; type: string; path: string; target: string; ts: Date | null }
 const eventRow = (id: string, x: Record<string, unknown>): EventRow => ({ id, sessionId: String(x.sessionId ?? ""), uid: String(x.uid ?? ""), type: String(x.type ?? ""), path: String(x.path ?? ""), target: String(x.target ?? ""), ts: toDate(x.ts) });

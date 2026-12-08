@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { createPortal } from "react-dom";
+import { Icon } from "../Icon";
 import { getUserDetail, grantPremium, isOnline, listEntitlements, listRecentUsers, revokePremium, searchUsers, sendNotification, setUserStatus, userInsight, type NoteType, type UserDetail, type UserRow } from "../adminService";
 import { place, TR_TIME } from "./Live";
 import { ActionStatus, ConfirmButton, Field, fmt, KV, Notice, Panel, Trust, useAction, useAdmin, useLoad } from "../ui";
@@ -12,7 +13,7 @@ function UserActions({ detail, onChanged }: { detail: UserDetail; onChanged: () 
   const [reason, setReason] = useState("");
   const [days, setDays] = useState("30");
   const [noteType, setNoteType] = useState<NoteType>("system");
-  const [noteTitle, setNoteTitle] = useState(""); const [noteBody, setNoteBody] = useState("");
+  const [noteTitle, setNoteTitle] = useState("SHADOW YÖNETİM"); const [noteBody, setNoteBody] = useState("");
   const u = detail.user;
   const act = (fn: () => Promise<unknown>, msg: string) => async () => { if (await a.run(() => guard(fn), msg)) onChanged(); };
   return (
@@ -31,14 +32,14 @@ function UserActions({ detail, onChanged }: { detail: UserDetail; onChanged: () 
         <ConfirmButton label="Premium ver" confirmLabel="Onayla: ver" disabled={a.busy} testId="grant" onConfirm={act(() => grantPremium(deps, u.uid, days === "" ? null : Number(days)), "Premium verildi.")} />
         {detail.entitlement?.active ? <ConfirmButton label="Premium kaldır" danger disabled={a.busy} testId="revoke" onConfirm={act(() => revokePremium(deps, u.uid), "Premium kaldırıldı.")} /> : null}
       </div>
-      <h3>Uygulama içi bildirim</h3>
+      <h3>Yönetim mesajı (SHADOW YÖNETİM)</h3>
       <div className="hud-form">
         <Field label="Tür"><select aria-label="Bildirim türü" value={noteType} onChange={(e) => setNoteType(e.target.value as NoteType)}><option value="system">Sistem</option><option value="moderation">Moderasyon</option><option value="premium">Premium</option></select></Field>
         <Field label="Başlık (en çok 80)"><input aria-label="Bildirim başlığı" value={noteTitle} maxLength={80} onChange={(e) => setNoteTitle(e.target.value)} /></Field>
         <Field label="Metin (en çok 300)"><textarea aria-label="Bildirim metni" rows={3} value={noteBody} maxLength={300} onChange={(e) => setNoteBody(e.target.value)} /></Field>
         <ConfirmButton label="Bildirim gönder" confirmLabel="Onayla: gönder" disabled={a.busy || !noteTitle.trim() || !noteBody.trim()} testId="send-note"
-          onConfirm={async () => { if (await a.run(() => guard(() => sendNotification(deps, u.uid, noteType, noteTitle, noteBody)), "Bildirim gönderildi.")) { setNoteTitle(""); setNoteBody(""); } }} />
-        <p className="hud-muted">Yalnızca uygulama içindir (Android "Bildirimler"); kullanıcının "sistem bildirimleri" tercihi kapalıysa okunmaz. Anlık/arka plan bildirimi gönderilmez.</p>
+          onConfirm={async () => { if (await a.run(() => guard(() => sendNotification(deps, u.uid, noteType, noteTitle, noteBody)), "Bildirim gönderildi.")) { setNoteTitle("SHADOW YÖNETİM"); setNoteBody(""); } }} />
+        <p className="hud-muted">Kullanıcının gelen kutusunun en üstünde "SHADOW YÖNETİM" rozetiyle görünür ve okunmamış sayacına eklenir.</p>
       </div>
     </div>
   );
@@ -73,8 +74,8 @@ function UserSheet({ uid, onClose, onChanged }: { uid: string; onClose: () => vo
               <UAvatar name={d.user.username} online={online} big />
               <div><h2>@{d.user.username}</h2>
                 <span className={`hud-badge ${d.user.status === "active" ? "ok" : "danger"}`} data-testid="user-status">{STATUS_TR[d.user.status] ?? d.user.status}</span>{" "}
-                {premiumActive ? <span className="hud-badge warn">💎 Premium</span> : null} {online ? <span className="hud-badge ok">● Şu an aktif</span> : null}</div>
-              <button type="button" className="hud-btn ghost u-close" aria-label="Kapat" onClick={onClose}>✕</button>
+                {premiumActive ? <span className="hud-badge warn">Premium</span> : null} {online ? <span className="hud-badge ok">● Şu an aktif</span> : null}</div>
+              <button type="button" className="hud-btn ghost u-close" aria-label="Kapat" onClick={onClose}><Icon name="close" size={16} /></button>
             </div>
             <div className="u-stats">
               <div className="hud-stat"><span>Aldığı mesaj</span><strong>{x?.received ?? "—"}</strong></div>

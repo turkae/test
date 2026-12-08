@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { subscribeInbox, type MessageView } from "../../shared/messages/messageService";
+import { markBroadcastsSeen, markNoteRead, subscribeAdminNotes, type AdminNote } from "../../shared/messages/adminNotes";
 import { messageErrorText } from "../components/ui";
 import { useAuth } from "../auth/AuthContext";
 import { getNotify } from "../ngl/local";
@@ -8,8 +9,8 @@ import { androidBridge } from "../../shared/share/nativeShare";
 import { pushCfg } from "../ngl/pushCfg";
 import { getLocale } from "../../shared/i18n";
 
-interface InboxState { msgs: MessageView[] | null; error: string | null; unread: number }
-const Ctx = createContext<InboxState>({ msgs: null, error: null, unread: 0 });
+interface InboxState { msgs: MessageView[] | null; error: string | null; unread: number; notes: AdminNote[]; unreadNotes: number; readNotes: () => void }
+const Ctx = createContext<InboxState>({ msgs: null, error: null, unread: 0, notes: [], unreadNotes: 0, readNotes: () => {} });
 export const useInbox = () => useContext(Ctx);
 
 /** Gelen kutusu aboneliği TEK yerde tutulur (sekme rozeti + gelen kutusu sayfası aynı dinleyiciyi kullanır → fazladan okuma yok). */
@@ -17,6 +18,7 @@ export function InboxProvider({ children }: { children: ReactNode }) {
   const { phase, account, deps } = useAuth();
   const [msgs, setMsgs] = useState<MessageView[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [notes, setNotes] = useState<AdminNote[]>([]);
   const seen = useRef<Set<string> | null>(null);
   const uid = phase === "ready" && account && ["active", "frozen"].includes(account.user.status) ? account.uid : null;
   useEffect(() => {
@@ -41,6 +43,22 @@ export function InboxProvider({ children }: { children: ReactNode }) {
       }
     }, (e) => setError(messageErrorText(e)));
   }, [uid, deps]);
-  const value = useMemo<InboxState>(() => ({ msgs, error, unread: (msgs ?? []).filter((m) => !m.read && !m.archived).length }), [msgs, error]);
+  // SHADOW YÖNETİM duyuruları (bireysel + toplu): rozet sayısına eklenir.
+  useEffect(() => {
+    if (!uid || !deps) { setNotes([]); return; }
+    try { return subscribeAdminNotes(deps, uid, setNotes); } catch { return undefined; }   // yönetim duyurusu okunamazsa gelen kutusu yine çalışır
+  }, [uid, deps]);
+  const notesRef = useRef(notes); notesRef.current = notes;
+  const readNotes = () => {
+    const list = notesRef.current.filter((n) => !n.read);
+    if (!list.length) return;
+    markBroadcastsSeen(list.filter((n) => n.kind === "broadcast").map((n) => n.id));
+    if (deps) list.filter((n) => n.kind === "direct").forEach((n) => void markNoteRead(deps, n));
+    setNotes((cur) => cur.map((n) => ({ ...n, read: true })));
+  };
+  const unreadNotes = notes.filter((n) => !n.read).length;
+  const value = useMemo<InboxState>(() => ({ msgs, error, notes, unreadNotes, readNotes, unread: (msgs ?? []).filter((m) => !m.read && !m.archived).length + unreadNotes }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [msgs, error, notes, unreadNotes]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { Icon } from "./Icon";
 import { AdminError, type AdminDeps } from "./adminService";
 
 /** Super Admin arayüzü yalnızca Türkçedir (operatör aracı); kullanıcı uygulamasının TR/EN i18n paketine bağlı değildir. */
@@ -122,7 +123,7 @@ export function Drawer({ title, onClose, children, testId }: { title: string; on
   return createPortal(
     <div className="u-drawer" role="presentation" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <aside className="u-sheet" role="dialog" aria-modal="true" aria-label={title} data-testid={testId}>
-        <div className="dr-bar"><strong>{title}</strong><button type="button" className="hud-btn ghost" aria-label="Kapat" onClick={onClose}>✕ Kapat</button></div>
+        <div className="dr-bar"><strong>{title}</strong><button type="button" className="hud-btn ghost" aria-label="Kapat" onClick={onClose}><Icon name="close" size={16} /> Kapat</button></div>
         {children}
       </aside>
     </div>,

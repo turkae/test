@@ -87,7 +87,7 @@
 .ngl-card-top { background: linear-gradient(135deg, var(--from), var(--to)); padding: 1.4rem 1rem 1rem; display: grid; justify-items: center; align-content: center; gap: .8rem; min-height: 37%; position: relative; }
 .ngl-card-body { flex: 1; display: grid; place-items: center; padding: 1.2rem 1.4rem 1.6rem; text-align: center; }
 .ngl-card-body p { margin: 0; font-weight: 800; font-size: clamp(1.3rem, 6vw, 1.7rem); line-height: 1.22; overflow-wrap: anywhere; }
-.ngl-card--hero { background: linear-gradient(180deg, var(--from) 0%, var(--to) 100%); color: #fff; }
+.ngl-card--hero { background: linear-gradient(160deg, var(--from) 0%, var(--mid, color-mix(in srgb, var(--from) 50%, var(--to))) 52%, var(--to) 100%); color: #fff; }
 .ngl-card--hero .ngl-card-top { background: none; min-height: 0; padding-bottom: 0; }
 .ngl-card--hero .ngl-card-body p { font-size: clamp(1.7rem, 8vw, 2.2rem); text-shadow: 0 3px 16px rgba(0,0,0,.45); }
 .ngl-av { background: none; border: 0; padding: 0; position: relative; display: inline-grid; cursor: default; }
@@ -418,3 +418,16 @@ button.ngl-av { cursor: pointer; }
 
 .sg-pf { margin: .1rem auto .7rem; width: fit-content; max-width: 100%; justify-content: center; }
 .sg-pf .ngl-pf-b { width: 3rem; height: 3rem; }
+
+/* SHADOW YÖNETİM resmi mesajları */
+.ngl-admin-notes { margin: 0 1rem .8rem; gap: .6rem; }
+.ngl-note { display: grid; gap: .25rem; text-align: left; width: 100%; padding: .9rem 1.1rem; border: 0; border-radius: 22px; background: #fff; color: #17131f; box-shadow: 0 6px 20px rgba(30,20,60,.06); cursor: pointer; font: inherit; }
+.ngl-note.unread { background: linear-gradient(135deg, #fff, #fff4f7); box-shadow: 0 0 0 2px #ff1e56, 0 8px 24px rgba(255,30,86,.18); }
+.ngl-note-badge { display: inline-flex; align-items: center; gap: .35rem; justify-self: start; padding: .18rem .65rem; border-radius: 999px; font-size: .72rem; font-weight: 900; letter-spacing: .06em; color: #fff; background: linear-gradient(90deg, #ff1e56, #ff6b35 55%, #8a2be2); }
+.ngl-note strong { font-size: 1.1rem; font-weight: 900; overflow-wrap: anywhere; }
+.ngl-note-body { color: #4a4458; overflow-wrap: anywhere; }
+.ngl-note small { color: #9a93a8; }
+
+/* Zar: hazır soru şablonları */
+.ngl-dice { position: absolute; left: 12px; top: 12px; width: 2.6rem; height: 2.6rem; border-radius: 50%; border: 0; display: grid; place-items: center; background: rgba(255,255,255,.92); color: #17131f; cursor: pointer; box-shadow: 0 4px 14px rgba(0,0,0,.2); transition: transform .25s; }
+.ngl-dice:hover { transform: rotate(-12deg) scale(1.05); } .ngl-dice:active { transform: rotate(90deg) scale(.92); }

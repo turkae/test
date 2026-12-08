@@ -1,13 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { banIp, feedLinkPath, filterFeed, moderateMessage, subscribeLiveFeed, type FeedRow } from "../adminService";
-import { ActionStatus, ConfirmButton, Drawer, Field, Notice, Trust, useAction, useAdmin, useNarrow } from "../ui";
+import { feedLinkPath, filterFeed, subscribeLiveFeed, type FeedRow } from "../adminService";
+import { Icon } from "../Icon";
+import { MessageSheet, DEVICE_TR, TR_TIME, place } from "../MessageSheet";
+import { Field, Notice, Trust, useAdmin } from "../ui";
 
-export const TR_TIME = (d: Date | null) => (d ? d.toLocaleString("tr-TR", { timeZone: "Europe/Istanbul", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false }) + " (UTC+3)" : "—");
+export { TR_TIME, place } from "../MessageSheet";
 const SHORT = (d: Date | null) => (d ? d.toLocaleTimeString("tr-TR", { timeZone: "Europe/Istanbul", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false }) : "—");
-const DEVICE_TR: Record<string, string> = { android: "Android", iphone: "iPhone", windows: "Windows", mac: "Mac", linux: "Linux", other: "Diğer" };
-const DEVICE_ICON: Record<string, string> = { android: "🤖", iphone: "📱", windows: "🖥️", mac: "💻", linux: "🐧", other: "❔" };
-export const place = (x: { city: string; country: string } | null) => (x ? [x.city, x.country].filter((s) => s && s !== "bilinmiyor").join(", ") || "bilinmiyor" : "bilinmiyor");
 type View = "all" | "mine" | "users";
 type Range = "all" | "1h" | "24h";
 type Kind = "all" | "tel" | "notel" | "removed";
@@ -27,9 +26,8 @@ function beep() {
  * IP / cihaz bilgisi gönderenin tarayıcısı tarafından bildirilir (İSTEMCİ BEYANI): doğrulanamaz.
  */
 export function LiveFeedPage() {
-  const { deps, guard, uid } = useAdmin();
+  const { deps, uid } = useAdmin();
   const [params, setParams] = useSearchParams();
-  const narrow = useNarrow(900);
   const [open, setOpen] = useState(false);
   const [rows, setRows] = useState<FeedRow[] | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -44,7 +42,6 @@ export function LiveFeedPage() {
   const [fresh, setFresh] = useState<Set<string>>(new Set());
   const [unseen, setUnseen] = useState(0);
   const soundRef = useRef(false); soundRef.current = sound;
-  const a = useAction();
 
   useEffect(() => {
     let first = true; let known = new Set<string>(); setRows(null); setErr(null);
@@ -86,14 +83,11 @@ export function LiveFeedPage() {
     const base = (view === "mine" ? mine : all).filter((r) => (r.createdAt?.getTime() ?? now) >= lim && (kind === "all" || (kind === "tel" ? !!r.tel : kind === "notel" ? !r.tel : r.modStatus === "removed")));
     return filterFeed(base, term);
   }, [all, mine, view, range, kind, term, now]);
-  const cur = shown.find((r) => r.id === sel) ?? (narrow ? null : shown[0] ?? null);
+  const cur = shown.find((r) => r.id === sel) ?? (sel && open ? { id: sel } : null);
   // Panodan/bağlantıdan gelen ?m=<id>: ilgili mesaj dosyası doğrudan açılır.
   useEffect(() => { const id = params.get("m"); if (id) { setSel(id); setOpen(true); } }, [params]);
   const pick = (id: string) => { setSel(id); setOpen(true); };
   const closeDetail = () => { setOpen(false); if (params.get("m")) { params.delete("m"); setParams(params, { replace: true }); } };
-  const sameIp = cur?.tel ? all.filter((r) => r.tel?.ip === cur.tel!.ip) : [];
-  const sameSession = cur ? all.filter((r) => r.senderSession === cur.senderSession) : [];
-  const sameRecipient = cur ? all.filter((r) => r.recipientUid === cur.recipientUid) : [];
 
   const Chip = ({ on, onClick, children }: { on: boolean; onClick: () => void; children: string }) => <button type="button" className={`hud-chip${on ? " on" : ""}`} aria-pressed={on} onClick={onClick}>{children}</button>;
 
@@ -107,20 +101,18 @@ export function LiveFeedPage() {
         <div className="cmd-conn" data-testid="feed-conn">
           <span className="cmd-conn-text">{status ? <>Bağlantı: <b>{status.messages}</b> mesaj · <b>{status.telemetry}</b> telemetri · {SHORT(status.at)}</> : err ? "Bağlanamadı." : "Bağlanıyor…"}</span>
           <span className="cmd-conn-actions">
-            <button type="button" className="hud-btn ghost" onClick={() => setConn((n) => n + 1)}>↻ Yeniden bağlan</button>
-            <button type="button" className="hud-btn ghost" aria-pressed={sound} onClick={() => { setSound((s) => !s); if (!sound) beep(); }}>{sound ? "🔔 Ses açık" : "🔕 Ses kapalı"}</button>
+            <button type="button" className="hud-btn ghost" onClick={() => setConn((n) => n + 1)}><Icon name="refresh" size={16} /> Yeniden bağlan</button>
+            <button type="button" className="hud-btn ghost" aria-pressed={sound} onClick={() => { setSound((s) => !s); if (!sound) beep(); }}><><Icon name={sound ? "bell" : "bellOff"} size={16} /> {sound ? "Ses açık" : "Ses kapalı"}</></button>
           </span>
         </div>
         {err ? <Notice kind="error">{err}</Notice> : null}
         <details className="adm-note"><summary>Bu sayfa nedir?</summary><p>Bu bölüm kendi gelen kutun değildir: kullanıcıların birbirine attığı HER anonim mesaj, hangi bağlantıdan atılırsa atılsın, gönderildiği anda burada görünür. Alıcılar bu bilgileri ASLA göremez. IP / konum / cihaz gönderenin tarayıcısınca bildirilir; VPN ile sahtelenebilir. Gönderen hesap adı yalnızca aynı tarayıcıda hesap açıkken yazılır ve iddiadır.</p></details>
-        <ActionStatus a={a} />
         <div className="hud-grid cmd-stats" data-testid="feed-stats">
           <div className="hud-stat"><span>Listelenen mesaj</span><strong>{stats.total}</strong></div>
           <div className="hud-stat"><span>Son 24 saat</span><strong>{stats.last24}</strong></div>
           <div className="hud-stat"><span>Alıcı kullanıcı</span><strong>{stats.recipients}</strong></div>
           <div className="hud-stat"><span>Farklı IP</span><strong>{stats.ips}</strong></div>
           <div className="hud-stat"><span>Kaldırılan</span><strong>{stats.removed}</strong></div>
-          <div className="hud-stat"><span>Telemetrisiz</span><strong>{stats.noTel}</strong></div>
         </div>
         {unseen > 0 ? <Notice kind="ok">Sekme arka plandayken {unseen} yeni mesaj düştü.</Notice> : null}
         <div className="hud-row" role="tablist" aria-label="Görünüm">
@@ -139,14 +131,14 @@ export function LiveFeedPage() {
               <div className="hud-chips" role="group" aria-label="Tür">{(["all", "tel", "notel", "removed"] as Kind[]).map((x) => <Chip key={x} on={kind === x} onClick={() => setKind(x)}>{x === "all" ? "Hepsi" : x === "tel" ? "Telemetrili" : x === "notel" ? "Telemetrisiz" : "Kaldırılan"}</Chip>)}</div>
             </div>
             {rows === null && !err ? <p className="hud-muted">Bağlanıyor…</p> : null}
-            <div className="cmd-split">
+            <div className="cmd-split one">
               <ul className="hud-list feed cmd-list" data-testid="feed-list">
                 {shown.map((r) => (
                   <li key={r.id} className={`feed-item${fresh.has(r.id) ? " fresh" : ""}${r.modStatus === "removed" ? " removed" : ""}${cur?.id === r.id ? " sel" : ""}`} data-testid="feed-item">
                     <button type="button" className="cmd-row" onClick={() => pick(r.id)} aria-pressed={cur?.id === r.id}>
                       <span className="cmd-row-top"><b>@{r.senderName || "anonim"} → @{r.recipientName || r.recipientUid.slice(0, 8)}</b><span className="hud-muted">{SHORT(r.createdAt)}</span></span>
                       <span className="cmd-row-body">{r.body}</span>
-                      <span className="cmd-row-meta">{r.tel ? <>{DEVICE_ICON[r.tel.deviceType] ?? "❔"} {r.tel.ip} · {place(r.tel)}</> : <span className="hud-muted">telemetri yok</span>}<code>{feedLinkPath(r)}</code>
+                      <span className="cmd-row-meta">{r.tel ? <><Icon name={r.tel.deviceType === "windows" || r.tel.deviceType === "mac" || r.tel.deviceType === "linux" ? "desktop" : "device"} size={14} /> <span className="ipx">{r.tel.ip}</span> · {place(r.tel)} · {DEVICE_TR[r.tel.deviceType] ?? r.tel.deviceType}</> : null}<code>{feedLinkPath(r)}</code>
                         {r.modStatus !== "ok" ? <span className={`hud-badge ${r.modStatus === "removed" ? "danger" : "warn"}`}>{r.modStatus === "removed" ? "KALDIRILDI" : "İŞARETLİ"}</span> : null}
                         {r.replied ? <span className="hud-badge ok">yanıtlandı</span> : null}
                         {fresh.has(r.id) ? <span className="hud-badge ok">YENİ</span> : null}</span>
@@ -155,62 +147,7 @@ export function LiveFeedPage() {
                 ))}
                 {rows && shown.length === 0 ? <li className="hud-muted cmd-empty">Eşleşen mesaj yok. Yeni bir anonim mesaj atıldığı anda burada belirir.</li> : null}
               </ul>
-              {cur && !narrow ? (
-                <aside className="cmd-detail" data-testid="feed-detail" aria-label="Mesaj dosyası">
-                  <h3>Mesaj dosyası</h3>
-                  <blockquote className="hud-quote">{cur.body}</blockquote>
-                  <dl className="feed-meta">
-                    <div><dt>Zaman</dt><dd>{TR_TIME(cur.createdAt)}</dd></div>
-                    <div><dt>Alıcı</dt><dd>@{cur.recipientName || "?"} <code>{cur.recipientUid.slice(0, 10)}…</code></dd></div>
-                    <div><dt>Gönderen</dt><dd>{cur.senderName ? <>@{cur.senderName} <span className="hud-muted">(iddia)</span></> : "anonim ziyaretçi"} · <code>{cur.senderSession.slice(0, 10)}…</code></dd></div>
-                    <div><dt>Mesajın atıldığı link</dt><dd><code data-testid="feed-link">{feedLinkPath(cur)}</code></dd></div>
-                    <div><dt>IP</dt><dd>{cur.tel ? <code>{cur.tel.ip}</code> : <span className="hud-muted">telemetri yok (gönderen ağ bilgisi alınamadı)</span>}</dd></div>
-                    <div><dt>Konum / ISP</dt><dd>{cur.tel ? `${place(cur.tel)} · ${cur.tel.isp}` : "—"}</dd></div>
-                    <div><dt>Cihaz</dt><dd>{cur.tel ? `${DEVICE_TR[cur.tel.deviceType] ?? cur.tel.deviceType} · ${cur.tel.os} · ${cur.tel.screen}` : "—"}</dd></div>
-                    <div><dt>Tarayıcı</dt><dd>{cur.tel?.browser ?? "—"}</dd></div>
-                    <div><dt>Geldiği kaynak</dt><dd>{cur.referrer || "—"}</dd></div>
-                    <div><dt>Mesaj kimliği</dt><dd><code>{cur.id}</code></dd></div>
-                  </dl>
-                  <div className="cmd-links">
-                    {sameIp.length > 1 ? <button type="button" className="hud-btn" onClick={() => setTerm(cur.tel!.ip)}>Aynı IP'den {sameIp.length} mesaj</button> : null}
-                    <button type="button" className="hud-btn" onClick={() => setTerm(cur.senderSession)}>Aynı oturumdan {sameSession.length} mesaj</button>
-                    <button type="button" className="hud-btn" onClick={() => setTerm(cur.recipientName || cur.recipientUid)}>Alıcıya gelen {sameRecipient.length} mesaj</button>
-                    {term ? <button type="button" className="hud-btn ghost" onClick={() => setTerm("")}>Filtreyi temizle</button> : null}
-                  </div>
-                  <div className="hud-row">
-                    {cur.modStatus !== "removed" ? <ConfirmButton label="Mesajı sil" danger disabled={a.busy} testId="feed-remove" onConfirm={async () => { await a.run(() => guard(() => moderateMessage(deps, cur.id, "removed", "global akış")), "Mesaj kaldırıldı."); }} /> : null}
-                    {cur.tel && cur.tel.ip !== "bilinmiyor" ? <ConfirmButton label="IP'yi engelle" danger disabled={a.busy} testId="feed-ban-ip" onConfirm={async () => { await a.run(() => guard(() => banIp(deps, cur.tel!.ip, "global akıştan engellendi")), "IP engellendi."); }} /> : null}
-                  </div>
-                </aside>
-              ) : null}
-              {cur && narrow && open ? <Drawer title="Mesaj dosyası" onClose={closeDetail} testId="feed-sheet">
-                <div className="cmd-detail inner" data-testid="feed-detail" aria-label="Mesaj dosyası">
-                  
-                  <blockquote className="hud-quote">{cur.body}</blockquote>
-                  <dl className="feed-meta">
-                    <div><dt>Zaman</dt><dd>{TR_TIME(cur.createdAt)}</dd></div>
-                    <div><dt>Alıcı</dt><dd>@{cur.recipientName || "?"} <code>{cur.recipientUid.slice(0, 10)}…</code></dd></div>
-                    <div><dt>Gönderen</dt><dd>{cur.senderName ? <>@{cur.senderName} <span className="hud-muted">(iddia)</span></> : "anonim ziyaretçi"} · <code>{cur.senderSession.slice(0, 10)}…</code></dd></div>
-                    <div><dt>Mesajın atıldığı link</dt><dd><code data-testid="feed-link">{feedLinkPath(cur)}</code></dd></div>
-                    <div><dt>IP</dt><dd>{cur.tel ? <code>{cur.tel.ip}</code> : <span className="hud-muted">telemetri yok (gönderen ağ bilgisi alınamadı)</span>}</dd></div>
-                    <div><dt>Konum / ISP</dt><dd>{cur.tel ? `${place(cur.tel)} · ${cur.tel.isp}` : "—"}</dd></div>
-                    <div><dt>Cihaz</dt><dd>{cur.tel ? `${DEVICE_TR[cur.tel.deviceType] ?? cur.tel.deviceType} · ${cur.tel.os} · ${cur.tel.screen}` : "—"}</dd></div>
-                    <div><dt>Tarayıcı</dt><dd>{cur.tel?.browser ?? "—"}</dd></div>
-                    <div><dt>Geldiği kaynak</dt><dd>{cur.referrer || "—"}</dd></div>
-                    <div><dt>Mesaj kimliği</dt><dd><code>{cur.id}</code></dd></div>
-                  </dl>
-                  <div className="cmd-links">
-                    {sameIp.length > 1 ? <button type="button" className="hud-btn" onClick={() => setTerm(cur.tel!.ip)}>Aynı IP'den {sameIp.length} mesaj</button> : null}
-                    <button type="button" className="hud-btn" onClick={() => setTerm(cur.senderSession)}>Aynı oturumdan {sameSession.length} mesaj</button>
-                    <button type="button" className="hud-btn" onClick={() => setTerm(cur.recipientName || cur.recipientUid)}>Alıcıya gelen {sameRecipient.length} mesaj</button>
-                    {term ? <button type="button" className="hud-btn ghost" onClick={() => setTerm("")}>Filtreyi temizle</button> : null}
-                  </div>
-                  <div className="hud-row">
-                    {cur.modStatus !== "removed" ? <ConfirmButton label="Mesajı sil" danger disabled={a.busy} testId="feed-remove" onConfirm={async () => { await a.run(() => guard(() => moderateMessage(deps, cur.id, "removed", "global akış")), "Mesaj kaldırıldı."); }} /> : null}
-                    {cur.tel && cur.tel.ip !== "bilinmiyor" ? <ConfirmButton label="IP'yi engelle" danger disabled={a.busy} testId="feed-ban-ip" onConfirm={async () => { await a.run(() => guard(() => banIp(deps, cur.tel!.ip, "global akıştan engellendi")), "IP engellendi."); }} /> : null}
-                  </div>
-                </div>
-              </Drawer> : null}
+              {cur && open ? <MessageSheet id={cur.id} onClose={closeDetail} onChanged={() => setConn((n) => n + 1)} /> : null}
             </div>
           </>
         )}

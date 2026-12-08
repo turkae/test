@@ -7,6 +7,7 @@ import { t } from "../shared/i18n";
 import { adminLogin, adminLogout, isAdminUid, reauthenticate, type AdminDeps } from "./adminService";
 import { ADMIN_MODULES, ADMIN_SECTIONS, TAB_LABEL, sectionOf } from "./modules";
 import { CommandPalette } from "./Palette";
+import { Icon } from "./Icon";
 import { AdminContext, errText, Field, Notice, useReauthGuard } from "./ui";
 
 /**
@@ -86,14 +87,14 @@ export function AdminApp({ depsOverride }: { depsOverride?: AdminDeps }) {
       <div className="adm-shell">
         <header className="adm-top">
           <strong className="adm-brand"><span className="adm-logo" aria-hidden="true">S</span><span className="adm-brand-t">SHADOW <i>Yönetim</i></span></strong>
-          <button type="button" className="adm-search" aria-label="Ara veya git (Ctrl K)" onClick={() => setPalette(true)}><span aria-hidden="true">🔎</span><span className="adm-search-t">Ara / Git</span><kbd>Ctrl K</kbd></button>
+          <button type="button" className="adm-search" aria-label="Ara veya git (Ctrl K)" onClick={() => setPalette(true)}><Icon name="search" size={18} /><span className="adm-search-t">Ara / Git</span><kbd>Ctrl K</kbd></button>
           <span className="adm-spacer" />
-          <a className="adm-btn primary" href={userAppUrl()} data-testid="back-to-app"><span aria-hidden="true">←</span> Uygulama</a>
-          <button type="button" className="adm-btn" onClick={() => void adminLogout(deps)}>Çıkış</button>
+          <a className="adm-btn primary" href={userAppUrl()} data-testid="back-to-app"><Icon name="back" size={18} /> <span className="adm-btn-t">Uygulama</span></a>
+          <button type="button" className="adm-btn" aria-label="Çıkış" onClick={() => void adminLogout(deps)}><Icon name="logout" size={18} /><span className="adm-btn-t">Çıkış</span></button>
         </header>
         <nav className="adm-nav" aria-label="Yönetim bölümleri">
           {ADMIN_SECTIONS.map((sec) => (
-            <NavLink key={sec.id} to={`/${sec.paths[0]}`} className={() => (sec.id === section.id ? "active" : "")}><span className="adm-ic" aria-hidden="true">{sec.icon}</span><span className="adm-nl">{sec.label}</span></NavLink>
+            <NavLink key={sec.id} to={`/${sec.paths[0]}`} className={() => (sec.id === section.id ? "active" : "")}><span className="adm-ic"><Icon name={sec.icon} size={22} /></span><span className="adm-nl">{sec.label}</span></NavLink>
           ))}
         </nav>
         <main className="adm-main">

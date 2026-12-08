@@ -18,6 +18,7 @@ import { subscribeSenderHints, type SenderHintView } from "../../shared/messages
 import { catLabel } from "../components/catLabel";
 import { profileUrl } from "./MePage";
 import { MessageScreen } from "./MessageScreen";
+import type { AdminNote } from "../../shared/messages/adminNotes";
 
 type Tab = "inbox" | "favorites" | "archive";
 
@@ -34,7 +35,7 @@ export function InboxPage() {
 
 function Inbox({ deps, account }: { deps: Deps; account: Account }) {
   const uid = account.uid;
-  const { msgs, error: loadErr } = useInbox();
+  const { msgs, error: loadErr, notes, readNotes } = useInbox();
   const [tab, setTab] = useState<Tab>("inbox");
   const [selected, setSelected] = useState<string | null>(null);
   const readTried = useRef(new Set<string>());
@@ -62,6 +63,7 @@ function Inbox({ deps, account }: { deps: Deps; account: Account }) {
     .filter((m) => fDevice === "all" || hints.get(m.id)?.deviceCat === fDevice)
     .filter((m) => fSource === "all" || hints.get(m.id)?.source === fSource), [visible, tab, fStatus, fDevice, fSource, hints]);
   const unread = visible.filter((m) => !m.read && !m.archived).length;
+  const [notesOpen, setNotesOpen] = useState(true);
   const current = msgs?.find((m) => m.id === selected) ?? null;
 
   // Açılan mesaj okundu olarak işaretlenir (yalnızca bir kez denenir; kurallar da tek yazıma izin verir).
@@ -76,6 +78,7 @@ function Inbox({ deps, account }: { deps: Deps; account: Account }) {
     <div className="ngl-home ngl-enter">
       <HomeTop tab="inbox" />
       <NotifyRow />
+      {notes.length > 0 ? <AdminNotes notes={notesOpen ? notes : notes.slice(0, 1)} onOpen={() => { setNotesOpen(true); readNotes(); }} /> : null}
       <div className="stack ngl-inbox">
       {msgs !== null && !loadErr && msgs.length === 0 ? <EmptyInbox /> : (
       <section className="ngl-msgs stack">
@@ -142,6 +145,22 @@ function Inbox({ deps, account }: { deps: Deps; account: Account }) {
       ) : null}
       {current ? <MessageScreen key={current.id} deps={deps} account={account} m={current} hint={hints.get(current.id) ?? null} hintsLocked={hintsLocked} active={active} onClose={() => setSelected(null)} /> : null}
     </div>
+  );
+}
+
+/** "SHADOW YÖNETİM" resmi mesajları: özel yönetici rozetiyle gelen kutusunun en üstünde. Okunmamışlar vurgulanır, dokununca okundu olur. */
+function AdminNotes({ notes, onOpen }: { notes: AdminNote[]; onOpen: () => void }) {
+  return (
+    <section className="ngl-admin-notes stack" data-testid="admin-notes" aria-label="SHADOW YÖNETİM">
+      {notes.slice(0, 5).map((n) => (
+        <button key={`${n.kind}-${n.id}`} type="button" className={`ngl-note${n.read ? "" : " unread"}`} data-testid="admin-note" onClick={onOpen}>
+          <span className="ngl-note-badge"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2 4 5.5v6c0 5 3.4 8.8 8 10.5 4.6-1.7 8-5.5 8-10.5v-6zm-1.2 14.2-3.4-3.4 1.4-1.4 2 2 4.6-4.6 1.4 1.4z" /></svg>SHADOW YÖNETİM</span>
+          <strong>{n.title}</strong>
+          <span className="ngl-note-body">{n.body}</span>
+          <small>{ago(n.at, getLocale())}</small>
+        </button>
+      ))}
+    </section>
   );
 }
 

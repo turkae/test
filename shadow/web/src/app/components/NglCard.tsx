@@ -15,7 +15,7 @@ export function NglCard({ card, avatarId, photo, prompt, locked = false, onAvata
   const l = getLocale();
   const hero = card.id === "ngl";
   const th = hero ? theme : undefined;
-  const style = { ["--from" as string]: th?.from ?? card.from, ["--to" as string]: th?.to ?? card.to } as CSSProperties;
+  const style = { ["--from" as string]: th?.from ?? card.from, ["--to" as string]: th?.to ?? card.to, ...(th?.mid ? { ["--mid" as string]: th.mid } : {}) } as CSSProperties;
   const av = (
     <>
       <Avatar id={avatarId} photo={photo} size={92} />

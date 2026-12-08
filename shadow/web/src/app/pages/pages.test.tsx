@@ -171,7 +171,15 @@ describe("paylaş ekranı (ana ekran)", () => {
     mount(<MePage />, ctx({ phase: "ready", account: account({ premium: true }) }));
     expect(screen.queryByText("🔒 PRO")).toBeNull();
   });
-  it("Aa kartın üzerinde yazmayı açar; hazır soru paneli ve zar YOKTUR; bitince kaydeder", async () => {
+  it("zar her dokunuşta sıradaki hazır soruyu karta yazar ve kaydeder", async () => {
+    svc.updateProfile.mockResolvedValue(undefined);
+    mount(<MePage />, ctx({ phase: "ready", account: account() }));
+    fireEvent.click(screen.getByTestId("roll-prompt"));
+    await waitFor(() => expect(svc.updateProfile).toHaveBeenCalledWith(expect.anything(), "u1", { prompt: expect.any(String) }));
+    const first = (svc.updateProfile.mock.calls.at(-1)![2] as { prompt: string }).prompt;
+    expect(first.length).toBeGreaterThan(5);
+  });
+  it("Aa kartın üzerinde yazmayı açar; hazır soru paneli YOKTUR; bitince kaydeder", async () => {
     svc.updateProfile.mockResolvedValue(undefined);
     mount(<MePage />, ctx({ phase: "ready", account: account() }));
     fireEvent.click(screen.getByTestId("edit-text"));
@@ -246,7 +254,7 @@ describe("profil ekranı", () => {
     mount(<ProfilePage />, ctx({ phase: "ready", account: account() }));
     fireEvent.click(screen.getByRole("button", { name: "Profili düzenle" }));
     expect(screen.getByRole("radio", { name: /Aurora/ })).toBeDisabled();
-    expect(screen.getByRole("radio", { name: /Gölge/ })).toBeEnabled();
+    expect(screen.getByRole("radio", { name: /Klasik/ })).toBeEnabled();
   });
   it("Premium kullanıcı Premium temayı seçebilir", () => {
     mount(<ProfilePage />, ctx({ phase: "ready", account: account({ premium: true }) }));

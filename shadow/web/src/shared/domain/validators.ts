@@ -41,12 +41,14 @@ export interface ThemeDef {
   accent: string;
   /** Kart ve tüm arayüz tonu: üst/alt renk. */
   from: string; to: string;
+  /** İsteğe bağlı orta renk (üçlü gradyan). */
+  mid?: string;
   /** Kart üstünde büyük yazılan işaret (NGL'deki "PUB", "PIX" gibi); yoksa yalnızca avatar. */
   mark?: string;
 }
 /** `t_*` ücretsiz, `p_*` Premium (kurallar Premium olmayan kullanıcıya p_ temayı yazdırmaz). */
 export const THEMES: readonly ThemeDef[] = [
-  { id: "t_default", label: { tr: "Gölge", en: "Shadow" }, premium: false, accent: "#b24bff", from: "#8a6a61", to: "#2b201d" },
+  { id: "t_default", label: { tr: "Klasik", en: "Classic" }, premium: false, accent: "#ff1e56", from: "#FF1E56", mid: "#FF6B35", to: "#8A2BE2" },
   { id: "t_pub", label: { tr: "Holo", en: "Holo" }, premium: false, accent: "#38bdf8", from: "#67e8f9", to: "#e879f9", mark: "PUB" },
   { id: "t_pix", label: { tr: "Piksel", en: "Pixel" }, premium: false, accent: "#8b5cf6", from: "#a78bfa", to: "#312e81", mark: "PIX" },
   { id: "t_bit", label: { tr: "Bit", en: "Bit" }, premium: false, accent: "#2563eb", from: "#3b82f6", to: "#06b6d4", mark: "BIT" },
