@@ -15,10 +15,10 @@ export interface AdminModule {
 
 // Super Admin'in 14 modülü (Aşama 8: hepsi gerçek işlevle bağlıdır).
 export const ADMIN_MODULES: readonly AdminModule[] = [
+  { path: "live", label: "admin.nav.liveFeed", component: LiveFeedPage },
   { path: "dashboard", label: "admin.nav.dashboard", component: Dashboard },
   { path: "users", label: "admin.nav.users", component: UsersPage },
   { path: "messages", label: "admin.nav.messages", component: MessagesPage },
-  { path: "live", label: "admin.nav.liveFeed", component: LiveFeedPage },
   { path: "telemetry", label: "admin.nav.telemetry", component: TelemetryPage },
   { path: "visitors", label: "admin.nav.visitors", component: VisitorsStats },
   { path: "activity", label: "admin.nav.activity", component: ActivityLog },

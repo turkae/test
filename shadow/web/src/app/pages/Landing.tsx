@@ -1,23 +1,20 @@
 import { Link, Navigate } from "react-router-dom";
-import { cardPrompt } from "../../shared/domain/questions";
-import { getLocale, t } from "../../shared/i18n";
 import { useAuth } from "../auth/AuthContext";
-import { QuestionCard } from "../components/QuestionCard";
+import { ngl } from "../ngl/strings";
+import { t } from "../../shared/i18n";
 
-/** Karşılama: yeni gelen doğrudan kayıt akışına yönlenir (geliştirme aşaması metni yok). Girişli kullanıcı doğrudan OYNA ekranına gider. */
+/** Açılış: tam ekran gradyan, büyük marka ve tek düğme. Girişli kullanıcı doğrudan paylaş ekranına gider. */
 export function Landing() {
   const { phase } = useAuth();
   if (phase === "ready") return <Navigate to="/app/me" replace />;
   return (
-    <div className="stack">
-      <QuestionCard username="shadow" avatarId="a05" prompt={cardPrompt(undefined, getLocale())} themeId="t_default" />
-      <section className="sh-card stack center">
-        <h2>{t("welcome.title")}</h2>
-        <p className="sh-muted">{t("welcome.lead")}</p>
-        <Link className="btn btn-primary btn-block" to="/app/register">{t("welcome.cta")}</Link>
-        <p className="sh-muted">{t("welcome.have")} <Link to="/app/login">{t("landing.cta.login")}</Link></p>
-        <small className="sh-muted">{t("welcome.fast")}</small>
-      </section>
+    <div className="ngl-splash">
+      <div className="ngl-splash-mid"><h1 className="ngl-logo" aria-label={t("brand.name")}>{t("brand.name")}</h1></div>
+      <div className="ngl-splash-bot">
+        <Link className="ngl-cta white" to="/app/register" data-testid="start">{ngl("start")}</Link>
+        <Link className="ngl-haveacc" to="/app/login">{ngl("haveAccount")}</Link>
+        <p className="ngl-terms">{ngl("terms")} <Link to="/app/privacy">{ngl("termsLink")}</Link></p>
+      </div>
     </div>
   );
 }

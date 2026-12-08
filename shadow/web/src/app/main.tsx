@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
 import "../shared/ui/tokens.css";
 import "./app.css";
+import "./ngl.css";
 import { App } from "./App";
 import { LocaleProvider } from "../shared/i18n/useLocale";
 

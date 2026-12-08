@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { useParams } from "react-router-dom";
+import { Link, useParams, useSearchParams } from "react-router-dom";
 import { resolveProfile, type ProfileLookup } from "../../shared/auth/accountService";
 import { isFirebaseConfigured } from "../../shared/firebase/config";
 import { getFirebaseAuth, getSenderAuth, getSenderDb } from "../../shared/firebase/client";
@@ -7,9 +7,10 @@ import { detectHints } from "../../shared/domain/hints";
 import { recordVisit } from "../../shared/analytics/visitService";
 import { t } from "../../shared/i18n";
 import { Alert } from "../components/ui";
-import { QuestionCard } from "../components/QuestionCard";
-import { cardPrompt } from "../../shared/domain/questions";
+import { NglCard } from "../components/NglCard";
+import { CARDS, cardById } from "../../shared/domain/cards";
 import { getLocale } from "../../shared/i18n";
+import { ngl } from "../ngl/strings";
 import { SendForm } from "../components/SendForm";
 import { track } from "../track";
 
@@ -20,6 +21,8 @@ import { track } from "../track";
  */
 export function PublicProfilePage() {
   const { username = "" } = useParams();
+  const [params] = useSearchParams();
+  const card = cardById(params.get("c")) ?? CARDS[0]!;
   const [state, setState] = useState<"loading" | "unconfigured" | ProfileLookup>("loading");
   const senderDeps = useMemo(() => (isFirebaseConfigured() ? { auth: getSenderAuth(), db: getSenderDb() } : null), []);
   useEffect(() => {
@@ -51,17 +54,21 @@ export function PublicProfilePage() {
     return <section className="sh-card" data-testid="closed"><h2>@{state.username}</h2><h3>{t("public.closed.title")}</h3><Alert kind="info">{t("public.closed.body")}</Alert></section>;
 
   const { profile, username: name } = state.profile;
+  const hero = card.id === "ngl";
   return (
-    <div className="stack">
+    <div className="ngl-public">
+      <header className="ngl-ptop"><Link to="/" className="ngl-pbrand">SHADOW</Link></header>
       <div data-testid="profile-head" data-theme={profile.themeId}>
-        <QuestionCard username={name} avatarId={profile.avatarId} prompt={cardPrompt(profile.prompt, getLocale())} themeId={profile.themeId}>
-          <h2 className="qcard-name">{profile.displayName}</h2>
-          {profile.bio ? <p className="qcard-bio">{profile.bio}</p> : null}
-        </QuestionCard>
+        <NglCard card={card} avatarId={profile.avatarId} prompt={hero ? (profile.prompt?.trim() ? profile.prompt.trim() : card.prompt[getLocale()]) : undefined}>
+          <p className="ngl-card-user">@{name}</p>
+        </NglCard>
       </div>
-      {profile.privacy.acceptingMessages && senderDeps
-        ? <SendForm senderDeps={senderDeps} target={state.profile} />
-        : <section className="sh-card" data-testid="closed"><h3>{t("public.closed.title")}</h3><Alert kind="info">{t("public.closed.body")}</Alert></section>}
+      <div className="ngl-pub-form">
+        {profile.privacy.acceptingMessages && senderDeps
+          ? <SendForm senderDeps={senderDeps} target={state.profile} cardId={card.id} />
+          : <section className="sh-card" data-testid="closed"><h3>{t("public.closed.title")}</h3><Alert kind="info">{t("public.closed.body")}</Alert></section>}
+        <small className="sh-muted center-text">{ngl("anonNote")}</small>
+      </div>
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import { Route, Routes } from "react-router-dom";
+import { Route, Routes, useLocation } from "react-router-dom";
 import { FirebaseStatus } from "../shared/ui/FirebaseStatus";
 import { t } from "../shared/i18n";
 import { AuthProvider } from "./auth/AuthContext";
@@ -8,6 +8,7 @@ import { TelemetryTracker } from "./TelemetryTracker";
 import { AccessGate } from "./AccessGate";
 import { Landing } from "./pages/Landing";
 import { ForgotPage, LoginPage, RegisterPage } from "./pages/AuthPages";
+import { ProfilePage } from "./pages/ProfilePage";
 import { MePage } from "./pages/MePage";
 import { InboxPage } from "./pages/InboxPage";
 import { GamesPage } from "./pages/GamesPage";
@@ -21,22 +22,41 @@ import { NotFound } from "./pages/NotFound";
 
 // Uygulama sayfaları `/app/*` altındadır; "app" kullanıcı adı olarak rezerve edildiği için
 // herkese açık profil yolları (`/:username`) ile çakışmaz.
+/** Ekran kipi: açılış (gradyan), koyu sihirbaz, açık ana ekranlar ya da varsayılan çerçeve. */
+export function screenMode(path: string): "splash" | "dark" | "light" | "plain" {
+  if (path === "/") return "splash";
+  if (/^\/app\/(register|login)\/?$/.test(path)) return "dark";
+  if (/^\/app\/(me|inbox|profile)\/?$/.test(path) || /^\/u\/[^/]+\/?$/.test(path) || /^\/[^/]+\/?$/.test(path)) return "light";
+  return "plain";
+}
+
 export function App() {
   return (
     <AuthProvider>
       <InboxProvider>
       <AccessGate>
       <TelemetryTracker />
+      <Shell />
+      </AccessGate>
+      </InboxProvider>
+    </AuthProvider>
+  );
+}
+
+function Shell() {
+  const mode = screenMode(useLocation().pathname);
+  return (
       <div className="stage">
-      <main className="app-shell phone">
-        <Header />
-        <Announcement />
+      <main className={`app-shell phone mode-${mode}`}>
+        {mode === "plain" ? <Header /> : null}
+        {mode === "plain" || mode === "light" ? <Announcement /> : null}
         <Routes>
           <Route path="/" element={<Landing />} />
           <Route path="/app/login" element={<LoginPage />} />
           <Route path="/app/register" element={<RegisterPage />} />
           <Route path="/app/forgot" element={<ForgotPage />} />
           <Route path="/app/me" element={<MePage />} />
+          <Route path="/app/profile" element={<ProfilePage />} />
           <Route path="/app/inbox" element={<InboxPage />} />
           <Route path="/app/games" element={<GamesPage />} />
           <Route path="/g/:sessionId" element={<GuestGamePage />} />
@@ -49,12 +69,8 @@ export function App() {
           <Route path="/:username" element={<PublicProfilePage />} />
           <Route path="*" element={<NotFound />} />
         </Routes>
-        <FirebaseStatus />
-        <footer className="app-foot sh-muted">{t("brand.slogan")}</footer>
+        {mode === "plain" ? <><FirebaseStatus /><footer className="app-foot sh-muted">{t("brand.slogan")}</footer></> : null}
       </main>
       </div>
-      </AccessGate>
-      </InboxProvider>
-    </AuthProvider>
   );
 }

@@ -28,8 +28,8 @@ export function LiveFeedPage() {
   }, [deps]);
   const shown = useMemo(() => filterFeed(rows ?? [], term), [rows, term]);
   return (
-    <Panel title="Canlı Mesaj Akışı" testId="live-feed" actions={<><Trust kind="client" /> <span className="hud-badge ok">● CANLI</span></>}>
-      <Notice>Her anonim mesaj anında buraya düşer. IP / konum / cihaz bilgisi gönderenin tarayıcısı tarafından bildirilir ve doğrulanamaz (VPN ile sahtelenebilir). "Gönderen hesap" yalnızca aynı tarayıcıda hesap açıkken yazılır ve iddiadır. Alıcılar bu bilgileri ASLA görmez.</Notice>
+    <Panel title="Kullanıcı Mesajları — Canlı Akış" testId="live-feed" actions={<><Trust kind="client" /> <span className="hud-badge ok">● CANLI</span></>}>
+      <Notice kind="info"><b>Bu bölüm sizin gelen kutunuz değildir:</b> sisteme kayıtlı BAŞKA kullanıcılara gönderilen tüm anonim mesajlar, gönderildiği anda burada görünür (alıcı, gönderen, IP, konum, cihaz). Her anonim mesaj anında buraya düşer. IP / konum / cihaz bilgisi gönderenin tarayıcısı tarafından bildirilir ve doğrulanamaz (VPN ile sahtelenebilir). "Gönderen hesap" yalnızca aynı tarayıcıda hesap açıkken yazılır ve iddiadır. Alıcılar bu bilgileri ASLA görmez.</Notice>
       {err ? <Notice kind="error">{err}</Notice> : null}
       <ActionStatus a={a} />
       <Field label="Ara (mesaj, alıcı, IP, şehir, cihaz, tarayıcı)"><input aria-label="Akışta ara" value={term} onChange={(e) => setTerm(e.target.value)} /></Field>

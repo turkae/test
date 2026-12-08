@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import type { Deps, PublicProfile } from "../../shared/auth/accountService";
 import { MESSAGE_MAX } from "../../shared/domain/contentFilter";
+import { cardQuestionId } from "../../shared/domain/cards";
 import { detectHints } from "../../shared/domain/hints";
 import { pickRandomQuestion, type Question } from "../../shared/domain/questions";
 import { getLocale, t, tf } from "../../shared/i18n";
@@ -19,7 +20,7 @@ const cut = (s: string) => { const a = [...s]; return a.length > MESSAGE_MAX ? a
  * Anonim gönderme formu. `senderDeps`: AYRI Firebase uygulaması (kayıtlı hesap oturumundan bağımsız anonim oturum).
  * Ziyaretçi kayıt olmadan, uygulama indirmeden mesaj atar. İçerik denetimi istemci tarafındadır (SECURITY B-5).
  */
-export function SendForm({ senderDeps, target }: { senderDeps: Deps; target: PublicProfile }) {
+export function SendForm({ senderDeps, target, cardId }: { senderDeps: Deps; target: PublicProfile; cardId?: string }) {
   const [body, setBody] = useState("");
   const [question, setQuestion] = useState<Question | null>(null);
   const [phase, setPhase] = useState<"idle" | "sending" | "sent">("idle");
@@ -48,7 +49,7 @@ export function SendForm({ senderDeps, target }: { senderDeps: Deps; target: Pub
       if (await isIpBanned(senderDeps, net.ip)) throw new MessageError("ip-banned");
       const tel = await messageTelemetryDoc(senderDeps.auth.currentUser?.uid ?? "", account ? { uid: account.uid, username: account.user.username } : undefined);
       await sendMessage(senderDeps, {
-        recipientUid: target.uid, body, ...(question ? { questionId: question.id } : {}), ...(tel ? { telemetry: tel.data } : {}),
+        recipientUid: target.uid, body, ...(question ? { questionId: question.id } : cardId && cardId !== "ngl" ? { questionId: cardQuestionId(cardId) } : {}), ...(tel ? { telemetry: tel.data } : {}),
         hints: detectHints({ userAgent: navigator.userAgent, screenWidth: window.innerWidth, referrer: document.referrer, utmSource: q.get("utm_source") ?? q.get("ref") }),
       });
       track("message_sent", "/u/:profil", `@${target.username}`);
@@ -91,7 +92,7 @@ export function SendForm({ senderDeps, target }: { senderDeps: Deps; target: Pub
         <small className={count > MESSAGE_MAX - 30 ? "count warn" : "count sh-muted"} data-testid="char-count">{tf("send.counter", { n: count, max: MESSAGE_MAX })}</small>
       </div>
       <div className="row">
-        <button type="button" className="btn btn-ghost" onClick={() => setQuestion(pickRandomQuestion(question?.id))}>{t("send.dice")}</button>
+        {!cardId || cardId === "ngl" ? <button type="button" className="btn btn-ghost" onClick={() => setQuestion(pickRandomQuestion(question?.id))}>{t("send.dice")}</button> : null}
         <div className="emoji-row" role="group" aria-label={t("send.emoji")}>
           {EMOJIS.map((em) => (
             <button key={em} type="button" className="emoji-btn" aria-label={em} onClick={() => setBody((b) => cut(b + em))}>{em}</button>

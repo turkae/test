@@ -181,7 +181,8 @@ describe("gelen kutusu", () => {
 
   it("boş kutuda bağlantı paylaşımı önerilir; arayüzde gönderen kimliği alanı yoktur", async () => {
     const { push } = mountInbox(); await push([]);
-    expect(screen.getByText(/henüz mesaj yok/)).toBeTruthy();
+    expect(screen.getByTestId("inbox-empty")).toHaveTextContent("Gelen kutun boş");
+    expect(screen.getByTestId("get-messages")).toBeTruthy();
     await push([M({ id: "a" })]); fireEvent.click(screen.getByTestId("inbox-item"));
     expect(document.body.textContent).not.toMatch(/senderSession|anonymous uid/i);
   });

@@ -1,4 +1,5 @@
 /** Hazır soru önerileri ("zar"). Kimlik (`questionId`) mesajla birlikte saklanır; metin istemcide çözülür. TR/EN. Android ile aynı kimlikler. */
+import { cardFromQuestionId } from "./cards";
 export interface Question { id: string; tr: string; en: string }
 
 export const QUESTIONS: readonly Question[] = [
@@ -25,7 +26,11 @@ export const QUESTIONS: readonly Question[] = [
 ];
 
 export const questionById = (id: string | undefined): Question | undefined => QUESTIONS.find((q) => q.id === id);
-export const questionText = (id: string | undefined, locale: "tr" | "en"): string | null => { const q = questionById(id); return q ? q[locale] : null; };
+export const questionText = (id: string | undefined, locale: "tr" | "en"): string | null => {
+  const c = cardFromQuestionId(id);
+  if (c) return `${c.mark[locale]} · ${c.prompt[locale]}`;
+  const q = questionById(id); return q ? q[locale] : null;
+};
 
 /** Rastgele soru; mümkünse bir öncekinden farklı. `rnd` test için enjekte edilebilir. */
 export function pickRandomQuestion(exceptId?: string, rnd: () => number = Math.random): Question {

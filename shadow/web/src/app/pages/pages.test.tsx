@@ -6,6 +6,7 @@ import type { Account } from "../../shared/domain/types";
 import { AuthContext, type AuthState } from "../auth/AuthContext";
 import { RegisterPage, LoginPage } from "./AuthPages";
 import { MePage } from "./MePage";
+import { ProfilePage } from "./ProfilePage";
 import { SettingsPage } from "./SettingsPage";
 
 const svc = vi.hoisted(() => ({
@@ -29,35 +30,57 @@ const mount = (ui: React.ReactNode, state: AuthState, path = "/") =>
 
 beforeEach(() => { Object.values(svc).forEach((f) => f.mockReset()); });
 
-describe("hızlı başlangıç formu", () => {
-  const fill = () => {
-    fireEvent.change(screen.getByLabelText("Kullanıcı adı"), { target: { value: "alice" } });
-    fireEvent.change(screen.getByLabelText("Şifre"), { target: { value: "Sifre12345" } });
+describe("kayıt sihirbazı (platform → kullanıcı adı → şifre → avatar)", () => {
+  const next = () => fireEvent.click(screen.getByRole("button", { name: /Devam etmek|Hesabı oluştur/ }));
+  const toPassword = () => {
+    next();                                                                                       // platform → kullanıcı adı
+    fireEvent.change(screen.getByLabelText("Kullanıcı adı"), { target: { value: "alice" } }); next();
   };
-  it("e-posta alanı YOKTUR; yalnızca avatar + kullanıcı adı + şifre istenir", () => {
+  const toAvatar = () => {
+    toPassword();
+    fireEvent.change(screen.getByLabelText("Şifre"), { target: { value: "Sifre12345" } });
+    fireEvent.click(screen.getByRole("checkbox")); next();
+  };
+  it("ilk adım platform seçimidir; e-posta alanı hiçbir adımda YOKTUR", () => {
     mount(<RegisterPage />, ctx());
-    expect(screen.queryByLabelText("E-posta")).toBeNull();
+    expect(screen.getByRole("radiogroup", { name: /nerede kullanmak/ })).toBeInTheDocument();
+    expect(screen.getAllByRole("radio").length).toBe(4);
+    next();
     expect(screen.getByLabelText("Kullanıcı adı")).toBeInTheDocument();
-    expect(screen.getByRole("radiogroup")).toBeInTheDocument();
+    expect(screen.queryByLabelText("E-posta")).toBeNull();
   });
-  it("gizlilik rızası olmadan servis ÇAĞRILMAZ", async () => {
-    mount(<RegisterPage />, ctx()); fill();
-    fireEvent.click(screen.getByRole("button", { name: "Başla" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("gizlilik bildirimini kabul");
+  it("geçersiz kullanıcı adında devam edilemez", () => {
+    mount(<RegisterPage />, ctx()); next();
+    fireEvent.change(screen.getByLabelText("Kullanıcı adı"), { target: { value: "a!" } });
+    expect(screen.getByRole("button", { name: "Devam etmek" })).toBeDisabled();
+    expect(screen.getByRole("alert")).toHaveTextContent("3–20 karakter");
+  });
+  it("gizlilik rızası ve geçerli şifre olmadan devam edilemez; servis ÇAĞRILMAZ", () => {
+    mount(<RegisterPage />, ctx()); toPassword();
+    fireEvent.change(screen.getByLabelText("Şifre"), { target: { value: "Sifre12345" } });
+    expect(screen.getByRole("button", { name: "Devam etmek" })).toBeDisabled();       // rıza yok
+    fireEvent.click(screen.getByRole("checkbox"));
+    expect(screen.getByRole("button", { name: "Devam etmek" })).toBeEnabled();
     expect(svc.quickRegister).not.toHaveBeenCalled();
   });
-  it("rıza ile doğru verileri servise iletir", async () => {
+  it("avatar adımında hesap oluşturulur ve doğru veriler servise iletilir", async () => {
     svc.quickRegister.mockResolvedValue({ uid: "u1", verificationSent: false });
-    mount(<RegisterPage />, ctx()); fill();
-    fireEvent.click(screen.getByRole("checkbox"));
-    fireEvent.click(screen.getByRole("button", { name: "Başla" }));
-    await waitFor(() => expect(svc.quickRegister).toHaveBeenCalledWith(expect.anything(), { username: "alice", password: "Sifre12345", avatarId: "a01", locale: "tr" }));
+    mount(<RegisterPage />, ctx()); toAvatar();
+    fireEvent.click(screen.getByRole("radio", { name: /avatar a05/ }));
+    next();
+    await waitFor(() => expect(svc.quickRegister).toHaveBeenCalledWith(expect.anything(), { username: "alice", password: "Sifre12345", avatarId: "a05", locale: "tr" }));
   });
-  it("kullanıcı adı çakışması anlaşılır mesajla gösterilir", async () => {
+  it("'geç' varsayılan avatarla hesap açar", async () => {
+    svc.quickRegister.mockResolvedValue({ uid: "u1", verificationSent: false });
+    mount(<RegisterPage />, ctx()); toAvatar();
+    fireEvent.click(screen.getByRole("button", { name: "geç" }));
+    await waitFor(() => expect(svc.quickRegister).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ avatarId: "a01" })));
+  });
+  it("kullanıcı adı çakışması anlaşılır mesajla gösterilir ve kullanıcı adı adımına dönülür", async () => {
     svc.quickRegister.mockRejectedValue(new AccountError("username-taken"));
-    mount(<RegisterPage />, ctx()); fill();
-    fireEvent.click(screen.getByRole("checkbox")); fireEvent.click(screen.getByRole("button", { name: "Başla" }));
+    mount(<RegisterPage />, ctx()); toAvatar(); next();
     expect(await screen.findByRole("alert")).toHaveTextContent("Bu kullanıcı adı alınmış.");
+    expect(screen.getByLabelText("Kullanıcı adı")).toBeInTheDocument();
   });
 });
 
@@ -72,28 +95,24 @@ describe("giriş formu", () => {
   });
 });
 
-describe("profil ekranı", () => {
-  it("kişisel bağlantı, görünen ad ve Premium durumu (salt okunur) gösterilir", () => {
+describe("paylaş ekranı (ana ekran)", () => {
+  it("kartlar kaydırmalı listede; ilk kart kullanıcının sorusu, Premium kartlar Premium değilken kilitli", () => {
     mount(<MePage />, ctx({ phase: "ready", account: account() }), "/app/me");
-    expect(screen.getByText("Alice A.")).toBeInTheDocument();
-    expect(screen.getByTestId("profile-link")).toHaveTextContent(/\/alice$/);
-    expect(screen.getByText("Premium değil")).toBeInTheDocument();
-    expect(screen.getByText(/yalnızca yönetici tarafından değiştirilebilir/)).toBeInTheDocument();
+    expect(screen.getAllByTestId("question-card")).toHaveLength(9);
+    expect(screen.getAllByText("🔒 PRO")).toHaveLength(3);
+    expect(screen.getAllByTestId("card-prompt")[0]).toHaveTextContent("bana anonim olarak mesajlar gönder!");
+    expect(screen.getByTestId("profile-link")).toHaveTextContent(/\/U\/ALICE$/);
+    expect(screen.getByRole("link", { name: "paylaş" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "mesajla" })).toBeInTheDocument();
   });
-  it("Premium hesapta rozet görünür", () => {
+  it("Premium hesapta kartların kilidi yoktur", () => {
     mount(<MePage />, ctx({ phase: "ready", account: account({ premium: true }) }));
-    expect(screen.getByText("Premium aktif")).toBeInTheDocument();
+    expect(screen.queryByText("🔒 PRO")).toBeNull();
   });
-  it("Premium olmayan kullanıcıda Premium temalar seçilemez", () => {
+  it("kart düzenleyicide zar ve hazır sorular vardır", () => {
     mount(<MePage />, ctx({ phase: "ready", account: account() }));
-    fireEvent.click(screen.getByRole("button", { name: "Profili düzenle" }));
-    expect(screen.getByRole("radio", { name: /Aurora/ })).toBeDisabled();
-    expect(screen.getByRole("radio", { name: /Gölge/ })).toBeEnabled();
-  });
-  it("Premium kullanıcı Premium temayı seçebilir", () => {
-    mount(<MePage />, ctx({ phase: "ready", account: account({ premium: true }) }));
-    fireEvent.click(screen.getByRole("button", { name: "Profili düzenle" }));
-    expect(screen.getByRole("radio", { name: /Aurora/ })).toBeEnabled();
+    fireEvent.click(screen.getByTestId("edit-card"));
+    expect(screen.getByTestId("dice")).toBeInTheDocument();
   });
   it("dondurulmuş hesapta yeniden etkinleştirme sunulur", async () => {
     svc.unfreezeAccount.mockResolvedValue(undefined);
@@ -112,6 +131,32 @@ describe("profil ekranı", () => {
   it("oturum yokken profil verisi gösterilmez", () => {
     mount(<MePage />, ctx({ phase: "signedOut" }));
     expect(screen.queryByTestId("profile-link")).toBeNull();
+  });
+});
+
+describe("profil ekranı", () => {
+  it("kullanıcı adı, kişisel bağlantı, istatistikler ve ilerleme gösterilir", () => {
+    mount(<ProfilePage />, ctx({ phase: "ready", account: account() }), "/app/profile");
+    expect(screen.getByTestId("profile-name")).toHaveTextContent("@Alice");
+    expect(screen.getByTestId("profile-link")).toHaveTextContent(/\/u\/alice$/);
+    expect(screen.getByTestId("stat-messages")).toHaveTextContent("0");
+    expect(screen.getByTestId("progress-pct")).toHaveTextContent("0%");
+    expect(screen.getByTestId("task-reply")).toBeDisabled();                  // ilk mesaj gelene kadar kilitli
+  });
+  it("Premium hesapta rozet görünür", () => {
+    mount(<ProfilePage />, ctx({ phase: "ready", account: account({ premium: true }) }));
+    expect(screen.getByText("Premium aktif")).toBeInTheDocument();
+  });
+  it("Premium olmayan kullanıcıda Premium temalar seçilemez", () => {
+    mount(<ProfilePage />, ctx({ phase: "ready", account: account() }));
+    fireEvent.click(screen.getByRole("button", { name: "Profili düzenle" }));
+    expect(screen.getByRole("radio", { name: /Aurora/ })).toBeDisabled();
+    expect(screen.getByRole("radio", { name: /Gölge/ })).toBeEnabled();
+  });
+  it("Premium kullanıcı Premium temayı seçebilir", () => {
+    mount(<ProfilePage />, ctx({ phase: "ready", account: account({ premium: true }) }));
+    fireEvent.click(screen.getByRole("button", { name: "Profili düzenle" }));
+    expect(screen.getByRole("radio", { name: /Aurora/ })).toBeEnabled();
   });
 });
 

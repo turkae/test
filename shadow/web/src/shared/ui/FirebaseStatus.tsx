@@ -1,11 +1,8 @@
 import { isFirebaseConfigured } from "../firebase/config";
 import { t } from "../i18n";
 
+/** Yalnızca yapılandırma EKSİKSE uyarır; yapılandırma varsa hiçbir şey göstermez (son kullanıcıya teknik not yok). */
 export function FirebaseStatus() {
-  const ok = isFirebaseConfigured();
-  return (
-    <div className={ok ? "sh-notice ok" : "sh-notice"} role="status">
-      {ok ? t("firebase.configured") : t("firebase.notConfigured")}
-    </div>
-  );
+  if (isFirebaseConfigured()) return null;
+  return <div className="sh-notice" role="status">{t("firebase.notConfigured")}</div>;
 }

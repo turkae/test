@@ -415,7 +415,7 @@ export const tr = {
   "inbox.tapToOpen": "Açmak için dokun",
   "inbox.hintUpsell": "Gönderen ipuçları ve Premium özellikler",
   "premium.admin": "Super Admin: tüm Premium özellikler otomatik açık.",
-  "admin.nav.liveFeed": "Canlı Mesaj Akışı",
+  "admin.nav.liveFeed": "🔴 Kullanıcı Mesajları (Canlı)",
 } as const;
 
 export type MessageKey = keyof typeof tr;

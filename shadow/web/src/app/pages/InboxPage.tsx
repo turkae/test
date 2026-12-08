@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { TabBar } from "../components/Chrome";
+import { HomeTop } from "../components/HomeTop";
+import { getNotify, setNotify } from "../ngl/local";
+import { ngl } from "../ngl/strings";
 import { useInbox } from "../inbox/InboxContext";
 import { Link, Navigate } from "react-router-dom";
 import type { Deps } from "../../shared/auth/accountService";
@@ -69,8 +71,11 @@ function Inbox({ deps, account, unverified }: { deps: Deps; account: Account; un
   }, [current, active, deps]);
 
   return (
-    <div className="stack">
-      <TabBar />
+    <div className="ngl-home">
+      <HomeTop tab="inbox" />
+      <NotifyRow />
+      <div className="stack ngl-inbox">
+      {msgs !== null && !loadErr && msgs.length === 0 ? <EmptyInbox /> : (
       <section className="sh-card stack">
         <div className="row" style={{ justifyContent: "space-between" }}>
           <h2 style={{ margin: 0 }}>{t("inbox.title")} {account.premium ? <small className="sh-badge" data-testid="premium-badge">{t("common.premiumBadge")}</small> : null}</h2>
@@ -124,9 +129,40 @@ function Inbox({ deps, account, unverified }: { deps: Deps; account: Account; un
           ))}
         </ul>
       </section>
+      )}
       {current ? <Detail key={current.id} deps={deps} account={account} m={current} hint={hints.get(current.id) ?? null} hintsLocked={hintsLocked} active={active} onDeleted={() => setSelected(null)} /> : <p className="sh-muted">{t("inbox.select")}</p>}
-      <p><Link to="/app/me">{t("nav.profile")}</Link></p>
+      </div>
     </div>
+  );
+}
+
+/** Bildirim anahtarı: yalnızca tarayıcı bildirim izni verilirse açılır (SHADOW açıkken yeni mesajda bildirim). */
+function NotifyRow() {
+  const [on, setOn] = useState(getNotify() && typeof Notification !== "undefined" && Notification.permission === "granted");
+  const [note, setNote] = useState<string | null>(null);
+  const toggle = async () => {
+    setNote(null);
+    if (on) { setNotify(false); setOn(false); return; }
+    if (typeof Notification === "undefined") { setNote(ngl("notifyDenied")); return; }
+    const perm = Notification.permission === "granted" ? "granted" : await Notification.requestPermission();
+    if (perm === "granted") { setNotify(true); setOn(true); } else setNote(ngl("notifyDenied"));
+  };
+  return (
+    <section className="ngl-notify" data-testid="notify-row">
+      <div><strong>{ngl("notifyTitle")} 🔔</strong><small>{ngl("notifySub")}</small>{note ? <small className="err" role="alert">{note}</small> : null}</div>
+      <button type="button" role="switch" aria-checked={on} aria-label={ngl("notifyTitle")} className={`ngl-switch${on ? " on" : ""}`} onClick={() => void toggle()}><i /></button>
+    </section>
+  );
+}
+
+function EmptyInbox() {
+  return (
+    <section className="ngl-empty" data-testid="inbox-empty">
+      <h2>{ngl("emptyTitle")}</h2>
+      <p>{ngl("emptySub")}</p>
+      <div className="ngl-skeleton" aria-hidden="true">{Array.from({ length: 12 }, (_, i) => <i key={i} />)}</div>
+      <Link to="/app/me" className="ngl-cta black" data-testid="get-messages">{ngl("getMessages")}</Link>
+    </section>
   );
 }
 
