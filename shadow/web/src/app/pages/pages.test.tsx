@@ -100,6 +100,20 @@ describe("giriş formu", () => {
   });
 });
 
+describe("süper admin kısayolu", () => {
+  const openMenu = () => fireEvent.click(screen.getByRole("button", { name: /Daha fazla|More|Menü/i }));
+  it("yalnızca admin_allowlist hesabında ayarlar menüsünde Komuta Merkezi bağlantısı görünür", () => {
+    const adm = { ...account(), premiumSource: "admin" as const };
+    const { unmount } = mount(<MePage />, ctx({ phase: "ready", account: adm }), "/app/me");
+    openMenu();
+    expect(screen.getByTestId("open-admin")).toHaveAttribute("href", expect.stringMatching(/^https:\/\/.+\.web\.app$|^https?:\/\//));
+    unmount();
+    mount(<MePage />, ctx({ phase: "ready", account: account() }), "/app/me");
+    openMenu();
+    expect(screen.queryByTestId("open-admin")).toBeNull();
+  });
+});
+
 describe("paylaş ekranı (ana ekran)", () => {
   it("kartlar kaydırmalı listede; ilk kart kullanıcının sorusu, Premium kartlar Premium değilken kilitli", () => {
     mount(<MePage />, ctx({ phase: "ready", account: account() }), "/app/me");
