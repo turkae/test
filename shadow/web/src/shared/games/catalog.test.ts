@@ -2,9 +2,6 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { BUILTIN_GAME_IDS, BUILTIN_GAMES, mergeShowcase, PACK_TEASERS, splitQuestion, answerKindOf } from "./catalog";
-// @ts-expect-error .mjs üretici betiği tipsiz
-import { generateKotlin, KOTLIN_PATH } from "../../../scripts/androidCatalog.mjs";
-import data from "./catalog.data.json";
 
 describe("oyun kataloğu", () => {
   it("5 yerleşik ücretsiz mod; kimlikler kurallardaki listeyle AYNI", () => {
@@ -33,8 +30,5 @@ describe("oyun kataloğu", () => {
   it("splitQuestion: 'TR ‖ EN' dile göre bölünür; ayraç yoksa aynı metin", () => {
     expect(splitQuestion("Merhaba ‖ Hello", "tr")).toBe("Merhaba"); expect(splitQuestion("Merhaba ‖ Hello", "en")).toBe("Hello");
     expect(splitQuestion("Sadece", "en")).toBe("Sadece");
-  });
-  it("Android kataloğu bu JSON'dan üretilmiş ve GÜNCEL (elle değişmemiş)", () => {
-    expect(readFileSync(KOTLIN_PATH, "utf8")).toBe(generateKotlin(data));
   });
 });

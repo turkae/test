@@ -13,7 +13,7 @@ const day = () => todayKey();
 const vid = (session = V, profile = "u1") => `${session}_${profile}_${day()}`;
 const visit = (o: Record<string, unknown> = {}) => ({
   profileUid: "u1", visitorSession: V, dayKey: day(), firstAt: serverTimestamp(), lastAt: serverTimestamp(), count: 1,
-  deviceCat: "mobile", osCat: "android", browserCat: "chrome", screenCat: "small", source: "instagram", trust: "client_reported", expireAt: ttl(180), ...o,
+  deviceCat: "mobile", osCat: "android", browserCat: "chrome", screenCat: "small", source: "instagram", trust: "client_reported", ...o,
 });
 
 describe("visits — oluşturma", () => {
@@ -54,23 +54,17 @@ describe("visits — oluşturma", () => {
   });
 });
 
-describe("saklama süresi (KVKK / TTL)", () => {
-  it("ziyaret kaydı expireAt olmadan, çok uzun veya geçmiş süreyle yazılamaz", async () => {
+describe("Spark planı: TTL / expireAt alanı kullanılmaz", () => {
+  it("ziyaret, aktivite ve güvenlik olayı expireAt OLMADAN yazılır; expireAt gönderilirse reddedilir", async () => {
     const { expireAt: _x, ...noTtl } = visit(); void _x;
-    await assertFails(setDoc(doc(anon(e, V), "visits", vid()), noTtl));
-    await assertFails(setDoc(doc(anon(e, V), "visits", vid()), visit({ expireAt: ttl(3650) })));
-    await assertFails(setDoc(doc(anon(e, V), "visits", vid()), visit({ expireAt: ttl(-1) })));
-    await assertSucceeds(setDoc(doc(anon(e, V), "visits", vid()), visit({ expireAt: ttl(180) })));
-  });
-  it("aktivite (365 gün) ve güvenlik olayı (180 gün) için süre zorunlu ve sınırlıdır", async () => {
+    await assertSucceeds(setDoc(doc(anon(e, V), "visits", vid()), noTtl));
+    await assertFails(setDoc(doc(anon(e, V), "visits", vid()), visit({ expireAt: ttl(180) })));
     const act = { uid: "u2", type: "login", result: "success", ts: serverTimestamp(), trust: "client_reported" };
-    await assertFails(setDoc(doc(registered(e, "u2"), "user_activity", "t1"), act));
-    await assertFails(setDoc(doc(registered(e, "u2"), "user_activity", "t2"), { ...act, expireAt: ttl(2000) }));
-    await assertSucceeds(setDoc(doc(registered(e, "u2"), "user_activity", "t3"), { ...act, expireAt: ttl(365) }));
+    await assertSucceeds(setDoc(doc(registered(e, "u2"), "user_activity", "t1"), act));
+    await assertFails(setDoc(doc(registered(e, "u2"), "user_activity", "t2"), { ...act, expireAt: ttl(365) }));
     const sec = { type: "rate_limit_hit", severity: "low", actorUid: "u2", result: "blocked", ts: serverTimestamp(), reviewed: false, trust: "client_reported" };
-    await assertFails(setDoc(doc(registered(e, "u2"), "security_events", "t4"), sec));
-    await assertFails(setDoc(doc(registered(e, "u2"), "security_events", "t5"), { ...sec, expireAt: ttl(9999) }));
-    await assertSucceeds(setDoc(doc(registered(e, "u2"), "security_events", "t6"), { ...sec, expireAt: ttl(180) }));
+    await assertSucceeds(setDoc(doc(registered(e, "u2"), "security_events", "t4"), sec));
+    await assertFails(setDoc(doc(registered(e, "u2"), "security_events", "t5"), { ...sec, expireAt: ttl(180) }));
   });
 });
 
@@ -154,7 +148,7 @@ describe("analytics_daily", () => {
 });
 
 describe("user_activity", () => {
-  const act = (uid: string, o: Record<string, unknown> = {}) => ({ uid, type: "login", result: "success", ts: serverTimestamp(), trust: "client_reported", expireAt: ttl(365), ...o });
+  const act = (uid: string, o: Record<string, unknown> = {}) => ({ uid, type: "login", result: "success", ts: serverTimestamp(), trust: "client_reported", ...o });
   it("kullanıcı kendi olayını yazar, kendi olaylarını okur/siler", async () => {
     await assertSucceeds(setDoc(doc(registered(e, "u2"), "user_activity", "ev1"), act("u2")));
     await assertSucceeds(getDoc(doc(registered(e, "u2"), "user_activity", "ev1")));
@@ -182,7 +176,7 @@ describe("user_activity", () => {
 });
 
 describe("security_events", () => {
-  const sec = (uid: string, o: Record<string, unknown> = {}) => ({ type: "rate_limit_hit", severity: "low", actorUid: uid, result: "blocked", ts: serverTimestamp(), reviewed: false, trust: "client_reported", expireAt: ttl(180), ...o });
+  const sec = (uid: string, o: Record<string, unknown> = {}) => ({ type: "rate_limit_hit", severity: "low", actorUid: uid, result: "blocked", ts: serverTimestamp(), reviewed: false, trust: "client_reported", ...o });
   it("istemci kendi güvenlik olayını bildirir (anonim dahil)", async () => {
     await assertSucceeds(setDoc(doc(registered(e, "u2"), "security_events", "s1"), sec("u2")));
     await assertSucceeds(setDoc(doc(anon(e, V), "security_events", "s2"), sec(V, { type: "spam_suspected" })));

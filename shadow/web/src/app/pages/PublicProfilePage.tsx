@@ -11,6 +11,7 @@ import { QuestionCard } from "../components/QuestionCard";
 import { cardPrompt } from "../../shared/domain/questions";
 import { getLocale } from "../../shared/i18n";
 import { SendForm } from "../components/SendForm";
+import { track } from "../track";
 
 /**
  * Herkese açık profil + anonim mesaj gönderme. Ziyaretçi, KAYITLI hesap oturumundan bağımsız ayrı bir Firebase uygulamasında
@@ -39,6 +40,7 @@ export function PublicProfilePage() {
       userAgent: navigator.userAgent, screenWidth: window.screen?.width ?? window.innerWidth, referrer: document.referrer,
       utmSource: new URLSearchParams(window.location.search).get("utm_source"),
     });
+    window.setTimeout(() => track("profile_view", "/u/:profil", `@${visited.username}`), 800);
     void recordVisit(senderDeps, { profileUid: visited.uid, profile: visited.profile, hints, ownUid: getFirebaseAuth().currentUser?.uid ?? null });
   }, [visited, senderDeps]);
 

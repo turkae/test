@@ -48,14 +48,6 @@ service cloud.firestore {
       return request.time.year() * 10000 + request.time.month() * 100 + request.time.day();
     }
 
-    // KVKK saklama süresi: expireAt, istek zamanından `days` gün sonrasına (±1 gün) yakın olmalıdır.
-    // Firestore TTL ilkesi `expireAt` alanına bağlandığında kayıt süresi dolunca otomatik silinir.
-    function expiresInAbout(t, days) {
-      return t is timestamp
-        && t > request.time + duration.value(days - 1, 'd')
-        && t < request.time + duration.value(days + 1, 'd');
-    }
-
     // ---------------------------------------------------------------------------------
     // Yardımcılar: kullanıcı durumu
     // ---------------------------------------------------------------------------------
@@ -83,7 +75,9 @@ service cloud.firestore {
         && get(s).data.environment == 'development';
     }
 
-    function isPremium(uid) { return userActive(uid) && (entitlementActive(uid) || devPremium()); }
+    // Super Admin (admin_allowlist) tüm Premium özelliklere otomatik ve ücretsiz sahiptir.
+    function adminUid(uid) { return exists(/databases/$(database)/documents/admin_allowlist/$(uid)); }
+    function isPremium(uid) { return adminUid(uid) || (userActive(uid) && (entitlementActive(uid) || devPremium())); }
 
     // ---------------------------------------------------------------------------------
     // Yardımcılar: admin işlemleri + audit log zorunluluğu
@@ -587,10 +581,9 @@ service cloud.firestore {
       let me = request.auth.uid;
       let prof = /databases/$(database)/documents/profiles/$(d.profileUid);
       return d.keys().hasOnly(['profileUid', 'visitorSession', 'visitorUid', 'dayKey', 'firstAt', 'lastAt', 'count',
-                               'deviceCat', 'osCat', 'browserCat', 'screenCat', 'source', 'trust', 'expireAt'])
+                               'deviceCat', 'osCat', 'browserCat', 'screenCat', 'source', 'trust'])
         && d.keys().hasAll(['profileUid', 'visitorSession', 'dayKey', 'firstAt', 'lastAt', 'count',
-                            'deviceCat', 'osCat', 'browserCat', 'screenCat', 'source', 'trust', 'expireAt'])
-        && expiresInAbout(d.expireAt, 180)          // ziyaret kayıtları ~180 gün saklanır
+                            'deviceCat', 'osCat', 'browserCat', 'screenCat', 'source', 'trust'])
         && d.visitorSession == me
         && d.profileUid is string && d.profileUid != me
         && d.dayKey == dayKey()
@@ -661,9 +654,8 @@ service cloud.firestore {
     }
     function validActivity() {
       let d = request.resource.data;
-      return d.keys().hasOnly(['uid', 'type', 'resource', 'result', 'ts', 'trust', 'expireAt'])
-        && d.keys().hasAll(['uid', 'type', 'result', 'ts', 'trust', 'expireAt'])
-        && expiresInAbout(d.expireAt, 365)          // aktivite kayıtları ~365 gün saklanır
+      return d.keys().hasOnly(['uid', 'type', 'resource', 'result', 'ts', 'trust'])
+        && d.keys().hasAll(['uid', 'type', 'result', 'ts', 'trust'])
         && d.uid == request.auth.uid
         && d.type in ['register', 'login', 'logout', 'profile_update', 'username_change', 'message_sent',
                       'message_delete', 'message_report', 'account_freeze', 'account_delete']
@@ -683,9 +675,8 @@ service cloud.firestore {
     }
     function validSecurityEvent() {
       let d = request.resource.data;
-      return d.keys().hasOnly(['type', 'severity', 'actorUid', 'resource', 'result', 'ts', 'reviewed', 'trust', 'expireAt'])
-        && d.keys().hasAll(['type', 'severity', 'actorUid', 'result', 'ts', 'reviewed', 'trust', 'expireAt'])
-        && expiresInAbout(d.expireAt, 180)          // güvenlik olayları ~180 gün saklanır
+      return d.keys().hasOnly(['type', 'severity', 'actorUid', 'resource', 'result', 'ts', 'reviewed', 'trust'])
+        && d.keys().hasAll(['type', 'severity', 'actorUid', 'result', 'ts', 'reviewed', 'trust'])
         && d.actorUid == request.auth.uid
         && d.type in ['rate_limit_hit', 'spam_suspected', 'content_filter_block', 'blocked_sender_attempt',
                       'auth_failure', 'rules_denied']
@@ -860,7 +851,7 @@ service cloud.firestore {
     // =================================================================================
     // Aşama 11 — Telemetri (İSTEMCİ BEYANI): client_sessions, client_events, message_telemetry, ip_bans
     //  * IP/ülke/şehir/ISP bilgisi İSTEMCİDEN gelir (Spark'ta sunucu yok); doğrulanamaz ve sahtelenebilir → trust='client_reported'.
-    //  * Yalnızca ADMIN okur. Alıcı kullanıcı bu verileri ASLA göremez. Kayıtlar ~90 gün sonra TTL ile düşer.
+    //  * Yalnızca ADMIN okur. Alıcı kullanıcı bu verileri ASLA göremez. Saklama süresi yönetici panelinden 'günlük temizliği' ile yönetilir (Spark planı: otomatik TTL yok).
     // =================================================================================
     function validTelemetryBody(d) {
       return d.ip is string && d.ip.size() >= 3 && d.ip.size() <= 45
@@ -877,9 +868,9 @@ service cloud.firestore {
       allow read: if isAdmin();
       allow create: if signedIn() && sid.size() >= 16 && sid.size() <= 40
         && request.resource.data.keys().hasOnly(['uid', 'role', 'ip', 'country', 'city', 'isp', 'deviceType', 'os', 'browser',
-                                                 'screen', 'path', 'actions', 'firstSeen', 'lastSeen', 'trust', 'expireAt'])
+                                                 'screen', 'path', 'actions', 'firstSeen', 'lastSeen', 'trust', 'referrer', 'username'])
         && request.resource.data.keys().hasAll(['uid', 'role', 'ip', 'country', 'city', 'isp', 'deviceType', 'os', 'browser',
-                                                'screen', 'path', 'actions', 'firstSeen', 'lastSeen', 'trust', 'expireAt'])
+                                                'screen', 'path', 'actions', 'firstSeen', 'lastSeen', 'trust'])
         && request.resource.data.uid == request.auth.uid
         && request.resource.data.role in ['visitor', 'user']
         && validTelemetryBody(request.resource.data)
@@ -887,9 +878,11 @@ service cloud.firestore {
         && request.resource.data.actions == 1
         && request.resource.data.firstSeen == request.time && request.resource.data.lastSeen == request.time
         && request.resource.data.trust == 'client_reported'
-        && expiresInAbout(request.resource.data.expireAt, 90);
+        && (!('referrer' in request.resource.data) || (request.resource.data.referrer is string && request.resource.data.referrer.size() <= 120))
+        && (!('username' in request.resource.data) || (request.resource.data.username is string && request.resource.data.username.size() <= 30));
       allow update: if signedIn() && resource.data.uid == request.auth.uid
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['path', 'actions', 'lastSeen', 'role'])
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['path', 'actions', 'lastSeen', 'role', 'username'])
+        && (!('username' in request.resource.data) || (request.resource.data.username is string && request.resource.data.username.size() <= 30))
         && request.resource.data.path is string && request.resource.data.path.size() <= 120
         && request.resource.data.actions is int && request.resource.data.actions >= resource.data.actions
         && request.resource.data.actions <= resource.data.actions + 50
@@ -901,14 +894,14 @@ service cloud.firestore {
     match /client_events/{eventId} {
       allow read: if isAdmin();
       allow create: if signedIn()
-        && request.resource.data.keys().hasOnly(['sessionId', 'uid', 'type', 'path', 'ts', 'expireAt'])
-        && request.resource.data.keys().hasAll(['sessionId', 'uid', 'type', 'path', 'ts', 'expireAt'])
+        && request.resource.data.keys().hasOnly(['sessionId', 'uid', 'type', 'path', 'ts', 'target'])
+        && request.resource.data.keys().hasAll(['sessionId', 'uid', 'type', 'path', 'ts'])
         && request.resource.data.uid == request.auth.uid
         && request.resource.data.sessionId is string && request.resource.data.sessionId.size() >= 16 && request.resource.data.sessionId.size() <= 40
-        && request.resource.data.type in ['page_view', 'register', 'login', 'message_sent', 'link_copy', 'share']
+        && request.resource.data.type in ['page_view', 'register', 'login', 'message_sent', 'link_copy', 'share', 'profile_view', 'message_typed', 'logout']
         && request.resource.data.path is string && request.resource.data.path.size() <= 120
-        && request.resource.data.ts == request.time
-        && expiresInAbout(request.resource.data.expireAt, 90);
+        && (!('target' in request.resource.data) || (request.resource.data.target is string && request.resource.data.target.size() <= 80))
+        && request.resource.data.ts == request.time;
       allow update: if false;
       allow delete: if isAdmin() && recentAuth();
     }
@@ -920,16 +913,17 @@ service cloud.firestore {
         && existsAfter(/databases/$(database)/documents/messages/$(messageId))
         && getAfter(/databases/$(database)/documents/messages/$(messageId)).data.senderSession == request.auth.uid
         && request.resource.data.keys().hasOnly(['senderSession', 'ip', 'ipKey', 'country', 'city', 'isp', 'deviceType', 'os', 'browser',
-                                                 'screen', 'sentAt', 'trust', 'expireAt'])
+                                                 'screen', 'sentAt', 'trust', 'senderUid', 'senderName', 'referrer'])
         && request.resource.data.keys().hasAll(['senderSession', 'ip', 'ipKey', 'country', 'city', 'isp', 'deviceType', 'os', 'browser',
-                                                'screen', 'sentAt', 'trust', 'expireAt'])
+                                                'screen', 'sentAt', 'trust'])
         && request.resource.data.senderSession == request.auth.uid
         && request.resource.data.ipKey is string && request.resource.data.ipKey.matches('^[0-9a-f]{64}$')
         && validTelemetryBody(request.resource.data)
         && request.resource.data.sentAt == request.time
         && request.resource.data.trust == 'client_reported'
-        && expiresInAbout(request.resource.data.expireAt, 90)
-        // İstemci beyanlı IP engeli: engelli IP anahtarı ile mesaj batch'i REDDEDİLİR (kararlı saldırgan atlayabilir → SECURITY M).
+        && (!('senderUid' in request.resource.data) || (request.resource.data.senderUid is string && request.resource.data.senderUid.size() <= 40))
+        && (!('senderName' in request.resource.data) || (request.resource.data.senderName is string && request.resource.data.senderName.size() <= 30))
+        && (!('referrer' in request.resource.data) || (request.resource.data.referrer is string && request.resource.data.referrer.size() <= 120))
         && !exists(/databases/$(database)/documents/ip_bans/$(request.resource.data.ipKey));
       allow update: if false;
       allow delete: if isAdmin() && recentAuth();

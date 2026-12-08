@@ -46,7 +46,7 @@ export interface Account {
   /** Etkin Premium (entitlement VEYA geliştirme modu; kurallardaki isPremium ile aynı mantık). YALNIZCA OKUNUR; istemci yazamaz. */
   premium: boolean;
   /** Premium'un kaynağı: yönetici entitlement'ı, geliştirme modu ya da yok. */
-  premiumSource: "entitlement" | "dev_mode" | "none";
+  premiumSource: "entitlement" | "dev_mode" | "admin" | "none";
 }
 
 export const PRIVACY_POLICY_VERSION = "0.2-taslak";

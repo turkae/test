@@ -44,11 +44,11 @@ describe("erişim kapısı", () => {
     await waitFor(() => expect(screen.getByText(/yönetici listesinde değil/)).toBeInTheDocument());
     expect(svc.adminLogout).toHaveBeenCalled(); expect(screen.queryByRole("navigation")).toBeNull(); expect(screen.queryByTestId("users")).toBeNull();
   });
-  it("admin için 13 modül menüde; bilinmeyen yol genel bakışa gider; sayımlar gösterilir", async () => {
+  it("admin için 14 modül menüde; bilinmeyen yol genel bakışa gider; sayımlar gösterilir", async () => {
     svc.isAdminUid.mockResolvedValue(true);
     renderApp("/bilinmeyen"); await emit({ uid: "a1" });
     await waitFor(() => expect(screen.getByTestId("dashboard")).toBeInTheDocument());
-    expect(screen.getByRole("navigation", { name: "Yönetim modülleri" }).querySelectorAll("a")).toHaveLength(13);
+    expect(screen.getByRole("navigation", { name: "Yönetim modülleri" }).querySelectorAll("a")).toHaveLength(14);
     await waitFor(() => expect(screen.getByTestId("stat-Kullanıcı")).toHaveTextContent("7"));
   });
   it("giriş hatası genel mesajla gösterilir", async () => {
@@ -79,8 +79,8 @@ describe("yeniden kimlik doğrulama koruyucusu", () => {
 });
 
 describe("modül kaydı ve ayrım", () => {
-  it("13 modülün hepsi gerçek bileşene bağlıdır, yollar benzersizdir", () => {
-    expect(ADMIN_MODULES).toHaveLength(13); expect(new Set(ADMIN_MODULES.map((m) => m.path)).size).toBe(13);
+  it("14 modülün hepsi gerçek bileşene bağlıdır, yollar benzersizdir", () => {
+    expect(ADMIN_MODULES).toHaveLength(14); expect(new Set(ADMIN_MODULES.map((m) => m.path)).size).toBe(14);
     ADMIN_MODULES.forEach((m) => expect(typeof m.component).toBe("function"));
   });
   it("kullanıcı uygulamasının kaynağında admin paneline bağlantı/içe aktarma YOKTUR", () => {

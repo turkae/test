@@ -12,10 +12,10 @@ beforeEach(async () => { await e.clearFirestore(); await seedWorld(e); });
 const SID = "sess_0123456789abcdef";
 const tele = { ip: "203.0.113.7", country: "Türkiye", city: "İstanbul", isp: "ExampleNet", deviceType: "android", os: "Android 14", browser: "Chrome 126", screen: "412x915" };
 const sessionDoc = (uid: string, o: Record<string, unknown> = {}) => ({
-  uid, role: "visitor", ...tele, path: "/u/alice", actions: 1, firstSeen: serverTimestamp(), lastSeen: serverTimestamp(), trust: "client_reported", expireAt: ttl(90), ...o,
+  uid, role: "visitor", ...tele, path: "/u/alice", actions: 1, firstSeen: serverTimestamp(), lastSeen: serverTimestamp(), trust: "client_reported", ...o,
 });
 const KEY = "a".repeat(64);
-const teleDoc = (sender: string, o: Record<string, unknown> = {}) => ({ senderSession: sender, ipKey: KEY, ...tele, sentAt: serverTimestamp(), trust: "client_reported", expireAt: ttl(90), ...o });
+const teleDoc = (sender: string, o: Record<string, unknown> = {}) => ({ senderSession: sender, ipKey: KEY, ...tele, sentAt: serverTimestamp(), trust: "client_reported", ...o });
 function sendWithTelemetry(db: ReturnType<typeof anon>, sender: string, id: string, t: Record<string, unknown> | null = {}) {
   const b = writeBatch(db);
   b.set(doc(db, "messages", id), { recipientUid: "u1", senderSession: sender, body: "Merhaba, harikasın!", createdAt: serverTimestamp(), favorite: false, archived: false, modStatus: "ok" });
@@ -39,7 +39,7 @@ describe("client_sessions", () => {
     await assertFails(setDoc(doc(db, "client_sessions", "kisa"), sessionDoc("v1")));
     await assertFails(setDoc(doc(db, "client_sessions", SID), sessionDoc("v1", { actions: 99 })));
     await assertFails(setDoc(doc(db, "client_sessions", SID), sessionDoc("v1", { trust: "server_verified" })));
-    await assertFails(setDoc(doc(db, "client_sessions", SID), sessionDoc("v1", { expireAt: ttl(900) })));
+    await assertFails(setDoc(doc(db, "client_sessions", SID), sessionDoc("v1", { expireAt: ttl(90) })));
     await assertFails(setDoc(doc(db, "client_sessions", SID), sessionDoc("v1", { deviceType: "toaster" })));
     await assertFails(setDoc(doc(db, "client_sessions", SID), sessionDoc("v1", { extra: 1 })));
   });
@@ -60,7 +60,7 @@ describe("client_sessions", () => {
 });
 
 describe("client_events", () => {
-  const ev = (uid: string, o: Record<string, unknown> = {}) => ({ sessionId: SID, uid, type: "page_view", path: "/", ts: serverTimestamp(), expireAt: ttl(90), ...o });
+  const ev = (uid: string, o: Record<string, unknown> = {}) => ({ sessionId: SID, uid, type: "page_view", path: "/", ts: serverTimestamp(), ...o });
   it("oturum açmış herkes kendi olayını yazar; okuma yalnızca admin; güncelleme yok", async () => {
     await assertSucceeds(setDoc(doc(anon(e, "v1"), "client_events", "e1"), ev("v1")));
     await assertSucceeds(setDoc(doc(registered(e, "u2"), "client_events", "e2"), ev("u2", { type: "login" })));
@@ -89,7 +89,7 @@ describe("message_telemetry (mesajla aynı batch)", () => {
     await assertFails(sendWithTelemetry(db, "s1", "m2", { senderSession: "baskasi" }));
     await assertFails(sendWithTelemetry(db, "s1", "m3", { ipKey: "kisa" }));
     await assertFails(sendWithTelemetry(db, "s1", "m4", { trust: "server_verified" }));
-    await assertFails(sendWithTelemetry(db, "s1", "m5", { expireAt: ttl(400) }));
+    await assertFails(sendWithTelemetry(db, "s1", "m5", { expireAt: ttl(90) }));
   });
   it("kayıtlı hesap telemetri yazamaz (yalnızca anonim gönderici)", async () => {
     const db = registered(e, "u2");
@@ -157,4 +157,48 @@ describe("kayıt kapatma + soru kartı metni + yeni ayar alanı", () => {
     await assertFails(updateDoc(doc(registered(e, "n3"), "profiles", "n3"), { prompt: "y".repeat(90), updatedAt: serverTimestamp() }));
   });
   void DAY;
+});
+
+describe("Aşama 12: zenginleştirilmiş telemetri alanları", () => {
+  const ev = (uid: string, o: Record<string, unknown> = {}) => ({ sessionId: SID, uid, type: "page_view", path: "/", ts: serverTimestamp(), ...o });
+  it("oturum: referrer + username isteğe bağlıdır; uzun/yanlış tipli değerler reddedilir", async () => {
+    const db = anon(e, "v1");
+    await assertSucceeds(setDoc(doc(db, "client_sessions", SID), sessionDoc("v1", { referrer: "l.instagram.com", username: "alice" })));
+    await assertSucceeds(setDoc(doc(db, "client_sessions", SID + "b"), sessionDoc("v1")));   // alansız da geçerli
+    await assertFails(setDoc(doc(db, "client_sessions", SID + "c"), sessionDoc("v1", { referrer: "x".repeat(121) })));
+    await assertFails(setDoc(doc(db, "client_sessions", SID + "d"), sessionDoc("v1", { username: 5 })));
+    await assertFails(setDoc(doc(db, "client_sessions", SID + "e"), sessionDoc("v1", { username: "x".repeat(31) })));
+  });
+  it("oturum güncellemesi: yalnızca path/actions/lastSeen/role/username; ip/uid değiştirilemez; kalp atışı yalnızca lastSeen", async () => {
+    await seed(e, async (db) => { await setDoc(doc(db, "client_sessions", SID), sessionDoc("v1")); });
+    const db = anon(e, "v1");
+    await assertSucceeds(updateDoc(doc(db, "client_sessions", SID), { lastSeen: serverTimestamp() }));
+    await assertSucceeds(updateDoc(doc(db, "client_sessions", SID), { username: "alice", role: "user", lastSeen: serverTimestamp() }));
+    await assertFails(updateDoc(doc(db, "client_sessions", SID), { ip: "1.2.3.4", lastSeen: serverTimestamp() }));
+    await assertFails(updateDoc(doc(db, "client_sessions", SID), { uid: "baskasi", lastSeen: serverTimestamp() }));
+    await assertFails(updateDoc(doc(anon(e, "v2"), "client_sessions", SID), { lastSeen: serverTimestamp() }));   // başkasının oturumu
+  });
+  it("olay: profile_view/message_typed/logout türleri + hedef (target ≤80) kabul; uzun hedef reddedilir", async () => {
+    const db = registered(e, "u2");
+    await assertSucceeds(setDoc(doc(db, "client_events", "p1"), ev("u2", { type: "profile_view", target: "@alice" })));
+    await assertSucceeds(setDoc(doc(db, "client_events", "p2"), ev("u2", { type: "message_typed" })));
+    await assertSucceeds(setDoc(doc(db, "client_events", "p3"), ev("u2", { type: "logout" })));
+    await assertFails(setDoc(doc(db, "client_events", "p4"), ev("u2", { target: "x".repeat(81) })));
+    await assertFails(setDoc(doc(db, "client_events", "p5"), ev("u2", { target: 7 })));
+    await assertFails(setDoc(doc(db, "client_events", "p6"), ev("u2", { note: "ekstra alan" })));
+  });
+  it("gönderen telemetrisi: senderUid/senderName/referrer isteğe bağlı; sınırlar zorlanır; alıcı yine OKUYAMAZ", async () => {
+    await assertSucceeds(sendWithTelemetry(anon(e, "s1"), "s1", "n1", { senderUid: "u2", senderName: "bob", referrer: "wa.me" }));
+    await assertFails(sendWithTelemetry(anon(e, "s2"), "s2", "n2", { senderName: "x".repeat(31) }));
+    await assertFails(sendWithTelemetry(anon(e, "s3"), "s3", "n3", { senderUid: "u".repeat(41) }));
+    await assertFails(sendWithTelemetry(anon(e, "s4"), "s4", "n4", { senderUid: 3 }));
+    await assertFails(getDoc(doc(registered(e, "u1"), "message_telemetry", "n1")));
+    await assertSucceeds(getDoc(doc(admin(e), "message_telemetry", "n1")));
+  });
+  it("log temizleme: admin (taze oturum) siler; bayat oturum ve normal kullanıcı silemez", async () => {
+    await seed(e, async (db) => { await setDoc(doc(db, "client_events", "d1"), ev("v1")); await setDoc(doc(db, "client_events", "d2"), ev("v1")); });
+    await assertFails(deleteDoc(doc(registered(e, "u2"), "client_events", "d1")));
+    await assertFails(deleteDoc(doc(adminStale(e), "client_events", "d1")));
+    await assertSucceeds(deleteDoc(doc(admin(e), "client_events", "d1")));
+  });
 });

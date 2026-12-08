@@ -5,6 +5,7 @@ import { AuthProvider } from "./auth/AuthContext";
 import { Announcement, Header } from "./components/Chrome";
 import { InboxProvider } from "./inbox/InboxContext";
 import { TelemetryTracker } from "./TelemetryTracker";
+import { AccessGate } from "./AccessGate";
 import { Landing } from "./pages/Landing";
 import { ForgotPage, LoginPage, RegisterPage } from "./pages/AuthPages";
 import { MePage } from "./pages/MePage";
@@ -24,6 +25,7 @@ export function App() {
   return (
     <AuthProvider>
       <InboxProvider>
+      <AccessGate>
       <TelemetryTracker />
       <div className="stage">
       <main className="app-shell phone">
@@ -51,6 +53,7 @@ export function App() {
         <footer className="app-foot sh-muted">{t("brand.slogan")}</footer>
       </main>
       </div>
+      </AccessGate>
       </InboxProvider>
     </AuthProvider>
   );

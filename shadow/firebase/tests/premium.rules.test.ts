@@ -154,3 +154,15 @@ describe("Premium kapılı veriler: ziyaretçi, ipucu, oyun", () => {
     await assertFails(getDocs(query(collection(registered(e, "u2"), "games"), where("tier", "==", "free"))));   // enabled filtresi eksik → reddedilir
   });
 });
+
+describe("Super Admin: tüm Premium özellikler otomatik açık (admin_allowlist)", () => {
+  it("admin entitlement'ı olmadan Premium tema yazabilir; normal kullanıcı yazamaz", async () => {
+    await seed(e, async (db) => { const { seedUser } = await import("./helpers"); await seedUser(db, "admin1", "yonetici"); });
+    await assertSucceeds(updateDoc(doc(admin(e), "profiles", "admin1"), { themeId: "p_aurora", updatedAt: serverTimestamp() }));
+    await assertFails(updateDoc(doc(registered(e, "u2"), "profiles", "u2"), { themeId: "p_aurora", updatedAt: serverTimestamp() }));
+  });
+  it("admin_allowlist'te olmayan hesap kendini admin yapamaz (belge yazılamaz) ve Premium temaya erişemez", async () => {
+    await assertFails(setDoc(doc(registered(e, "u2"), "admin_allowlist", "u2"), { addedAt: serverTimestamp() }));
+    await assertFails(updateDoc(doc(registered(e, "u2", { admin: true }), "profiles", "u2"), { themeId: "p_ember", updatedAt: serverTimestamp() }));
+  });
+});

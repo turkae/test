@@ -31,6 +31,46 @@ function assertUsername(input: string): string {
 // ---------------------------------------------------------------------------------------------
 
 export interface RegisterInput { email: string; password: string; username: string; displayName: string; locale: "tr" | "en"; avatarId?: string }
+
+/**
+ * HIZLI BAŞLANGIÇ: e-posta istenmez. Kullanıcı adı + avatar + şifre ile tek adımda hesap açılır; Firebase Auth için
+ * kullanıcı adından türetilen, RFC 2606 gereği ASLA var olmayan bir adres (`<ad>@shadow.invalid`) kullanılır. Böylece Auth,
+ * Firestore kuralları ve hesap silme akışı değişmeden çalışır. Sonuç: e-posta doğrulaması/şifre sıfırlama e-postası YOKTUR
+ * (şifre unutulursa hesap kurtarılamaz; arayüz bunu açıkça söyler).
+ */
+export const SYNTH_EMAIL_DOMAIN = "shadow.invalid";
+export const synthEmail = (username: string): string => `${normalizeUsername(username)}@${SYNTH_EMAIL_DOMAIN}`;
+export const isSynthEmail = (email: string | null | undefined): boolean => !!email && email.toLowerCase().endsWith(`@${SYNTH_EMAIL_DOMAIN}`);
+
+export interface QuickRegisterInput { username: string; password: string; avatarId: string; locale: "tr" | "en" }
+export async function quickRegister(deps: Deps, input: QuickRegisterInput): Promise<RegisterResult> {
+  const username = assertUsername(input.username);
+  if (!validatePassword(input.password)) throw new AccountError("weak-password");
+  let user: User;
+  try { user = (await createUserWithEmailAndPassword(deps.auth, synthEmail(username), input.password)).user; }
+  catch (e) {
+    const err = mapFirebaseError(e);
+    throw err.code === "email-in-use" ? new AccountError("username-taken", undefined, e) : err;
+  }
+  try {
+    if (!(await registrationsOpen(deps))) throw new AccountError("registrations-closed");
+    await createAccountDocs(deps, user.uid, { username: input.username.trim(), usernameLower: username, displayName: input.username.trim(), locale: input.locale, avatarId: input.avatarId });
+  } catch (e) { await rollbackAuth(deps, user); throw e; }
+  return { uid: user.uid, verificationSent: false };
+}
+
+/** Giriş: "@" içeriyorsa e-posta, aksi halde kullanıcı adı (hızlı başlangıç hesapları). */
+export async function loginWithIdentifier(deps: Deps, identifier: string, password: string) {
+  const id = identifier.trim().replace(/^@/, "");
+  if (id.includes("@")) return loginWithEmail(deps, id, password);
+  if (validateUsername(id) !== null && validateUsername(id.toLowerCase()) !== null) throw new AccountError("invalid-credentials");
+  if (password.length === 0) throw new AccountError("invalid-credentials");
+  try {
+    const u = (await signInWithEmailAndPassword(deps.auth, synthEmail(id), password)).user;
+    await touchActive(deps, u.uid);
+    return { uid: u.uid, emailVerified: true };
+  } catch (e) { throw mapFirebaseError(e); }
+}
 export interface RegisterResult { uid: string; verificationSent: boolean }
 
 /**

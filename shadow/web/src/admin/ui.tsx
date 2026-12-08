@@ -63,11 +63,12 @@ export function Notice({ kind = "info", children }: { kind?: "info" | "error" | 
 }
 
 /** İki tıklamalı onay: ilk tıklama "Emin misiniz?" ister (geri alınamaz işlemler için). */
-export function ConfirmButton({ label, confirmLabel = "Evet, onayla", onConfirm, danger, disabled, testId }: { label: string; confirmLabel?: string; onConfirm: () => void | Promise<void>; danger?: boolean; disabled?: boolean; testId?: string }) {
+export function ConfirmButton({ label, confirmLabel = "Evet, onayla", prompt, onConfirm, danger, disabled, testId }: { label: string; confirmLabel?: string; prompt?: string; onConfirm: () => void | Promise<void>; danger?: boolean; disabled?: boolean; testId?: string }) {
   const [armed, setArmed] = useState(false);
   if (!armed) return <button type="button" className={`hud-btn ${danger ? "danger" : ""}`} disabled={disabled} data-testid={testId} onClick={() => setArmed(true)}>{label}</button>;
   return (
     <span className="hud-confirm">
+      {prompt ? <b className="hud-warn-text" role="alert">{prompt}</b> : null}
       <button type="button" className="hud-btn danger" data-testid={testId ? `${testId}-yes` : undefined} onClick={async () => { setArmed(false); await onConfirm(); }}>{confirmLabel}</button>
       <button type="button" className="hud-btn ghost" onClick={() => setArmed(false)}>Vazgeç</button>
     </span>

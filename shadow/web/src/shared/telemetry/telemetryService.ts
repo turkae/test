@@ -1,21 +1,19 @@
 /**
  * Aşama 11 — Telemetri (İSTEMCİ BEYANI). Spark'ta sunucu olmadığından IP/ülke/şehir/ISP bilgisi, ziyaretçinin TARAYICISININ
  * üçüncü taraf bir IP arama servisine (ipwho.is) yaptığı istekle öğrenilir. Bu veri doğrulanamaz ve sahtelenebilir (VPN, özel istemci).
- * Yalnızca admin okur; kullanıcılar/alıcılar ASLA görmez. Kayıtlar ~90 gün sonra TTL ile silinir. Aydınlatma metni bunu belirtir.
+ * Yalnızca admin okur; kullanıcılar/alıcılar ASLA görmez. Spark planında otomatik TTL yoktur: saklama süresi admin panelindeki "günlük temizliği" ile yönetilir.
  * Hiçbir işlev fırlatmaz: telemetri başarısızlığı uygulama deneyimini bozmamalıdır.
  */
-import { collection, doc, getDoc, serverTimestamp, setDoc, Timestamp, updateDoc } from "firebase/firestore";
+import { collection, doc, getDoc, serverTimestamp, setDoc, updateDoc } from "firebase/firestore";
 import type { Deps } from "../auth/accountService";
 
-export const TELEMETRY_TTL_DAYS = 90;
 export const IP_LOOKUP_URL = "https://ipwho.is/";
-const DAY_MS = 86_400_000;
 
 export type DeviceType = "android" | "iphone" | "windows" | "mac" | "linux" | "other";
 export interface DeviceInfo { deviceType: DeviceType; os: string; browser: string; screen: string }
 export interface NetInfo { ip: string; country: string; city: string; isp: string }
 export interface Telemetry extends DeviceInfo, NetInfo {}
-export type EventType = "page_view" | "register" | "login" | "message_sent" | "link_copy" | "share";
+export type EventType = "page_view" | "register" | "login" | "logout" | "message_sent" | "message_typed" | "link_copy" | "share" | "profile_view";
 
 const clip = (s: unknown, n: number, fb = "bilinmiyor") => { const v = typeof s === "string" ? s.trim() : ""; return (v === "" ? fb : v).slice(0, n); };
 
@@ -32,7 +30,10 @@ export function parseDevice(ua: string, width: number, height: number): DeviceIn
   else if (/windows/.test(lower)) { deviceType = "windows"; os = `Windows ${win?.[1] === "10.0" ? "10/11" : (win?.[1] ?? "")}`.trim(); }
   else if (/mac os|macintosh/.test(lower)) { deviceType = "mac"; os = "macOS"; }
   else if (/linux|x11/.test(lower)) { deviceType = "linux"; os = "Linux"; }
-  const wv = /; wv\)|webview/i.test(u) ? " (WebView)" : "";
+  const model = /Android[^;)]*;\s*([^;)]+?)(?:\sBuild\/[^;)]*)?[;)]/.exec(u)?.[1]?.trim();
+  if (deviceType === "android" && model && !/^(wv|Mobile|K)$/i.test(model)) os = `${os} · ${model}`;
+  else if (deviceType === "iphone") os = `${os} · ${/ipad/i.test(u) ? "iPad" : "iPhone"}`;
+  const wv = /ShadowAndroid\//.test(u) ? " (Shadow Android uygulaması)" : /; wv\)|webview/i.test(u) ? " (WebView)" : "";
   const m = /(Edg|EdgA|EdgiOS)\/(\d+)/.exec(u) ?? /(OPR)\/(\d+)/.exec(u) ?? /(Firefox|FxiOS)\/(\d+)/.exec(u) ?? /(CriOS|Chrome)\/(\d+)/.exec(u) ?? /Version\/(\d+)[^]*Safari/.exec(u);
   let browser = "Bilinmiyor";
   if (m) {
@@ -79,14 +80,18 @@ export async function isIpBanned(deps: Deps, ip: string): Promise<boolean> {
   try { return (await getDoc(doc(deps.db, "ip_bans", await ipKeyOf(ip)))).exists(); } catch { return false; }
 }
 
-const expire = () => Timestamp.fromMillis(Date.now() + TELEMETRY_TTL_DAYS * DAY_MS);
+/** Geldiği kaynak: aynı site içi gezinme "doğrudan" sayılır; yalnızca ana makine + kısa yol saklanır (sorgu/parça atılır). */
+export function referrerOf(ref: string = typeof document !== "undefined" ? document.referrer : "", selfHost: string = typeof location !== "undefined" ? location.host : ""): string {
+  if (!ref) return "doğrudan";
+  try { const u = new URL(ref); if (u.host === selfHost) return "doğrudan"; return `${u.host}${u.pathname === "/" ? "" : u.pathname}`.slice(0, 120); } catch { return "doğrudan"; }
+}
 const rand = () => { const a = new Uint8Array(12); crypto.getRandomValues(a); return "s" + [...a].map((b) => b.toString(16).padStart(2, "0")).join(""); };
 
 const sessions = new Map<string, { sid: string; lastTouch: number; actions: number; written: number }>();
 export const _resetSessionsForTests = () => sessions.clear();
 
 /** Oturumu (yoksa) oluşturur; sonraki çağrılarda ≥30 sn arayla `lastSeen/path/actions` günceller. Asla fırlatmaz. Oturum kimliğini döndürür. */
-export async function touchSession(deps: Deps, role: "visitor" | "user", path: string, now = Date.now()): Promise<string | null> {
+export async function touchSession(deps: Deps, role: "visitor" | "user", path: string, now = Date.now(), username?: string): Promise<string | null> {
   const p = path.slice(0, 120);
   try {
     const uid = deps?.auth?.currentUser?.uid;
@@ -98,7 +103,8 @@ export async function touchSession(deps: Deps, role: "visitor" | "user", path: s
       try { sessionStorage.setItem(`shadow.sid.${uid}`, sid); } catch { /* özel mod */ }
       sessions.set(uid, { sid, lastTouch: now, actions: 1, written: 1 });
       await setDoc(doc(deps.db, "client_sessions", sid), {
-        uid, role, ...t, path: p, actions: 1, firstSeen: serverTimestamp(), lastSeen: serverTimestamp(), trust: "client_reported", expireAt: expire(),
+        uid, role, ...t, path: p, actions: 1, firstSeen: serverTimestamp(), lastSeen: serverTimestamp(), trust: "client_reported", referrer: referrerOf(),
+        ...(username ? { username: username.slice(0, 30) } : {}),
       });
       return sid;
     }
@@ -106,28 +112,41 @@ export async function touchSession(deps: Deps, role: "visitor" | "user", path: s
     if (now - cur.lastTouch >= 30_000) {
       cur.lastTouch = now;
       const next = Math.min(cur.actions, cur.written + 50); // kurallar: tek güncellemede en çok +50
-      await updateDoc(doc(deps.db, "client_sessions", cur.sid), { path: p, actions: next, lastSeen: serverTimestamp(), role });
+      await updateDoc(doc(deps.db, "client_sessions", cur.sid), { path: p, actions: next, lastSeen: serverTimestamp(), role, ...(username ? { username: username.slice(0, 30) } : {}) });
       cur.written = next;
     }
     return cur.sid;
   } catch { return null; }
 }
 
-export async function logEvent(deps: Deps, role: "visitor" | "user", type: EventType, path: string): Promise<void> {
+/** `target`: olayın hedefi (ör. bakılan profil `@ad`, gönderilen mesajın alıcısı). Admin zaman çizelgesinde gösterilir. */
+export async function logEvent(deps: Deps, role: "visitor" | "user", type: EventType, path: string, target?: string, username?: string): Promise<void> {
   try {
     const uid = deps?.auth?.currentUser?.uid;
     if (!uid) return;
-    const sid = await touchSession(deps, role, path);
+    const sid = await touchSession(deps, role, path, Date.now(), username);
     if (!sid) return;
-    await setDoc(doc(collection(deps.db, "client_events")), { sessionId: sid, uid, type, path: path.slice(0, 120), ts: serverTimestamp(), expireAt: expire() });
+    await setDoc(doc(collection(deps.db, "client_events")), { sessionId: sid, uid, type, path: path.slice(0, 120), ts: serverTimestamp(), ...(target ? { target: target.slice(0, 80) } : {}) });
   } catch { /* telemetri hatası yutulur */ }
 }
 
+/** Çevrimiçi göstergesi: yalnızca `lastSeen` güncellenir. Görünür sekmede ≥2 dk arayla çağrılır (Spark yazma kotasını korumak için seyrek). */
+export async function heartbeat(deps: Deps): Promise<void> {
+  try {
+    const uid = deps?.auth?.currentUser?.uid; const cur = uid ? sessions.get(uid) : undefined;
+    if (!cur) return;
+    await updateDoc(doc(deps.db, "client_sessions", cur.sid), { lastSeen: serverTimestamp() });
+  } catch { /* yut */ }
+}
+
 /** Mesaj batch'ine eklenecek gönderen telemetrisi (kurallar: yalnızca anonim gönderici, mesajla aynı batch). */
-export async function messageTelemetryDoc(sender: string): Promise<{ data: Record<string, unknown>; ip: string } | null> {
+export async function messageTelemetryDoc(sender: string, account?: { uid: string; username: string }): Promise<{ data: Record<string, unknown>; ip: string } | null> {
   try {
     const net = await lookupNet(); const dev = currentDevice();
-    return { ip: net.ip, data: { senderSession: sender, ipKey: await ipKeyOf(net.ip), ...net, ...dev, sentAt: serverTimestamp(), trust: "client_reported", expireAt: expire() } };
+    return { ip: net.ip, data: {
+      senderSession: sender, ipKey: await ipKeyOf(net.ip), ...net, ...dev, sentAt: serverTimestamp(), trust: "client_reported", referrer: referrerOf(),
+      ...(account ? { senderUid: account.uid.slice(0, 40), senderName: account.username.slice(0, 30) } : {}),
+    } };
   } catch { return null; }
 }
 

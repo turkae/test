@@ -34,7 +34,7 @@ MUTS = [
  ("Premium entitlement'ı admin olmayan yazabilir (yalnızca dış kapı)", "allow create: if isAdmin() && validEntitlementCreate(uid);", "allow create: if signedIn() && validEntitlementCreate(uid);"),
  ("Engellenen gönderen kontrolü kaldırılır", "        && !exists(blk)\n", ""),
  ("Rapor delil (bodySnapshot) doğrulaması kaldırılır", "        && d.bodySnapshot == msg.data.body\n", ""),
- ("Ziyaret kaydı saklama süresi (TTL) zorunluluğu kaldırılır", "        && expiresInAbout(d.expireAt, 180)          // ziyaret kayıtları ~180 gün saklanır\n", ""),
+
  ("Profil sahibi ziyaret kaydını kapatsa da kayıt yazılır (trackVisits)", "get(prof).data.privacy.trackVisits == true", "true"),
 ]
 

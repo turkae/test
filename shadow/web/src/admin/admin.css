@@ -63,3 +63,46 @@ body::before { content: ""; position: fixed; inset: 0; pointer-events: none; bac
   .hud-kv { grid-template-columns: minmax(0, 1fr); gap: 0; }
   .hud-row > * { flex: 1 1 100%; } .hud-btn { width: 100%; }
 }
+
+/* =====================================================================================
+   Aşama 12 — Cyber Command-Center HUD (Midnight Slate + Neon Cyan/Mor). Tam responsive: tablolar kaydırılır, hiçbir sütun kesilmez.
+   ===================================================================================== */
+:root { --hud-bg: #070a14; --hud-panel: #0e1424; --hud-line: #25304d; --hud-cyan: #22e5ff; --hud-purple: #a45bff; --hud-text: #eaf0ff; --hud-dim: #93a1c4; }
+body { background: radial-gradient(1000px 500px at 85% -10%, rgba(164,91,255,.16), transparent 60%), radial-gradient(800px 400px at 0% 0%, rgba(34,229,255,.1), transparent 60%), var(--hud-bg); }
+.adm-top { background: linear-gradient(90deg, #0e1424, #140f2c); border-bottom: 1px solid var(--hud-line); box-shadow: 0 0 24px rgba(34,229,255,.08); }
+.hud-title { background: linear-gradient(90deg, var(--hud-cyan), var(--hud-purple)); -webkit-background-clip: text; background-clip: text; color: transparent; text-shadow: none; font-weight: 800; }
+.adm-nav { background: #0a0f1d; overflow-y: auto; max-height: calc(100vh - 56px); position: sticky; top: 56px; align-self: start; }
+.adm-nav a { border-radius: 0 10px 10px 0; }
+.adm-nav a.active { border-left-color: var(--hud-purple); background: linear-gradient(90deg, rgba(164,91,255,.22), transparent); color: #fff; }
+.hud-panel { border-radius: 10px; box-shadow: 0 0 0 1px rgba(34,229,255,.04), 0 18px 50px rgba(0,0,0,.45); }
+.hud-panel::before, .hud-panel::after { border-color: var(--hud-purple); border-radius: 2px; }
+.hud-btn { border-radius: 8px; background: rgba(34,229,255,.08); }
+.hud-btn:hover:not(:disabled) { background: rgba(34,229,255,.18); box-shadow: 0 0 14px rgba(34,229,255,.25); }
+.hud-btn.danger { background: rgba(255,107,139,.08); }
+.hud-warn-text { color: var(--hud-warn); flex: 1 1 100%; }
+.hud-stat strong { background: linear-gradient(90deg, var(--hud-cyan), var(--hud-purple)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+
+/* Tablolar */
+.hud-table-wrap { overflow-x: auto; max-width: 100%; border: 1px solid var(--hud-line); border-radius: 8px; -webkit-overflow-scrolling: touch; }
+.hud-table { border-collapse: collapse; width: 100%; min-width: 760px; font-size: .84rem; }
+.hud-table th { position: sticky; top: 0; background: #131b30; color: var(--hud-cyan); text-align: left; padding: .55rem .6rem; font-family: ui-monospace, Menlo, monospace; font-size: .74rem; letter-spacing: .04em; text-transform: uppercase; white-space: nowrap; border-bottom: 1px solid var(--hud-line); }
+.hud-table td { padding: .5rem .6rem; border-bottom: 1px solid #1a2340; vertical-align: top; overflow-wrap: anywhere; word-break: break-word; }
+.hud-table tbody tr:hover, .hud-table tbody tr.on { background: rgba(164,91,255,.1); }
+.hud-table td code { white-space: nowrap; }
+.hud-split { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 1rem; align-items: start; }
+@media (max-width: 1000px) { .hud-split { grid-template-columns: minmax(0, 1fr); } }
+
+/* Canlı akış */
+.feed-item { border-left: 3px solid var(--hud-purple); background: linear-gradient(90deg, rgba(164,91,255,.07), transparent 60%); border-radius: 8px; }
+.feed-item.fresh { animation: feedIn 6s ease-out; border-left-color: var(--hud-cyan); }
+.feed-item.removed { opacity: .55; }
+@keyframes feedIn { 0% { background: rgba(34,229,255,.35); } 100% { background: transparent; } }
+.feed-head { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; }
+.feed-meta { margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: .4rem .9rem; }
+.feed-meta > div { min-width: 0; } .feed-meta dt { color: var(--hud-dim); font-size: .72rem; text-transform: uppercase; letter-spacing: .05em; } .feed-meta dd { margin: 0; overflow-wrap: anywhere; }
+.tl-list { list-style: none; margin: 0; padding: 0 0 0 1rem; border-left: 2px solid var(--hud-line); display: grid; gap: .45rem; }
+.tl-list li { position: relative; overflow-wrap: anywhere; }
+.tl-list li::before { content: ""; position: absolute; left: -1.38rem; top: .45rem; width: 9px; height: 9px; border-radius: 50%; background: var(--hud-cyan); box-shadow: 0 0 8px var(--hud-cyan); }
+.tl-list time { color: var(--hud-dim); font-family: ui-monospace, Menlo, monospace; font-size: .78rem; margin-right: .4rem; }
+.timeline { background: #0a1020; }
+@media (max-width: 760px) { .adm-nav { position: static; max-height: none; } .hud-table { min-width: 680px; } .feed-meta { grid-template-columns: minmax(0, 1fr); } .hud-confirm .hud-btn { width: auto; flex: 1 1 auto; } }

@@ -12,6 +12,7 @@ import {
   unblockSender, type MessageView, type ReportReason,
 } from "../../shared/messages/messageService";
 import { renderStoryCard, shareOrDownload } from "../../shared/share/storyCard";
+import { shareToWhatsApp } from "../../shared/share/nativeShare";
 import { useAuth } from "../auth/AuthContext";
 import { Alert, Button, messageErrorText } from "../components/ui";
 import { subscribeSenderHints, dayPartOf, type SenderHintView } from "../../shared/messages/senderHints";
@@ -191,6 +192,12 @@ function Detail({ deps, account, m, hint, hintsLocked, active, onDeleted }: { de
             </Button>
             <Button type="button" variant="ghost" disabled={busy || !m.reply} title={m.reply ? "" : t("inbox.card.needReply")} onClick={makeCard}>{t("inbox.card")}</Button>
           </div>
+          {m.reply ? (
+            <div className="row share-row" data-testid="card-share">
+              <button type="button" className="btn btn-ig" disabled={busy} onClick={() => void makeCard()}>{t("inbox.shareCardIg")}</button>
+              <button type="button" className="btn btn-wa" disabled={busy} onClick={() => void shareToWhatsApp(`“${m.body}” → ${m.reply?.text ?? ""}`.slice(0, 200), profileUrl(account.user.usernameLower))}>{t("inbox.shareCardWa")}</button>
+            </div>
+          ) : null}
           {!m.reply ? <small className="sh-muted">{t("inbox.card.needReply")}</small> : null}
         </div>
       ) : null}

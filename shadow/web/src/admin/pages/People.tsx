@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { getUserDetail, userSessions, grantPremium, listEntitlements, revokePremium, searchUsers, sendNotification, setUserStatus, type NoteType, type UserDetail, type UserRow } from "../adminService";
+import { getUserDetail, grantPremium, isOnline, listEntitlements, listRecentUsers, revokePremium, searchUsers, sendNotification, setUserStatus, userInsight, type NoteType, type UserDetail, type UserRow } from "../adminService";
+import { place, TR_TIME } from "./Live";
 import { ActionStatus, ConfirmButton, Field, fmt, KV, Notice, Panel, Trust, useAction, useAdmin, useLoad } from "../ui";
 
 const STATUS_TR: Record<string, string> = { active: "Aktif", frozen: "Dondurulmuş (kullanıcı)", suspended: "Askıda", banned: "Yasaklı", deleted: "Silinmiş" };
@@ -26,7 +27,7 @@ function UserActions({ detail, onChanged }: { detail: UserDetail; onChanged: () 
         <KV k="Premium" v={premiumActive ? `Aktif (${detail.entitlement?.source}${detail.entitlement?.expiresAt ? `, bitiş ${fmt(detail.entitlement.expiresAt)}` : ", süresiz"})` : "Yok"} trust="server" />
       </dl>
       <Notice>E-posta adresi bu panelde yoktur (Firebase Auth'ta durur; Firestore'a yazılmaz) — bu yüzden yönetici şifre sıfırlayamaz/hesabı Auth'tan silemez: kullanıcı "Şifremi unuttum" akışını kullanır, yönetici hesabı askıya alır/yasaklar. Kullanıcının kendi "dondurma"sı yalnızca kendisi tarafından geri alınır.</Notice>
-      <UserSessions uid={u.uid} />
+      <UserInsight uid={u.uid} />
       <ActionStatus a={a} />
       <h3>Hesap durumu</h3>
       <Field label="Gerekçe (en çok 300 karakter)"><input value={reason} maxLength={300} onChange={(e) => setReason(e.target.value)} aria-label="Gerekçe" /></Field>
@@ -54,15 +55,33 @@ function UserActions({ detail, onChanged }: { detail: UserDetail; onChanged: () 
   );
 }
 
-function UserSessions({ uid }: { uid: string }) {
+const EVENT_TR: Record<string, string> = { page_view: "Sayfa açtı", profile_view: "Profile baktı", message_typed: "Mesaj yazdı", message_sent: "Mesaj gönderdi", register: "Kayıt oldu", login: "Giriş yaptı", logout: "Çıkış yaptı", link_copy: "Bağlantıyı kopyaladı", share: "Paylaştı" };
+
+/** Üye içgörüsü: son IP/cihaz, alınan/gönderilen sayısı, attığı mesajlar, tüm adımların zaman çizelgesi (istemci beyanı). */
+function UserInsight({ uid }: { uid: string }) {
   const { deps } = useAdmin();
-  const d = useLoad(() => userSessions(deps, uid), [deps, uid]);
+  const d = useLoad(() => userInsight(deps, uid), [deps, uid]);
+  const x = d.data;
   return (
     <div data-testid="user-sessions">
-      <h3>Son oturumlar <Trust kind="client" /></h3>
+      <h3>Telemetri ve hareketler <Trust kind="client" /></h3>
       {d.error ? <Notice kind="error">{d.error}</Notice> : null}
-      <ul className="hud-list">{(d.data ?? []).map((s) => <li key={s.id}>{fmt(s.lastSeen)} · <code>{s.ip}</code> · {s.city}, {s.country} · {s.deviceType}/{s.browser} · {s.actions} işlem</li>)}</ul>
-      {d.data && d.data.length === 0 ? <p className="hud-muted">Oturum kaydı yok.</p> : null}
+      {x ? (
+        <>
+          <div className="hud-grid">
+            <div className="hud-stat"><span>Aldığı mesaj</span><strong>{x.received ?? "?"}</strong></div>
+            <div className="hud-stat"><span>Attığı mesaj (iddia)</span><strong>{x.sent ?? "?"}</strong></div>
+            <div className="hud-stat"><span>Durum</span><strong>{x.lastSession && isOnline(x.lastSession.lastSeen) ? "AKTİF" : "PASİF"}</strong></div>
+          </div>
+          {x.lastSession ? <p>Son giriş: <code>{x.lastSession.ip}</code> · {place(x.lastSession)} · {x.lastSession.deviceType} / {x.lastSession.os} · {x.lastSession.browser} · {TR_TIME(x.lastSession.lastSeen)}</p> : <p className="hud-muted">Oturum kaydı yok.</p>}
+          <h3>Oturumlar</h3>
+          <ul className="hud-list">{x.sessions.map((s) => <li key={s.id}>{TR_TIME(s.firstSeen)} → {TR_TIME(s.lastSeen)} · <code>{s.ip}</code> · {place(s)} · {s.deviceType}/{s.browser} · {s.actions} işlem</li>)}</ul>
+          <h3>Attığı mesajlar ({x.sentMessages.length})</h3>
+          <ul className="hud-list">{x.sentMessages.map((m) => <li key={m.id}>{TR_TIME(m.at)} · → @{m.recipientName || "?"} · <code>{m.ip}</code><blockquote className="hud-quote">{m.body}</blockquote></li>)}</ul>
+          <h3>Tüm adımlar ({x.timeline.length})</h3>
+          <ol className="tl-list">{x.timeline.map((e) => <li key={e.id}><time>{TR_TIME(e.ts)}</time> <b>{EVENT_TR[e.type] ?? e.type}</b> <span className="hud-muted">{e.path}</span>{e.target ? <span className="hud-badge">{e.target}</span> : null}</li>)}</ol>
+        </>
+      ) : d.loading ? <p className="hud-muted">Yükleniyor…</p> : null}
     </div>
   );
 }
@@ -70,6 +89,7 @@ function UserSessions({ uid }: { uid: string }) {
 export function UsersPage() {
   const { deps } = useAdmin();
   const [term, setTerm] = useState("");
+  const recent = useLoad(() => listRecentUsers(deps), [deps]);
   const [rows, setRows] = useState<UserRow[] | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const a = useAction();
@@ -89,6 +109,15 @@ export function UsersPage() {
           <li key={u.uid}><button className="hud-link" onClick={() => setSelected(u.uid)}>@{u.username}</button> <span className="hud-badge">{STATUS_TR[u.status] ?? u.status}</span></li>
         ))}
       </ul>
+      {rows === null ? (
+        <div className="hud-table-wrap"><table className="hud-table" data-testid="user-table">
+          <thead><tr><th>Kullanıcı</th><th>UID</th><th>Durum</th><th>Kayıt (UTC+3)</th><th>Son aktiflik (UTC+3)</th><th>İncele</th></tr></thead>
+          <tbody>{(recent.data ?? []).map((u) => (
+            <tr key={u.uid} className={selected === u.uid ? "on" : ""}><td>@{u.username}</td><td><code>{u.uid.slice(0, 10)}…</code></td><td><span className={`hud-badge ${u.status === "active" ? "ok" : "danger"}`}>{STATUS_TR[u.status] ?? u.status}</span></td><td>{TR_TIME(u.createdAt)}</td><td>{TR_TIME(u.lastActiveAt)}</td>
+              <td><button type="button" className="hud-link" aria-label={`@${u.username} incele`} onClick={() => setSelected(u.uid)}>👁 detay</button></td></tr>
+          ))}</tbody>
+        </table>{recent.loading ? <p className="hud-muted">Yükleniyor…</p> : null}{recent.error ? <Notice kind="error">{recent.error}</Notice> : null}</div>
+      ) : <button type="button" className="hud-btn ghost" onClick={() => setRows(null)}>Tüm kullanıcıları göster</button>}
       {detail.error ? <Notice kind="error">{detail.error}</Notice> : null}
       {detail.data ? <UserActions detail={detail.data} onChanged={() => { detail.reload(); void refreshRows(); }} /> : null}
     </Panel>

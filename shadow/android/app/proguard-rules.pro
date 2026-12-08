@@ -1,1 +1,5 @@
-# Aşama 1: özel kural yok. Release derlemesi Aşama 10'da sertleştirilecek.
+# WebView JavaScript köprüsü: @JavascriptInterface yöntemleri küçültmeden korunmalıdır.
+-keepclassmembers class com.shadow.app.ShareBridge {
+    @android.webkit.JavascriptInterface <methods>;
+}
+-keepattributes JavascriptInterface

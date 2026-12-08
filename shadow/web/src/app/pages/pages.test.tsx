@@ -9,7 +9,7 @@ import { MePage } from "./MePage";
 import { SettingsPage } from "./SettingsPage";
 
 const svc = vi.hoisted(() => ({
-  registerWithEmail: vi.fn(), loginWithEmail: vi.fn(), deleteAccount: vi.fn(), unfreezeAccount: vi.fn(),
+  quickRegister: vi.fn(), loginWithIdentifier: vi.fn(), isSynthEmail: vi.fn(() => false), deleteAccount: vi.fn(), unfreezeAccount: vi.fn(),
   completeRegistration: vi.fn(), requestPasswordReset: vi.fn(), changeUsername: vi.fn(), freezeAccount: vi.fn(), updateSettings: vi.fn(),
   updateProfile: vi.fn(), resendVerification: vi.fn(), refreshEmailVerified: vi.fn(), logout: vi.fn(),
 }));
@@ -29,42 +29,46 @@ const mount = (ui: React.ReactNode, state: AuthState, path = "/") =>
 
 beforeEach(() => { Object.values(svc).forEach((f) => f.mockReset()); });
 
-describe("kayıt formu", () => {
+describe("hızlı başlangıç formu", () => {
   const fill = () => {
     fireEvent.change(screen.getByLabelText("Kullanıcı adı"), { target: { value: "alice" } });
-    fireEvent.change(screen.getByLabelText("Görünen ad"), { target: { value: "Alice" } });
-    fireEvent.change(screen.getByLabelText("E-posta"), { target: { value: "a@b.co" } });
     fireEvent.change(screen.getByLabelText("Şifre"), { target: { value: "Sifre12345" } });
   };
+  it("e-posta alanı YOKTUR; yalnızca avatar + kullanıcı adı + şifre istenir", () => {
+    mount(<RegisterPage />, ctx());
+    expect(screen.queryByLabelText("E-posta")).toBeNull();
+    expect(screen.getByLabelText("Kullanıcı adı")).toBeInTheDocument();
+    expect(screen.getByRole("radiogroup")).toBeInTheDocument();
+  });
   it("gizlilik rızası olmadan servis ÇAĞRILMAZ", async () => {
     mount(<RegisterPage />, ctx()); fill();
-    fireEvent.click(screen.getByRole("button", { name: "Kayıt ol" }));
+    fireEvent.click(screen.getByRole("button", { name: "Başla" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("gizlilik bildirimini kabul");
-    expect(svc.registerWithEmail).not.toHaveBeenCalled();
+    expect(svc.quickRegister).not.toHaveBeenCalled();
   });
   it("rıza ile doğru verileri servise iletir", async () => {
-    svc.registerWithEmail.mockResolvedValue({ uid: "u1", verificationSent: true });
+    svc.quickRegister.mockResolvedValue({ uid: "u1", verificationSent: false });
     mount(<RegisterPage />, ctx()); fill();
     fireEvent.click(screen.getByRole("checkbox"));
-    fireEvent.click(screen.getByRole("button", { name: "Kayıt ol" }));
-    await waitFor(() => expect(svc.registerWithEmail).toHaveBeenCalledWith(expect.anything(), { email: "a@b.co", password: "Sifre12345", username: "alice", displayName: "Alice", locale: "tr", avatarId: "a01" }));
+    fireEvent.click(screen.getByRole("button", { name: "Başla" }));
+    await waitFor(() => expect(svc.quickRegister).toHaveBeenCalledWith(expect.anything(), { username: "alice", password: "Sifre12345", avatarId: "a01", locale: "tr" }));
   });
   it("kullanıcı adı çakışması anlaşılır mesajla gösterilir", async () => {
-    svc.registerWithEmail.mockRejectedValue(new AccountError("username-taken"));
+    svc.quickRegister.mockRejectedValue(new AccountError("username-taken"));
     mount(<RegisterPage />, ctx()); fill();
-    fireEvent.click(screen.getByRole("checkbox")); fireEvent.click(screen.getByRole("button", { name: "Kayıt ol" }));
+    fireEvent.click(screen.getByRole("checkbox")); fireEvent.click(screen.getByRole("button", { name: "Başla" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Bu kullanıcı adı alınmış.");
   });
 });
 
 describe("giriş formu", () => {
   it("hatalı giriş genel mesaj gösterir (hesap varlığı sızmaz)", async () => {
-    svc.loginWithEmail.mockRejectedValue(new AccountError("invalid-credentials"));
+    svc.loginWithIdentifier.mockRejectedValue(new AccountError("invalid-credentials"));
     mount(<LoginPage />, ctx());
-    fireEvent.change(screen.getByLabelText("E-posta"), { target: { value: "a@b.co" } });
+    fireEvent.change(screen.getByLabelText("Kullanıcı adı veya e-posta"), { target: { value: "alice" } });
     fireEvent.change(screen.getByLabelText("Şifre"), { target: { value: "x" } });
     fireEvent.click(screen.getByRole("button", { name: "Giriş yap" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("E-posta veya şifre hatalı.");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Kullanıcı adı (e-posta) veya şifre hatalı.");
   });
 });
 
@@ -119,7 +123,7 @@ describe("ayarlar ekranı", () => {
     expect(del).toBeDisabled();
     fireEvent.change(screen.getByLabelText("Onay için şifreni gir"), { target: { value: "yanlis" } });
     expect(del).toBeEnabled(); fireEvent.click(del);
-    expect(await screen.findByRole("alert")).toHaveTextContent("E-posta veya şifre hatalı.");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Kullanıcı adı (e-posta) veya şifre hatalı.");
     expect(svc.deleteAccount).toHaveBeenCalledWith(expect.anything(), "u1", "yanlis");
   });
   it("askıdaki hesapta ayar değiştirme ve silme denemesi devre dışıdır", () => {

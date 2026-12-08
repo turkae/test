@@ -41,6 +41,8 @@ export const THEMES: readonly ThemeDef[] = [
   { id: "t_default", label: { tr: "Gölge", en: "Shadow" }, premium: false, accent: "#b24bff" },
   { id: "t_midnight", label: { tr: "Gece Yarısı", en: "Midnight" }, premium: false, accent: "#6d5cff" },
   { id: "t_rose", label: { tr: "Pembe Sis", en: "Rose Mist" }, premium: false, accent: "#ff7ac8" },
+  { id: "t_ngl", label: { tr: "Gün Batımı", en: "Sunset" }, premium: false, accent: "#ff4f8b" },
+  { id: "t_neon", label: { tr: "Neon Siber", en: "Neon Cyber" }, premium: false, accent: "#22d3ee" },
   { id: "p_aurora", label: { tr: "Aurora", en: "Aurora" }, premium: true, accent: "#5cf2b0" },
   { id: "p_ember", label: { tr: "Kor", en: "Ember" }, premium: true, accent: "#ff8a4c" },
   { id: "p_ice", label: { tr: "Buz", en: "Ice" }, premium: true, accent: "#6fd8ff" },

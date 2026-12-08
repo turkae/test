@@ -260,7 +260,7 @@ describe("sistem ayarları + güvenlik olayları + istatistik", () => {
   });
   it("güvenlik olayı incelenir (audit'li); istemci beyanı olaylar listelenir", async () => {
     const a = await makeAdmin();
-    await seedDb(async (db) => { await setDoc(doc(db, "security_events", "e1"), { type: "rate_limit_hit", severity: "low", actorUid: "x", result: "blocked", ts: Timestamp.now(), reviewed: false, trust: "client_reported", expireAt: Timestamp.fromMillis(Date.now() + 86400000) }); });
+    await seedDb(async (db) => { await setDoc(doc(db, "security_events", "e1"), { type: "rate_limit_hit", severity: "low", actorUid: "x", result: "blocked", ts: Timestamp.now(), reviewed: false, trust: "client_reported" }); });
     expect((await A.dashboardCounts(a.d)).unreviewedEvents).toBe(1);
     await A.reviewSecurityEvent(a.d, "e1", true, "sorun yok");
     const ev = (await A.listSecurityEvents(a.d))[0]!; expect(ev.reviewed).toBe(true); expect(ev.reviewNote).toBe("sorun yok");
@@ -288,7 +288,7 @@ describe("Aşama 11: telemetri, IP engeli, kayıt kapatma, log temizleme", () =>
   const withTelemetry = async (v: Deps, uid: string, ip = TEL.ip) => {
     const me = v.auth.currentUser?.uid ?? ""; // ensureAnonymousSession sendMessage içinde; önce oturum aç
     void me;
-    const tel = { ipKey: await ipKeyOf(ip), ...TEL, ip, expireAt: Timestamp.fromMillis(Date.now() + 90 * 86_400_000), trust: "client_reported" };
+    const tel = { ipKey: await ipKeyOf(ip), ...TEL, ip, trust: "client_reported" };
     return (await sendMessage(v, { recipientUid: uid, body: "Telemetrili mesaj", hints: HINTS, telemetry: tel })).id;
   };
   it("mesajla birlikte gönderen telemetrisi yazılır: admin detayda görür, alıcı OKUYAMAZ", async () => {

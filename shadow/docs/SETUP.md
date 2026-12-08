@@ -62,7 +62,7 @@ Premium durumu uygulamada "Premium Özellikler" ekranında görünür (kaynak: y
 - Yerleşik 5 ücretsiz mod ek veri gerektirmez. Kuralları ve indeksleri dağıtın (`firebase deploy --only firestore`).
 - Premium paketler için `firebase/seed/games.premium.json` içindeki `games` ve `game_catalog` belgelerini Console'dan (veya Aşama 8 paneliyle) içe aktarın; kullanıcılar yazamaz.
 - Vitrin kilidi/ücretsiz akış Premium olmayan hesapla, paket akışı Premium (entitlement veya yalnızca geliştirme projesinde dev modu) ile denenir.
-- Android'in yerleşik oyun kataloğu web JSON'undan üretilir: `cd web && node scripts/androidCatalog.mjs` (web testi güncelliğini doğrular).
+- Android (Aşama 12) canlı siteyi tam ekran WebView ile açar; oyun kataloğu üretimi yoktur. Derleme: `cd android && .\gradlew.bat assembleDebug`.
 - Oyun bağlantısı `PUBLIC_BASE_URL/g/{oturumId}` biçimindedir; konuk cevabı yalnızca web'dedir.
 
 ### Super Admin paneli (Aşama 8) — sizin yapacaklarınız

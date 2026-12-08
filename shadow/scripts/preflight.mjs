@@ -36,12 +36,10 @@ if (/request\.auth\.token\.(admin|isAdmin|role)/.test(rules)) fail("firestore.ru
 if (!/function isAdmin\(\)[\s\S]{0,200}admin_allowlist/.test(rules)) fail("firestore.rules: isAdmin() admin_allowlist'e dayanmıyor");
 if (/allow (read|write|get|list|create|update|delete)[^;]*:\s*if true/.test(rules)) fail("firestore.rules: 'if true' ile açık izin var");
 
-// 3) İndeksler + TTL
+// 3) İndeksler: Spark planı → TTL politikası (Blaze gerektirir) ve expireAt alanı KULLANILMAZ
 const ix = JSON.parse(read("firebase/firestore.indexes.json"));
-for (const c of ["visits", "user_activity", "security_events", "client_sessions", "client_events", "message_telemetry"]) {
-  const o = (ix.fieldOverrides ?? []).find((f) => f.collectionGroup === c && f.fieldPath === "expireAt");
-  if (!o || o.ttl !== true) fail(`indexes: ${c}.expireAt TTL politikası yok`);
-}
+if ((ix.fieldOverrides ?? []).some((f) => f.ttl === true || f.fieldPath === "expireAt")) fail("indexes: TTL/expireAt politikası var (Spark planı ile uyumsuz)");
+if (/expireAt|expiresInAbout/.test(rules)) fail("firestore.rules: expireAt/TTL kuralı var (Spark planı ile uyumsuz)");
 
 // 4) Takip edilen yasaklı dosyalar
 let tracked = [];
@@ -68,7 +66,6 @@ if (!ci) {
     if (/^VITE_USE_EMULATORS\s*=\s*true/m.test(e)) fail(".env.local: VITE_USE_EMULATORS=true (üretimde olamaz)");
     if (!/^VITE_FIREBASE_PROJECT_ID=shadow-dfb6f$/m.test(e)) warn(".env.local: proje kimliği shadow-dfb6f değil");
   }
-  if (!existsSync(join(root, "android/app/google-services.json"))) warn("android/app/google-services.json yok (Android Firebase'e bağlanamaz)");
   const rc = join(root, "firebase/.firebaserc");
   if (!existsSync(rc)) fail("firebase/.firebaserc yok");
   else if (/REPLACE|your-project|placeholder/i.test(readFileSync(rc, "utf8"))) fail(".firebaserc hâlâ yer tutucu içeriyor");

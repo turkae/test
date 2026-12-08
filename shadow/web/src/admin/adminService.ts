@@ -2,7 +2,7 @@ import {
   EmailAuthProvider, reauthenticateWithCredential, signInWithEmailAndPassword, signOut, type Auth,
 } from "firebase/auth";
 import {
-  collection, deleteField, doc, getCountFromServer, getDoc, getDocs, limit as qLimit, orderBy, query, serverTimestamp, Timestamp,
+  collection, deleteField, doc, getCountFromServer, getDoc, getDocs, limit as qLimit, onSnapshot, orderBy, query, serverTimestamp, Timestamp,
   where, writeBatch, type Firestore, type QueryConstraint, type WriteBatch,
 } from "firebase/firestore";
 
@@ -525,27 +525,30 @@ export interface SenderTelemetry { ip: string; country: string; city: string; is
 function telemetryRow(x: Record<string, unknown>): SenderTelemetry {
   return { ip: String(x.ip ?? ""), country: String(x.country ?? ""), city: String(x.city ?? ""), isp: String(x.isp ?? ""), deviceType: String(x.deviceType ?? ""), os: String(x.os ?? ""), browser: String(x.browser ?? ""), screen: String(x.screen ?? ""), at: toDate(x.sentAt ?? x.lastSeen) };
 }
-export interface SessionRow extends SenderTelemetry { id: string; uid: string; role: string; path: string; actions: number; firstSeen: Date | null; lastSeen: Date | null }
+export interface SessionRow extends SenderTelemetry { id: string; uid: string; role: string; path: string; actions: number; firstSeen: Date | null; lastSeen: Date | null; referrer: string; username: string }
+/** Çevrimiçi eşiği: son görülme 5 dk içinde (istemci ≥2 dk'da bir kalp atışı yazar). */
+export const ONLINE_MS = 5 * 60_000;
+export const isOnline = (lastSeen: Date | null, now = Date.now()) => !!lastSeen && now - lastSeen.getTime() < ONLINE_MS;
+const sessionRow = (id: string, x: Record<string, unknown>): SessionRow => ({ ...telemetryRow(x), id, uid: String(x.uid ?? ""), role: String(x.role ?? ""), path: String(x.path ?? ""), actions: Number(x.actions ?? 0), firstSeen: toDate(x.firstSeen), lastSeen: toDate(x.lastSeen), referrer: String(x.referrer ?? ""), username: String(x.username ?? "") });
 export async function listSessions(deps: AdminDeps, max = 300): Promise<SessionRow[]> {
   try {
-    return (await getDocs(query(collection(deps.db, "client_sessions"), orderBy("lastSeen", "desc"), qLimit(max)))).docs.map((d) => {
-      const x = d.data();
-      return { ...telemetryRow(x), id: d.id, uid: String(x.uid ?? ""), role: String(x.role ?? ""), path: String(x.path ?? ""), actions: Number(x.actions ?? 0), firstSeen: toDate(x.firstSeen), lastSeen: toDate(x.lastSeen) };
-    });
+    return (await getDocs(query(collection(deps.db, "client_sessions"), orderBy("lastSeen", "desc"), qLimit(max)))).docs.map((d) => sessionRow(d.id, d.data()));
   } catch (e) { throw mapAdminError(e); }
 }
-export interface EventRow { id: string; sessionId: string; uid: string; type: string; path: string; ts: Date | null }
+export interface EventRow { id: string; sessionId: string; uid: string; type: string; path: string; target: string; ts: Date | null }
+const eventRow = (id: string, x: Record<string, unknown>): EventRow => ({ id, sessionId: String(x.sessionId ?? ""), uid: String(x.uid ?? ""), type: String(x.type ?? ""), path: String(x.path ?? ""), target: String(x.target ?? ""), ts: toDate(x.ts) });
 export async function listSessionEvents(deps: AdminDeps, sessionId: string, max = 100): Promise<EventRow[]> {
   try {
     return (await getDocs(query(collection(deps.db, "client_events"), where("sessionId", "==", sessionId), orderBy("ts", "desc"), qLimit(max)))).docs
-      .map((d) => { const x = d.data(); return { id: d.id, sessionId, uid: String(x.uid ?? ""), type: String(x.type ?? ""), path: String(x.path ?? ""), ts: toDate(x.ts) }; });
+      .map((d) => eventRow(d.id, d.data()));
   } catch (e) { throw mapAdminError(e); }
 }
-export interface SenderRow extends SenderTelemetry { messageId: string; senderSession: string }
+export interface SenderRow extends SenderTelemetry { messageId: string; senderSession: string; senderUid: string; senderName: string; referrer: string }
+const senderRow = (id: string, x: Record<string, unknown>): SenderRow => ({ ...telemetryRow(x), messageId: id, senderSession: String(x.senderSession ?? ""), senderUid: String(x.senderUid ?? ""), senderName: String(x.senderName ?? ""), referrer: String(x.referrer ?? "") });
 export async function listSenderTelemetry(deps: AdminDeps, max = 300): Promise<SenderRow[]> {
   try {
     return (await getDocs(query(collection(deps.db, "message_telemetry"), orderBy("sentAt", "desc"), qLimit(max)))).docs
-      .map((d) => ({ ...telemetryRow(d.data()), messageId: d.id, senderSession: String(d.data().senderSession ?? "") }));
+      .map((d) => senderRow(d.id, d.data()));
   } catch (e) { throw mapAdminError(e); }
 }
 export interface IpBanRow { key: string; ip: string; reason: string; bannedAt: Date | null }
@@ -601,10 +604,10 @@ export async function ipActivity(deps: AdminDeps, ip: string): Promise<{ session
       getDocs(query(collection(deps.db, "client_sessions"), where("ip", "==", ip), qLimit(50))),
       getDocs(query(collection(deps.db, "message_telemetry"), where("ip", "==", ip), qLimit(50))),
     ]);
-    const sessions = ss.docs.map((d) => { const x = d.data(); return { ...telemetryRow(x), id: d.id, uid: String(x.uid ?? ""), role: String(x.role ?? ""), path: String(x.path ?? ""), actions: Number(x.actions ?? 0), firstSeen: toDate(x.firstSeen), lastSeen: toDate(x.lastSeen) }; })
+    const sessions = ss.docs.map((d) => sessionRow(d.id, d.data()))
       .sort((a, b) => (b.lastSeen?.getTime() ?? 0) - (a.lastSeen?.getTime() ?? 0));
     const events = (await Promise.all(sessions.slice(0, 5).map((s) => listSessionEvents(deps, s.id, 50)))).flat().sort((a, b) => (b.ts?.getTime() ?? 0) - (a.ts?.getTime() ?? 0));
-    const messages = ms.docs.map((d) => ({ ...telemetryRow(d.data()), messageId: d.id, senderSession: String(d.data().senderSession ?? "") }));
+    const messages = ms.docs.map((d) => senderRow(d.id, d.data()));
     return { sessions, events, messages };
   } catch (e) { throw mapAdminError(e); }
 }
@@ -633,9 +636,107 @@ export async function clearOldLogs(deps: AdminDeps, olderThanDays: number): Prom
 /** Bir üyenin son oturumları (IP/cihaz; istemci beyanı). */
 export async function userSessions(deps: AdminDeps, uid: string, max = 20): Promise<SessionRow[]> {
   try {
-    return (await getDocs(query(collection(deps.db, "client_sessions"), where("uid", "==", uid), qLimit(max)))).docs.map((d) => {
-      const x = d.data();
-      return { ...telemetryRow(x), id: d.id, uid: String(x.uid ?? ""), role: String(x.role ?? ""), path: String(x.path ?? ""), actions: Number(x.actions ?? 0), firstSeen: toDate(x.firstSeen), lastSeen: toDate(x.lastSeen) };
-    }).sort((a, b) => (b.lastSeen?.getTime() ?? 0) - (a.lastSeen?.getTime() ?? 0));
+    return (await getDocs(query(collection(deps.db, "client_sessions"), where("uid", "==", uid), qLimit(max)))).docs.map((d) => sessionRow(d.id, d.data())).sort((a, b) => (b.lastSeen?.getTime() ?? 0) - (a.lastSeen?.getTime() ?? 0));
   } catch (e) { throw mapAdminError(e); }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Aşama 12 — Global mesaj akışı (Global Inbox), kayıtlı kullanıcı listesi + içgörü, toplu log temizliği
+// ---------------------------------------------------------------------------------------------
+export interface FeedRow {
+  id: string; recipientUid: string; recipientName: string; body: string; createdAt: Date | null; modStatus: ModStatus; replied: boolean; senderSession: string;
+  /** Gönderenin İDDİA ettiği kayıtlı hesap (aynı tarayıcıda giriş açıksa; doğrulanamaz). */
+  senderName: string; senderUid: string;
+  tel: SenderTelemetry | null; referrer: string;
+}
+
+/**
+ * Sisteme düşen HER anonim mesajın canlı akışı. `messages` ve `message_telemetry` iki ayrı gerçek zamanlı dinleme olarak birleştirilir
+ * (mesaj kimliği = telemetri kimliği). Alıcı adları önbellekli `users` okumasıyla çözülür. Dönen fonksiyon dinlemeyi bırakır.
+ * Spark kotası: yalnızca son `max` kayıt dinlenir; yeni mesajda yalnızca değişen belge okunur.
+ */
+export function subscribeLiveFeed(deps: AdminDeps, onData: (rows: FeedRow[]) => void, onError: (e: AdminError) => void, max = 100): () => void {
+  let msgs: Array<{ id: string; x: Record<string, unknown> }> | null = null;
+  const tels = new Map<string, SenderRow>();
+  const names = new Map<string, string>();
+  const pending = new Set<string>();
+  let alive = true;
+  const emit = () => {
+    if (!alive || !msgs) return;
+    onData(msgs.map(({ id, x }) => {
+      const m = msgRow(id, x); const t = tels.get(id);
+      return {
+        id, recipientUid: m.recipientUid, recipientName: names.get(m.recipientUid) ?? "", body: m.body, createdAt: m.createdAt, modStatus: m.modStatus, replied: m.replied,
+        senderSession: m.senderSession, senderName: t?.senderName ?? "", senderUid: t?.senderUid ?? "", tel: t ?? null, referrer: t?.referrer ?? "",
+      };
+    }));
+  };
+  const resolveNames = () => {
+    for (const { x } of msgs ?? []) {
+      const uid = String(x.recipientUid ?? "");
+      if (!uid || names.has(uid) || pending.has(uid)) continue;
+      pending.add(uid);
+      getDoc(doc(deps.db, "users", uid)).then((u) => { names.set(uid, u.exists() ? String(u.data()?.username ?? "") : "(silinmiş)"); }).catch(() => { names.set(uid, "?"); }).finally(() => { pending.delete(uid); emit(); });
+    }
+  };
+  const fail = (e: unknown) => { if (alive) onError(mapAdminError(e)); };
+  const u1 = onSnapshot(query(collection(deps.db, "messages"), orderBy("createdAt", "desc"), qLimit(max)), (s) => { msgs = s.docs.map((d) => ({ id: d.id, x: d.data() })); emit(); resolveNames(); }, fail);
+  const u2 = onSnapshot(query(collection(deps.db, "message_telemetry"), orderBy("sentAt", "desc"), qLimit(max)), (s) => { tels.clear(); s.docs.forEach((d) => tels.set(d.id, senderRow(d.id, d.data()))); emit(); }, fail);
+  return () => { alive = false; u1(); u2(); };
+}
+
+/** Filtre: gövde, alıcı, IP, ülke/şehir, cihaz, tarayıcı, gönderen hesap adı. Saf ve test edilebilir. */
+export function filterFeed(rows: FeedRow[], term: string): FeedRow[] {
+  const t = term.trim().toLowerCase();
+  if (!t) return rows;
+  return rows.filter((r) => [r.body, r.recipientName, r.senderName, r.id, r.tel?.ip ?? "", r.tel?.country ?? "", r.tel?.city ?? "", r.tel?.deviceType ?? "", r.tel?.os ?? "", r.tel?.browser ?? ""].some((v) => v.toLowerCase().includes(t)));
+}
+
+/** Kayıtlı kullanıcılar (en yeni önce). Kurallar: `users` listesi yalnızca admin. */
+export async function listRecentUsers(deps: AdminDeps, max = 100): Promise<UserRow[]> {
+  try { return (await getDocs(query(collection(deps.db, "users"), orderBy("createdAt", "desc"), qLimit(max)))).docs.map((d) => userRow(d.id, d.data())); } catch (e) { throw mapAdminError(e); }
+}
+
+export interface UserInsight {
+  received: number | null; sent: number | null; lastSession: SessionRow | null; sessions: SessionRow[];
+  /** Kullanıcının (iddia edilen hesapla) gönderdiği mesajlar: gövde + alıcı + zaman. */
+  sentMessages: Array<{ id: string; body: string; recipientName: string; at: Date | null; ip: string }>;
+  timeline: EventRow[];
+}
+/** Üye içgörüsü: alınan/gönderilen sayısı, son IP/cihaz, attığı mesajlar ve tüm adımlarının zaman çizelgesi. */
+export async function userInsight(deps: AdminDeps, uid: string): Promise<UserInsight> {
+  try {
+    const [received, sent, sessions, tel, ev] = await Promise.all([
+      count(deps, "messages", where("recipientUid", "==", uid)),
+      count(deps, "message_telemetry", where("senderUid", "==", uid)),
+      userSessions(deps, uid, 20),
+      getDocs(query(collection(deps.db, "message_telemetry"), where("senderUid", "==", uid), orderBy("sentAt", "desc"), qLimit(30))).catch(() => null),
+      getDocs(query(collection(deps.db, "client_events"), where("uid", "==", uid), orderBy("ts", "desc"), qLimit(100))).catch(() => null),
+    ]);
+    const rows = tel?.docs ?? [];
+    const sentMessages = await Promise.all(rows.map(async (d) => {
+      const m = await getDoc(doc(deps.db, "messages", d.id)).catch(() => null);
+      const rid = m?.exists() ? String(m.data()?.recipientUid ?? "") : "";
+      const u = rid ? await getDoc(doc(deps.db, "users", rid)).catch(() => null) : null;
+      return { id: d.id, body: m?.exists() ? String(m.data()?.body ?? "") : "(silinmiş)", recipientName: u?.exists() ? String(u.data()?.username ?? "") : "", at: toDate(d.data().sentAt), ip: String(d.data().ip ?? "") };
+    }));
+    return { received, sent, lastSession: sessions[0] ?? null, sessions, sentMessages, timeline: (ev?.docs ?? []).map((d) => eventRow(d.id, d.data())) };
+  } catch (e) { throw mapAdminError(e); }
+}
+
+/** Tek bir oturumun tüm adımları (kronolojik, eskiden yeniye). */
+export async function sessionTimeline(deps: AdminDeps, sessionId: string): Promise<EventRow[]> {
+  return (await listSessionEvents(deps, sessionId, 200)).slice().reverse();
+}
+
+/** TÜM telemetriyi siler: her turda ≤~450 kayıt; boşalana (en çok 40 tur) kadar tekrarlar. Audit her turda yazılır. */
+export async function clearAllLogs(deps: AdminDeps, onProgress?: (deleted: number) => void): Promise<{ sessions: number; events: number; senders: number }> {
+  const total = { sessions: 0, events: 0, senders: 0 };
+  for (let i = 0; i < 40; i++) {
+    const r = await clearOldLogs(deps, 0);
+    total.sessions += r.sessions; total.events += r.events; total.senders += r.senders;
+    onProgress?.(total.sessions + total.events + total.senders);
+    if (r.sessions + r.events + r.senders === 0) break;
+  }
+  return total;
 }

@@ -7,7 +7,9 @@ import { pickRandomQuestion, type Question } from "../../shared/domain/questions
 import { getLocale, t, tf } from "../../shared/i18n";
 import { MessageError } from "../../shared/messages/errors";
 import { sendMessage } from "../../shared/messages/messageService";
-import { isIpBanned, logEvent, lookupNet, messageTelemetryDoc } from "../../shared/telemetry/telemetryService";
+import { isIpBanned, lookupNet, messageTelemetryDoc } from "../../shared/telemetry/telemetryService";
+import { useAuth } from "../auth/AuthContext";
+import { track } from "../track";
 import { Alert, Button, messageErrorText } from "./ui";
 
 const EMOJIS = ["😀", "😂", "😍", "🥺", "😮", "🔥", "💜", "👍"];
@@ -25,6 +27,7 @@ export function SendForm({ senderDeps, target }: { senderDeps: Deps; target: Pub
   const [wait, setWait] = useState(0);
   const area = useRef<HTMLTextAreaElement>(null);
   const locale = getLocale();
+  const { account } = useAuth();
 
   // Bekleme süresi sayacı (yalnızca kullanıcıya bilgi; asıl sınır kurallardadır).
   useEffect(() => {
@@ -43,12 +46,12 @@ export function SendForm({ senderDeps, target }: { senderDeps: Deps; target: Pub
       // Telemetri (İSTEMCİ BEYANI; yalnızca admin görür): IP/cihaz özeti + yönetici IP engeli ön denetimi.
       const net = await lookupNet();
       if (await isIpBanned(senderDeps, net.ip)) throw new MessageError("ip-banned");
-      const tel = await messageTelemetryDoc(senderDeps.auth.currentUser?.uid ?? "");
+      const tel = await messageTelemetryDoc(senderDeps.auth.currentUser?.uid ?? "", account ? { uid: account.uid, username: account.user.username } : undefined);
       await sendMessage(senderDeps, {
         recipientUid: target.uid, body, ...(question ? { questionId: question.id } : {}), ...(tel ? { telemetry: tel.data } : {}),
         hints: detectHints({ userAgent: navigator.userAgent, screenWidth: window.innerWidth, referrer: document.referrer, utmSource: q.get("utm_source") ?? q.get("ref") }),
       });
-      void logEvent(senderDeps, "visitor", "message_sent", "/u/:profil");
+      track("message_sent", "/u/:profil", `@${target.username}`);
       setPhase("sent"); setBody(""); setQuestion(null);
     } catch (x) {
       setPhase("idle"); setError(messageErrorText(x));

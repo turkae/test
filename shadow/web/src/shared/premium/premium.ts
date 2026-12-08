@@ -10,7 +10,7 @@
 import { doc, getDoc, type Firestore, type Timestamp } from "firebase/firestore";
 import type { AccountStatus as UserStatus } from "../domain/types";
 
-export type PremiumSource = "entitlement" | "dev_mode" | "none";
+export type PremiumSource = "entitlement" | "dev_mode" | "admin" | "none";
 export interface PremiumStatus {
   active: boolean;
   source: PremiumSource;
@@ -20,6 +20,7 @@ export interface PremiumStatus {
 export const NO_PREMIUM: PremiumStatus = { active: false, source: "none", expiresAtMs: null };
 
 /** Ham girdiler: sağlayıcıdan gelir. */
+/** Super Admin (admin_allowlist/{uid} belgesi VAR) tüm Premium özelliklere otomatik sahiptir; kurallardaki `adminUid(uid)` ile aynı mantık. */
 export interface EntitlementSnapshot { active: boolean; expiresAtMs: number | null; source?: string }
 export interface PublicSettingsSnapshot { environment?: string; premiumDevMode?: boolean }
 
@@ -30,28 +31,31 @@ export interface PublicSettingsSnapshot { environment?: string; premiumDevMode?:
  * Bu aşamada ödeme/sahte ödeme akışı YOKTUR.
  */
 export interface EntitlementProvider {
-  load(uid: string): Promise<{ entitlement: EntitlementSnapshot | null; settings: PublicSettingsSnapshot | null }>;
+  load(uid: string): Promise<{ entitlement: EntitlementSnapshot | null; settings: PublicSettingsSnapshot | null; admin?: boolean }>;
 }
 
 export class FirestoreEntitlementProvider implements EntitlementProvider {
   constructor(private readonly db: Firestore) {}
   async load(uid: string) {
-    const [e, s] = await Promise.all([
+    const [e, s, a] = await Promise.all([
       getDoc(doc(this.db, "premium_entitlements", uid)).catch(() => null),
       getDoc(doc(this.db, "admin_settings", "public")).catch(() => null),
+      getDoc(doc(this.db, "admin_allowlist", uid)).catch(() => null),
     ]);
     const ed = e?.exists() ? (e.data() as { active?: boolean; expiresAt?: Timestamp | null; source?: string }) : null;
     return {
       entitlement: ed ? { active: ed.active === true, expiresAtMs: ed.expiresAt ? ed.expiresAt.toMillis() : null, source: ed.source } : null,
       settings: s?.exists() ? (s.data() as PublicSettingsSnapshot) : null,
+      admin: a?.exists() === true,
     };
   }
 }
 
 /** Saf: kural `isPremium` ile aynı mantık. */
 export function evaluatePremium(i: {
-  userStatus: UserStatus; entitlement: EntitlementSnapshot | null; settings: PublicSettingsSnapshot | null; nowMs: number;
+  userStatus: UserStatus; entitlement: EntitlementSnapshot | null; settings: PublicSettingsSnapshot | null; nowMs: number; admin?: boolean;
 }): PremiumStatus {
+  if (i.admin === true) return { active: true, source: "admin", expiresAtMs: null };   // adminUid(uid): hesap durumundan bağımsız
   if (i.userStatus !== "active") return NO_PREMIUM;                                // userActive(uid)
   const e = i.entitlement;
   if (e && e.active && (e.expiresAtMs === null || e.expiresAtMs > i.nowMs)) return { active: true, source: "entitlement", expiresAtMs: e.expiresAtMs };
@@ -77,6 +81,6 @@ export const featureAvailable = (_id: PremiumFeatureId, s: PremiumStatus) => s.a
 
 /** Ayrı, test edilebilir yükleyici. */
 export async function loadPremiumStatus(provider: EntitlementProvider, uid: string, userStatus: UserStatus, nowMs = Date.now()): Promise<PremiumStatus> {
-  const { entitlement, settings } = await provider.load(uid);
-  return evaluatePremium({ userStatus, entitlement, settings, nowMs });
+  const { entitlement, settings, admin } = await provider.load(uid);
+  return evaluatePremium({ userStatus, entitlement, settings, nowMs, admin: admin === true });
 }

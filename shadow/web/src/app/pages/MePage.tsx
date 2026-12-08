@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, Navigate } from "react-router-dom";
-import { refreshEmailVerified, resendVerification, unfreezeAccount, updateProfile } from "../../shared/auth/accountService";
+import { isSynthEmail, refreshEmailVerified, resendVerification, unfreezeAccount, updateProfile } from "../../shared/auth/accountService";
 import type { PrivacySettings } from "../../shared/domain/types";
 import { BIO_MAX, THEMES, themeAccent } from "../../shared/domain/validators";
 import { t, type MessageKey } from "../../shared/i18n";
@@ -10,8 +10,9 @@ import { CompleteRegistrationPage } from "./AuthPages";
 import { Alert, Avatar, AvatarPicker, Button, Field, errorText } from "../components/ui";
 import { QuestionCard, FREE_THEMES } from "../components/QuestionCard";
 import { TabBar } from "../components/Chrome";
-import { PROMPT_MAX, PROMPT_PRESETS, cardPrompt } from "../../shared/domain/questions";
-import { logEvent } from "../../shared/telemetry/telemetryService";
+import { PROMPT_MAX, PROMPT_PRESETS, QUESTIONS, cardPrompt } from "../../shared/domain/questions";
+import { copyText, shareInstagramStory, shareLink, shareToWhatsApp } from "../../shared/share/nativeShare";
+import { track } from "../track";
 
 export const profileUrl = (username: string) => `${((import.meta.env["VITE_PUBLIC_BASE_URL"] as string | undefined) || window.location.origin).replace(/\/$/, "")}/u/${username}`;
 const fmt = (ts?: { toDate(): Date }) => (ts ? ts.toDate().toLocaleString(getLocale() === "tr" ? "tr-TR" : "en-GB") : "–");
@@ -20,7 +21,7 @@ function VerifyBanner() {
   const { deps, user } = useAuth();
   const [msg, setMsg] = useState<string | null>(null);
   const [verified, setVerified] = useState(user?.emailVerified ?? false);
-  if (!deps || !user || verified) return null;
+  if (!deps || !user || verified || isSynthEmail(user.email)) return null;
   return (
     <div className="sh-notice" role="status">
       <p>{t("auth.verify.banner")}</p>
@@ -74,7 +75,7 @@ export function MePage() {
         <small className="sh-muted">{t("profile.premiumNote")}</small> <Link to="/app/premium">{t("premium.seeAll")}</Link>
       </section>
 
-      <ShareSteps username={user.usernameLower} url={url} onCopied={() => { setCopied(true); if (deps) void logEvent(deps, "user", "link_copy", "/app/me"); }} copied={copied} />
+      <ShareSteps username={user.usernameLower} url={url} onCopied={() => { setCopied(true); track("link_copy", "/app/me"); window.setTimeout(() => setCopied(false), 2500); }} copied={copied} />
 
       {editing && profile ? (
         <EditProfile onClose={async (changed) => { setEditing(false); if (changed) await refresh(); }} />
@@ -139,8 +140,14 @@ function HomeCard({ account, deps, refresh }: { account: NonNullable<ReturnType<
     setErr(null);
     try { await updateProfile(deps, account.uid, u); await refresh(); } catch (e) { setErr(errorText(e)); }
   };
+  const roll = () => {
+    const pool = QUESTIONS.map((q) => q[locale]).filter((x) => x !== p.prompt && [...x].length <= PROMPT_MAX);
+    const pick = pool[Math.floor(Math.random() * pool.length)]!;
+    setCustom(pick); void save({ prompt: pick });
+  };
   return (
     <QuestionCard username={account.user.username} avatarId={p.avatarId} prompt={cardPrompt(p.prompt, locale)} themeId={p.themeId}>
+      <button type="button" className="qcard-dice" data-testid="dice" onClick={roll} aria-label={t("play.diceHint")}>🎲 {t("play.dice")}</button>
       <button type="button" className="qcard-style" aria-expanded={style} onClick={() => setStyle((v) => !v)}>🎨 {t("home.styleChange")}</button>
       {style ? (
         <div className="qcard-editor stack">
@@ -172,22 +179,36 @@ function HomeCard({ account, deps, refresh }: { account: NonNullable<ReturnType<
 function ShareSteps({ username, url, onCopied, copied }: { username: string; url: string; onCopied: () => void; copied: boolean }) {
   const [hint, setHint] = useState<string | null>(null);
   const text = t("home.shareText");
-  const copy = async () => { try { await navigator.clipboard?.writeText(url); onCopied(); } catch { setHint(url); } };
-  const systemShare = async () => {
-    const nav = navigator as Navigator & { share?: (d: ShareData) => Promise<void> };
-    if (nav.share) { try { await nav.share({ title: "SHADOW", text, url }); return; } catch { return; } }
-    await copy();
+  const copy = async (): Promise<boolean> => {
+    const ok = await copyText(url);
+    if (ok) { setHint(null); onCopied(); } else setHint(t("play.copyFail"));
+    return ok;
   };
+  const share = async () => {
+    const how = await shareLink(text, url);
+    if (how === "copied") onCopied();
+    if (how === "failed") setHint(t("play.copyFail"));
+    if (how !== "cancelled" && how !== "failed") track("share", "/app/me", "sistem");
+  };
+  const story = async () => {
+    const how = await shareInstagramStory(text, url);
+    if (how === "copied") { onCopied(); setHint(t("home.igHint")); }
+    if (how === "failed") setHint(t("play.copyFail"));
+    if (how === "native") track("share", "/app/me", "instagram");
+  };
+  const wa = async () => { await shareToWhatsApp(text, url); track("share", "/app/me", "whatsapp"); };
   return (
     <section className="sh-card stack share-steps" aria-label={`@${username}`}>
       <h3>{t("home.step1")}</h3>
       <code className="link-box" data-testid="profile-link">{url}</code>
-      <Button variant="ghost" onClick={copy}>{copied ? `✓ ${t("home.copied")}` : `🔗 ${t("home.copy")}`}</Button>
+      <button type="button" className={`btn btn-big ${copied ? "btn-ok" : "btn-ghost"}`} data-testid="copy-link" onClick={() => void copy()} aria-live="polite">
+        {copied ? t("play.copyDone") : `🔗 ${t("home.copy")}`}
+      </button>
       <h3>{t("home.step2")}</h3>
-      <Button onClick={systemShare}>{t("home.share")}</Button>
-      <div className="row">
-        <a className="btn btn-ghost" target="_blank" rel="noopener noreferrer" href={`https://wa.me/?text=${encodeURIComponent(`${text} ${url}`)}`}>{t("home.shareWhatsapp")}</a>
-        <Button variant="ghost" onClick={async () => { await copy(); setHint(t("home.igHint")); }}>{t("home.shareInstagram")}</Button>
+      <button type="button" className="btn btn-primary btn-big" data-testid="share-btn" onClick={() => void share()}>{t("home.share")}</button>
+      <div className="row share-row">
+        <button type="button" className="btn btn-ig" onClick={() => void story()}>{t("play.shareStory")}</button>
+        <button type="button" className="btn btn-wa" onClick={() => void wa()}>{t("home.shareWhatsapp")}</button>
       </div>
       {hint ? <small className="sh-muted" role="status">{hint}</small> : null}
       <small className="sh-muted">{t("profile.linkHint")}</small>

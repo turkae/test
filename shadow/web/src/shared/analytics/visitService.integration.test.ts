@@ -33,17 +33,16 @@ const allVisits = async () => { let out: Array<Record<string, unknown> & { id: s
 const setTrack = (o: { d: Deps; uid: string }, trackVisits: boolean) => updateProfile(o.d, o.uid, { privacy: { acceptingMessages: true, trackVisits, allowReactions: true } });
 
 describe("ziyaret kaydı", () => {
-  it("anonim ziyaretçi kaydı yazılır: yalnızca kaba kategoriler, client_reported, ~180 gün TTL; IP/UA/kimlik alanı YOK", async () => {
+  it("anonim ziyaretçi kaydı yazılır: yalnızca kaba kategoriler, client_reported, TTL alanı YOK; IP/UA/kimlik alanı YOK", async () => {
     const o = await owner(); const { v, out } = await visit(o.uid, o.username);
     expect(out).toEqual({ status: "recorded" });
     const [r] = await allVisits();
     const sid = v.auth.currentUser!.uid;
     expect(r!.id).toBe(`${sid}_${o.uid}_${utcDayKey()}`);
-    expect(Object.keys(r!).sort()).toEqual(["browserCat", "count", "dayKey", "deviceCat", "expireAt", "firstAt", "id", "lastAt", "osCat", "profileUid", "screenCat", "source", "trust", "visitorSession"]);
+    expect(Object.keys(r!).sort()).toEqual(["browserCat", "count", "dayKey", "deviceCat", "firstAt", "id", "lastAt", "osCat", "profileUid", "screenCat", "source", "trust", "visitorSession"]);
     expect(r).toMatchObject({ trust: "client_reported", count: 1, deviceCat: "mobile", source: "instagram", profileUid: o.uid });
     expect("visitorUid" in r!).toBe(false);
-    const days = ((r!["expireAt"] as Timestamp).toMillis() - Date.now()) / 86_400_000;
-    expect(days).toBeGreaterThan(179); expect(days).toBeLessThan(181);
+    expect("expireAt" in r!).toBe(false); // Spark: TTL alanı yok
   });
 
   it("kendi profilini ziyaret (kayıtlı oturum açıkken) sayılmaz; kurallar da kendi UID'siyle yazmayı reddeder", async () => {
@@ -117,7 +116,7 @@ describe("ziyaret kaydı", () => {
     if (l.status !== "ok") throw new Error(); const sid = v.auth.currentUser!.uid;
     await expect(setDoc(doc(v.db, "visits", `${sid}_${o.uid}_${utcDayKey()}`), {
       profileUid: o.uid, visitorSession: sid, visitorUid: sid, dayKey: utcDayKey(), firstAt: Timestamp.now(), lastAt: Timestamp.now(), count: 1,
-      ...H, trust: "client_reported", expireAt: Timestamp.fromMillis(Date.now() + 180 * 86_400_000),
+      ...H, trust: "client_reported",
     })).rejects.toMatchObject({ code: "permission-denied" });
   });
 });

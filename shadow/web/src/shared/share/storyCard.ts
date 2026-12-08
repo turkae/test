@@ -1,3 +1,5 @@
+import { androidBridge, blobToBase64 } from "./nativeShare";
+
 /**
  * Yanıt kartı: sosyal medya hikâyesine uygun DİKEY (1080×1920) PNG. Tamamen istemcide, <canvas> ile çizilir (Storage/Functions yok).
  * Karta GÖNDEREN KİMLİĞİ ASLA yazılmaz (mesaj gövdesi anonimdir; alıcı kartı paylaşmayı kendisi seçer).
@@ -119,6 +121,9 @@ export async function renderStoryCard(i: CardInput): Promise<Blob> {
 
 /** Web Share API (dosya paylaşımı) destekleniyorsa paylaşır; değilse PNG indirir. */
 export async function shareOrDownload(blob: Blob, filename: string, title: string): Promise<"shared" | "downloaded"> {
+  // Android uygulaması: PNG yerel köprüyle sistem paylaşım menüsüne (Instagram Hikâye, WhatsApp...) verilir.
+  const bridge = androidBridge();
+  if (bridge) { try { bridge.shareImage(await blobToBase64(blob), title); return "shared"; } catch { /* web akışına düş */ } }
   const file = new File([blob], filename, { type: "image/png" });
   const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean };
   if (nav.canShare?.({ files: [file] }) && nav.share) {

@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { Link, Navigate, useNavigate } from "react-router-dom";
-import { completeRegistration, loginWithEmail, registerWithEmail, requestPasswordReset } from "../../shared/auth/accountService";
+import { completeRegistration, loginWithIdentifier, quickRegister, requestPasswordReset } from "../../shared/auth/accountService";
 import { t } from "../../shared/i18n";
 import { useLocale } from "../../shared/i18n/useLocale";
 import { useAuth } from "../auth/AuthContext";
@@ -14,23 +14,23 @@ function Unconfigured() {
 export function LoginPage() {
   const { phase, deps, refresh } = useAuth();
   const nav = useNavigate();
-  const [email, setEmail] = useState(""); const [password, setPassword] = useState("");
+  const [id, setId] = useState(""); const [password, setPassword] = useState("");
   const [err, setErr] = useState<string | null>(null); const [busy, setBusy] = useState(false);
   if (phase === "unconfigured") return <Unconfigured />;
   if (phase === "ready" || phase === "needsProfile") return <Navigate to="/app/me" replace />;
   const submit = async (e: FormEvent) => {
     e.preventDefault(); if (!deps) return;
     setBusy(true); setErr(null);
-    try { await loginWithEmail(deps, email, password); void logEvent(deps, "user", "login", "/app/login"); await refresh(); nav("/app/me"); } catch (x) { setErr(errorText(x)); } finally { setBusy(false); }
+    try { await loginWithIdentifier(deps, id, password); void logEvent(deps, "user", "login", "/app/login"); await refresh(); nav("/app/me"); } catch (x) { setErr(errorText(x)); } finally { setBusy(false); }
   };
   return (
     <section className="sh-card auth-card">
       <h2>{t("auth.login.title")}</h2>
       <form onSubmit={submit} noValidate>
-        <Field label={t("auth.email")} type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
+        <Field label={t("login.identifier")} autoComplete="username" autoCapitalize="none" autoCorrect="off" value={id} onChange={(e) => setId(e.target.value)} required />
         <Field label={t("auth.password")} type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required />
         {err ? <Alert>{err}</Alert> : null}
-        <Button type="submit" disabled={busy}>{busy ? t("common.loading") : t("auth.login.submit")}</Button>
+        <Button type="submit" className="btn-block" disabled={busy}>{busy ? t("common.loading") : t("auth.login.submit")}</Button>
       </form>
       <p><Link to="/app/forgot">{t("auth.login.forgot")}</Link></p>
       <p className="sh-muted">{t("auth.login.noAccount")} <Link to="/app/register">{t("nav.register")}</Link></p>
@@ -38,38 +38,38 @@ export function LoginPage() {
   );
 }
 
+/** HIZLI BAŞLANGIÇ: kullanıcı adı + avatar + şifre → tek adımda profil (e-posta istenmez). */
 export function RegisterPage() {
   const { phase, deps, refresh } = useAuth();
   const { locale } = useLocale();
   const nav = useNavigate();
-  const [f, setF] = useState({ email: "", password: "", username: "", displayName: "" });
+  const [username, setUsername] = useState(""); const [password, setPassword] = useState("");
   const [avatarId, setAvatarId] = useState("a01");
   const [consent, setConsent] = useState(false);
   const [err, setErr] = useState<string | null>(null); const [busy, setBusy] = useState(false);
   if (phase === "unconfigured") return <Unconfigured />;
   // Kayıt sürerken (Auth hesabı oluştu, belgeler henüz yazılmadı) yönlendirme yapılmaz: başarısızlıkta hata bu sayfada görünmelidir.
   if (!busy && (phase === "ready" || phase === "needsProfile")) return <Navigate to="/app/me" replace />;
-  const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value });
   const submit = async (e: FormEvent) => {
     e.preventDefault(); if (!deps) return;
     if (!consent) { setErr(t("err.consent")); return; }
     setBusy(true); setErr(null);
-    try { await registerWithEmail(deps, { ...f, displayName: f.displayName.trim() || f.username, locale, avatarId }); void logEvent(deps, "user", "register", "/app/register"); await refresh(); nav("/app/me"); } catch (x) { setErr(errorText(x)); } finally { setBusy(false); }
+    try { await quickRegister(deps, { username, password, avatarId, locale }); void logEvent(deps, "user", "register", "/app/register", undefined, username.trim()); await refresh(); nav("/app/me"); } catch (x) { setErr(errorText(x)); } finally { setBusy(false); }
   };
   return (
-    <section className="sh-card auth-card">
-      <h2>{t("auth.register.title")}</h2>
+    <section className="sh-card auth-card quick">
+      <h2>{t("quick.title")}</h2>
+      <p className="sh-muted">{t("quick.lead")}</p>
       <form onSubmit={submit} noValidate>
-        <Field label={t("auth.username")} hint={t("auth.usernameHint")} autoComplete="username" autoCapitalize="none" value={f.username} onChange={set("username")} required />
         <div className="f-field"><strong>{t("welcome.pickAvatar")}</strong><AvatarPicker value={avatarId} onChange={setAvatarId} /></div>
-        <Field label={t("auth.displayName")} value={f.displayName} onChange={set("displayName")} maxLength={40} placeholder={f.username} required />
-        <Field label={t("auth.email")} type="email" autoComplete="email" value={f.email} onChange={set("email")} required />
-        <Field label={t("auth.password")} hint={t("auth.passwordHint")} type="password" autoComplete="new-password" value={f.password} onChange={set("password")} required />
+        <Field label={t("auth.username")} hint={t("auth.usernameHint")} autoComplete="username" autoCapitalize="none" autoCorrect="off" value={username} onChange={(e) => setUsername(e.target.value)} required />
+        <Field label={t("auth.password")} hint={t("quick.passwordHint")} type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} required />
         <label className="consent"><input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} /> <span>{t("auth.register.consent")} <Link to="/app/privacy" target="_blank">{t("auth.register.consentLink")}</Link></span></label>
+        <small className="sh-muted">{t("quick.noRecovery")}</small>
         {err ? <Alert>{err}</Alert> : null}
-        <Button type="submit" className="btn-block" disabled={busy}>{busy ? t("common.loading") : t("auth.register.submit")}</Button>
+        <Button type="submit" className="btn-block" disabled={busy}>{busy ? t("common.loading") : t("quick.submit")}</Button>
       </form>
-      <p className="sh-muted">{t("auth.register.haveAccount")} <Link to="/app/login">{t("nav.login")}</Link></p>
+      <p className="sh-muted">{t("quick.haveAccount")} <Link to="/app/login">{t("nav.login")}</Link></p>
     </section>
   );
 }

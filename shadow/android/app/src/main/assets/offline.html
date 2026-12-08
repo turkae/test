@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SHADOW</title>
+<style>
+  html,body{height:100%;margin:0;background:#08040f;color:#fff;font-family:system-ui,sans-serif}
+  body{display:grid;place-items:center;text-align:center;padding:24px;background:radial-gradient(120% 70% at 50% 0,#4a1a86,#08040f 70%)}
+  h1{font-size:28px;margin:8px 0;letter-spacing:.2em;background:linear-gradient(135deg,#ff3b7f,#ff8a3c,#9b3bff);-webkit-background-clip:text;background-clip:text;color:transparent}
+  p{color:#c9b8ee;margin:8px 0 20px}
+  button{font:inherit;font-weight:800;border:0;border-radius:999px;padding:14px 28px;color:#fff;background:linear-gradient(135deg,#ff3b7f,#ff8a3c 50%,#9b3bff)}
+</style></head>
+<body><main>
+  <div style="font-size:56px">📡</div>
+  <h1>SHADOW</h1>
+  <p>İnternet bağlantısı yok ya da sunucuya ulaşılamıyor.</p>
+  <button type="button" onclick="if(window.ShadowAndroid){ShadowAndroid.reload()}else{location.reload()}">Yeniden dene</button>
+</main></body></html>

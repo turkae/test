@@ -256,7 +256,7 @@ describe("hesap silme", () => {
       await setDoc(doc(db, "message_reactions", "m1_" + uid), { messageId: "m1", reactorUid: uid, recipientUid: uid, emojiId: "heart", createdAt: now });
       await setDoc(doc(db, "blocked_users", `${uid}_anon1`), { ownerUid: uid, blockedSession: "anon1", messageId: "m1", createdAt: now });
       await setDoc(doc(db, "notifications", "n1"), { uid, type: "system", title: "t", body: "b", read: false, createdAt: now, auditId: "s" });
-      await setDoc(doc(db, "user_activity", "ev1"), { uid, type: "login", result: "success", ts: now, trust: "client_reported", expireAt: Timestamp.fromMillis(Date.now() + 1e9) });
+      await setDoc(doc(db, "user_activity", "ev1"), { uid, type: "login", result: "success", ts: now, trust: "client_reported" });
       await setDoc(doc(db, "game_sessions", "gs1"), { ownerUid: uid, gameId: "g", status: "open", createdAt: now });
       await setDoc(doc(db, "game_sessions", "gs1", "answers", "guest1"), { guestUid: "guest1", text: "a", createdAt: now });
       // başkasının verisi (silinmemeli)

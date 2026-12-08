@@ -14,6 +14,7 @@
 | 9 | Android tamamlama: güvenli web geçişi (misafir akışı), uygulama içi bildirimler, ayar/durum tutarlılığı, gizlilik sözleşme testleri | Tamamlandı, onaylandı |
 | 10 | Güvenlik gözden geçirme, test/CI doğrulama, yayın hazırlığı: TTL, CSP, preflight, indeks denetimi, canlı yayın rehberi (`shadow-dfb6f`) | Tamamlandı |
 | 11 | Canlı sonrası yeniden tasarım: NGL tarzı web+Android arayüzü, soru kartı, `/u/:kullanici`, telemetri (IP/cihaz/oturum), IP engeli, genişletilmiş admin (IP & Cihaz İzleme, kayıt kapatma, log temizleme) | **Tamamlandı, onay bekliyor** |
+| 12 | Spark uyumu (TTL/`expireAt` kaldırıldı), hızlı başlangıç, NGL akışları, canlı mesaj akışı, kullanıcı/oturum zaman çizelgesi, admin otomatik Premium, siber HUD, Android WebView kabuğu | **Tamamlandı, onay bekliyor** |
 
 Her aşama onayınız olmadan başlamaz. Admin kapsamı: dashboard, kullanıcı, mesaj, ziyaretçi, aktivite, anonim mesaj
 istatistikleri, Premium, oyun, rapor/şikâyet, güvenlik olayları, sistem ayarları, admin işlem geçmişi.

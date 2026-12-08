@@ -4,14 +4,13 @@
  * "Kim baktı?" gerçek kimlik göstermez: web'de ziyaretçi anonim oturumdur, `visitorUid` hiç yazılmaz.
  */
 import {
-  collection, doc, getDocs, increment, limit, query, serverTimestamp, setDoc, Timestamp, updateDoc, where, writeBatch,
+  collection, doc, getDocs, increment, limit, query, serverTimestamp, setDoc, updateDoc, where, writeBatch,
 } from "firebase/firestore";
 import { ensureAnonymousSession, type Deps } from "../auth/accountService";
 import type { Hints } from "../domain/hints";
 import type { ProfileDoc } from "../domain/types";
 import { utcDayKey } from "../messages/messageService";
 
-export const VISIT_TTL_DAYS = 180;
 const DAY_MS = 86_400_000;
 
 export type RecordOutcome =
@@ -49,7 +48,7 @@ export async function recordVisit(
         profileUid, visitorSession: user.uid, dayKey,
         firstAt: serverTimestamp(), lastAt: serverTimestamp(), count: 1,
         deviceCat: hints.deviceCat, osCat: hints.osCat, browserCat: hints.browserCat, screenCat: hints.screenCat, source: hints.source,
-        trust: "client_reported", expireAt: Timestamp.fromMillis(now().getTime() + VISIT_TTL_DAYS * DAY_MS),
+        trust: "client_reported",
       });
       return { status: "recorded" };
     } catch (e) {
