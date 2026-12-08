@@ -42,6 +42,15 @@ export function LiveFeedPage() {
   const [fresh, setFresh] = useState<Set<string>>(new Set());
   const [unseen, setUnseen] = useState(0);
   const soundRef = useRef(false); soundRef.current = sound;
+  // Tarayıcı bildirimi: sekme arka plandayken yeni mesajda sistem bildirimi (sekme/tarayıcı açık olmalı; kapalıyken push için Blaze gerekir).
+  const canNotify = typeof Notification !== "undefined";
+  const [notif, setNotif] = useState(() => canNotify && Notification.permission === "granted" && localStorage.getItem("adm.notify") === "1");
+  const notifRef = useRef(false); notifRef.current = notif;
+  const toggleNotif = async () => {
+    if (notif) { localStorage.setItem("adm.notify", "0"); setNotif(false); return; }
+    const perm = Notification.permission === "granted" ? "granted" : await Notification.requestPermission();
+    if (perm === "granted") { localStorage.setItem("adm.notify", "1"); setNotif(true); }
+  };
 
   useEffect(() => {
     let first = true; let known = new Set<string>(); setRows(null); setErr(null);
@@ -57,6 +66,7 @@ export function LiveFeedPage() {
       setFresh((s) => new Set([...s, ...added]));
       window.setTimeout(() => setFresh((s) => { const n = new Set(s); added.forEach((i) => n.delete(i)); return n; }), 8000);
       if (soundRef.current) beep();
+      if (notifRef.current && document.hidden) { try { const f = r.find((x) => x.id === added[0]); new Notification(`Komuta Merkezi · ${added.length} yeni mesaj`, { body: f ? `@${f.recipientName || "?"}: ${f.body.slice(0, 90)}` : "Sistemde yeni anonim mesaj", tag: "adm-msg" }); } catch { /* desteklenmiyor */ } }
       if (document.hidden) setUnseen((n) => { const m = n + added.length; document.title = `(${m}) ${base}`; return m; });
     }, (e) => setErr(e.code === "denied" ? "Okuma reddedildi: bu hesap yönetici listesinde (admin_allowlist) değil ya da kurallar eski." : e.code === "network" ? "Ağ bağlantısı kurulamadı." : "Akış bağlantısı kurulamadı (" + e.code + ")."), 200, setStatus);
     return () => { stop(); document.removeEventListener("visibilitychange", onVis); document.title = base; };
@@ -102,6 +112,7 @@ export function LiveFeedPage() {
           <span className="cmd-conn-text">{status ? <>Bağlantı: <b>{status.messages}</b> mesaj · <b>{status.telemetry}</b> telemetri · {SHORT(status.at)}</> : err ? "Bağlanamadı." : "Bağlanıyor…"}</span>
           <span className="cmd-conn-actions">
             <button type="button" className="hud-btn ghost" onClick={() => setConn((n) => n + 1)}><Icon name="refresh" size={16} /> Yeniden bağlan</button>
+            {canNotify ? <button type="button" className="hud-btn ghost" aria-pressed={notif} data-testid="notif-toggle" onClick={() => void toggleNotif()}><Icon name="megaphone" size={16} /> {notif ? "Bildirim açık" : "Bildirimi aç"}</button> : null}
             <button type="button" className="hud-btn ghost" aria-pressed={sound} onClick={() => { setSound((s) => !s); if (!sound) beep(); }}><><Icon name={sound ? "bell" : "bellOff"} size={16} /> {sound ? "Ses açık" : "Ses kapalı"}</></button>
           </span>
         </div>

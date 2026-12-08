@@ -10,6 +10,8 @@ export const setPlatform = (p: Platform) => set("platform", p);
 export const getFlag = (k: string) => get(`flag.${k}`) === "1";
 export const setFlag = (k: string) => set(`flag.${k}`, "1");
 export const getNotify = () => get("notify") === "1";
+/** Kullanıcı bildirim tercihini hiç seçmediyse false (Android uygulamasında varsayılan AÇIK sayılır). */
+export const notifyChosen = () => get("notify") !== null;
 export const setNotify = (on: boolean) => set("notify", on ? "1" : "0");
 
 /** Şifre yerine cihazda üretilen KURTARMA KODU (başka cihazdan giriş için). Yalnızca bu tarayıcıda saklanır. */

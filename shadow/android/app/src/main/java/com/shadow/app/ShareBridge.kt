@@ -134,6 +134,7 @@ class ShareBridge(private val activity: Activity, private val webView: WebView, 
         val app = activity.applicationContext
         MessagePoller.save(app, uid, apiKey, projectId, refreshToken)
         MessageWorker.schedule(app)
+        MessageService.start(app)
         ui { (activity as? MainActivity)?.askNotificationPermission() }
     }
 
@@ -141,7 +142,7 @@ class ShareBridge(private val activity: Activity, private val webView: WebView, 
     fun disableNotifications() {
         if (!trusted()) return
         val app = activity.applicationContext
-        MessagePoller.clear(app); MessageWorker.cancel(app)
+        MessagePoller.clear(app); MessageWorker.cancel(app); MessageService.stop(app)
     }
 
     @JavascriptInterface

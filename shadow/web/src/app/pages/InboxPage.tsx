@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { HomeTop } from "../components/HomeTop";
-import { getHiddenWords, getLinkFilter, getNotify, isFiltered, setNotify } from "../ngl/local";
+import { getHiddenWords, getLinkFilter, getNotify, isFiltered, notifyChosen, setNotify } from "../ngl/local";
 import { ngl } from "../ngl/strings";
 import { playPing } from "../ngl/ping";
 import { androidBridge } from "../../shared/share/nativeShare";
@@ -174,7 +174,7 @@ function NotifyRow() {
   const br = androidBridge();
   const native = !!br?.enableNotifications;
   const supported = native || (typeof Notification !== "undefined" && !/ShadowAndroid/i.test(navigator.userAgent));
-  const [on, setOn] = useState(getNotify() && (native || (supported && Notification.permission === "granted")));
+  const [on, setOn] = useState((getNotify() || (native && !notifyChosen())) && (native || (supported && Notification.permission === "granted")));
   const [blocked, setBlocked] = useState(!native && supported && Notification.permission === "denied");
   // Desteklenmeyen ortamda ya da izin kalıcı reddedilmişse kart hiç gösterilmez: kullanıcıya hata yazılmaz.
   if (!supported || blocked) return null;

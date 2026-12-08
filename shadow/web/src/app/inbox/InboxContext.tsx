@@ -3,7 +3,7 @@ import { subscribeInbox, type MessageView } from "../../shared/messages/messageS
 import { markBroadcastsSeen, markNoteRead, subscribeAdminNotes, type AdminNote } from "../../shared/messages/adminNotes";
 import { messageErrorText } from "../components/ui";
 import { useAuth } from "../auth/AuthContext";
-import { getNotify } from "../ngl/local";
+import { getNotify, notifyChosen, setNotify } from "../ngl/local";
 import { playPing } from "../ngl/ping";
 import { androidBridge } from "../../shared/share/nativeShare";
 import { pushCfg } from "../ngl/pushCfg";
@@ -26,6 +26,8 @@ export function InboxProvider({ children }: { children: ReactNode }) {
     if (!uid || !deps) { setMsgs(null); return; }
     // Android: bildirim açıksa arka plan denetiminin oturum bilgisini (yenileme belirteci) güncel tut.
     const br = androidBridge(); const cfg = pushCfg(); const cu = deps.auth?.currentUser;
+    // Android uygulamasında bildirimler varsayılan AÇIK: kullanıcı hiç seçmediyse ilk girişte açılır ve sistem izni istenir.
+    if (br?.enableNotifications && !notifyChosen()) setNotify(true);
     if (br?.enableNotifications && getNotify() && cfg && cu) br.enableNotifications(uid, cfg.apiKey, cfg.projectId, cu.refreshToken);
     return subscribeInbox(deps, uid, (m) => {
       setMsgs(m); setError(null);

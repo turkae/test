@@ -30,11 +30,30 @@ object Notifier {
 
     fun allowed(ctx: Context): Boolean = NotificationManagerCompat.from(ctx).areNotificationsEnabled()
 
-    fun show(ctx: Context, title: String, body: String) {
+    const val SERVICE_CHANNEL = "listener"
+    const val SERVICE_ID = 4100
+
+    /** Arka plan dinleyicinin sessiz, kalıcı bildirimi (Android bunu zorunlu tutar; kapalı uygulamada mesaj yakalamanın bedeli). */
+    fun serviceNotification(ctx: Context): android.app.Notification {
+        val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        if (nm.getNotificationChannel(SERVICE_CHANNEL) == null) {
+            nm.createNotificationChannel(NotificationChannel(SERVICE_CHANNEL, "Mesaj dinleme", NotificationManager.IMPORTANCE_MIN).apply {
+                description = "Uygulama kapalıyken yeni mesajları yakalar (sessiz)"; setShowBadge(false)
+            })
+        }
+        val open = Intent(Intent.ACTION_VIEW, Uri.parse(BuildConfig.BASE_URL + "/app/inbox")).setPackage(ctx.packageName)
+        val pi = PendingIntent.getActivity(ctx, 1, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        return NotificationCompat.Builder(ctx, SERVICE_CHANNEL)
+            .setSmallIcon(android.R.drawable.stat_notify_chat).setContentTitle("SHADOW mesajları dinleniyor")
+            .setContentText("Yeni mesaj gelince bildirim alırsın").setPriority(NotificationCompat.PRIORITY_MIN)
+            .setOngoing(true).setSilent(true).setContentIntent(pi).build()
+    }
+
+    fun show(ctx: Context, title: String, body: String, id: Int = ID, path: String = "/app/inbox") {
         if (!allowed(ctx)) return
         ensureChannel(ctx)
-        val open = Intent(Intent.ACTION_VIEW, Uri.parse(BuildConfig.BASE_URL + "/app/inbox")).setPackage(ctx.packageName)
-        val pi = PendingIntent.getActivity(ctx, 0, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val open = Intent(Intent.ACTION_VIEW, Uri.parse(BuildConfig.BASE_URL + path)).setPackage(ctx.packageName)
+        val pi = PendingIntent.getActivity(ctx, id, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val n = NotificationCompat.Builder(ctx, CHANNEL)
             .setSmallIcon(android.R.drawable.stat_notify_chat)
             .setContentTitle(title.take(60))
@@ -45,6 +64,6 @@ object Notifier {
             .setAutoCancel(true)
             .setContentIntent(pi)
             .build()
-        try { NotificationManagerCompat.from(ctx).notify(ID, n) } catch (_: SecurityException) { /* izin yok */ }
+        try { NotificationManagerCompat.from(ctx).notify(id, n) } catch (_: SecurityException) { /* izin yok */ }
     }
 }

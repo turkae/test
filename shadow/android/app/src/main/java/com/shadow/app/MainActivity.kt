@@ -152,7 +152,11 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onSaveInstanceState(outState: Bundle) { super.onSaveInstanceState(outState); webView.saveState(outState) }
-    override fun onResume() { super.onResume(); webView.onResume() }
-    override fun onPause() { webView.onPause(); super.onPause() }
+    override fun onResume() {
+        super.onResume(); webView.onResume(); Foreground.visible = true
+        // Bildirimler açıksa dinleyici (yeniden) başlatılır: uygulama ön plandayken başlatmaya Android izin verir.
+        if (MessagePoller.enabled(applicationContext)) MessageService.start(applicationContext)
+    }
+    override fun onPause() { Foreground.visible = false; webView.onPause(); super.onPause() }
     override fun onDestroy() { (webView.parent as? ViewGroup)?.removeView(webView); webView.destroy(); super.onDestroy() }
 }
