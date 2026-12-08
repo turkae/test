@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, Navigate, useNavigate } from "react-router-dom";
-import { completeRegistration, isEmailTaken, isUsernameTaken, loginWithIdentifier, quickRegister, requestPasswordReset } from "../../shared/auth/accountService";
+import { completeRegistration, isEmailTaken, isUsernameTaken, loginWithIdentifier, quickRegister, requestPasswordReset, updateProfile } from "../../shared/auth/accountService";
 import { AccountError } from "../../shared/auth/errors";
 import { validateEmail, validateUsername } from "../../shared/domain/validators";
 import { getPlatform, newRecoveryCode, setFlag, setPlatform, setRecovery } from "../ngl/local";
@@ -74,34 +74,46 @@ export function RegisterPage() {
   const [username, setUsername] = useState(""); const [email, setEmail] = useState("");
   const [avatarId, setAvatarId] = useState("a01");
   const [err, setErr] = useState<string | null>(null); const [busy, setBusy] = useState(false);
+  const [created, setCreated] = useState<string | null>(null);
   const uErr = validateUsername(username);
   const eOk = validateEmail(email);
   const uAv = useAvailability(username, !uErr && username !== "" && step === "username", deps ? (v) => isUsernameTaken(deps, v) : null);
   const eAv = useAvailability(email.trim().toLowerCase(), eOk && step === "email", deps ? (v) => isEmailTaken(deps, v) : null);
   if (phase === "unconfigured") return <Unconfigured />;
   // Kayıt sürerken (Auth hesabı oluştu, belgeler henüz yazılmadı) yönlendirme yapılmaz: başarısızlıkta hata bu sayfada görünmelidir.
-  if (!busy && (phase === "ready" || phase === "needsProfile")) return <Navigate to="/app/me" replace />;
+  if (!busy && created === null && (phase === "ready" || phase === "needsProfile")) return <Navigate to="/app/me" replace />;
   const i = STEPS.indexOf(step);
-  const back = () => { setErr(null); if (i === 0) nav("/"); else setStep(STEPS[i - 1]!); };
-  const finish = async (picked: boolean) => {
+  const back = () => { setErr(null); if (created !== null) return; if (i === 0) nav("/"); else setStep(STEPS[i - 1]!); };
+  // Hesap E-POSTA adımında oluşturulur: e-postanın gerçekten boşta olduğunun tek kesin kanıtı Auth'un kendisidir
+  // (e-posta numaralandırma koruması "var mı?" sorgusunu kapatır). Kayıtlıysa bu ekrandan İLERLENMEZ.
+  const createAccount = async () => {
     if (!deps) return;
     setBusy(true); setErr(null);
     try {
       const password = newRecoveryCode();
-      await quickRegister(deps, { username, email, password, avatarId: picked ? avatarId : "a01", locale });
-      setRecovery(password); setPlatform(platform); if (picked) setFlag("avatar");
+      const r = await quickRegister(deps, { username, email, password, avatarId: "a01", locale });
+      setRecovery(password); setPlatform(platform);
       void logEvent(deps, "user", "register", "/app/register", undefined, username.trim());
-      await refresh(); nav("/app/me");
+      setCreated(r.uid); setStep("avatar");
     } catch (x) {
       setErr(errorText(x));
-      if (x instanceof AccountError && ["email-in-use", "invalid-email"].includes(x.code)) setStep("email");
-      else if (x instanceof AccountError && ["username-taken", "username-format", "username-reserved", "username-empty"].includes(x.code)) setStep("username");
+      if (x instanceof AccountError && ["username-taken", "username-format", "username-reserved", "username-empty"].includes(x.code)) setStep("username");
+      else setStep("email");
     } finally { setBusy(false); }
   };
-  const go = (e: FormEvent) => { e.preventDefault(); setErr(null); if (step !== "avatar") setStep(STEPS[i + 1]!); else void finish(true); };
+  // Avatar adımı: hesap hazır; seçilen avatar kaydedilir ve ana ekrana geçilir.
+  const finish = async (picked: boolean) => {
+    if (!deps) return;
+    setBusy(true); setErr(null);
+    try {
+      if (picked && avatarId !== "a01" && created) { await updateProfile(deps, created, { avatarId }); setFlag("avatar"); }
+      await refresh(); nav("/app/me");
+    } catch (x) { setErr(errorText(x)); } finally { setBusy(false); }
+  };
+  const go = (e: FormEvent) => { e.preventDefault(); setErr(null); if (step === "email") void createAccount(); else if (step !== "avatar") setStep(STEPS[i + 1]!); else void finish(true); };
   return (
     <form className="ngl-dark" onSubmit={go} noValidate data-step={step}>
-      <BackBtn onClick={back} />
+      {created !== null ? null : <BackBtn onClick={back} />}
       {step === "avatar" ? <button type="button" className="ngl-skip" disabled={busy} onClick={() => void finish(false)}>{ngl("skip")}</button> : null}
       {step === "platform" ? (
         <>
@@ -137,7 +149,7 @@ export function RegisterPage() {
           <p className="ngl-sub">Şifreni unutursan sıfırlamak için kullanılır. E-postanı doğrulamana gerek yok; mesajların doğrulamasız da gelir.</p>
           {email !== "" && !eOk ? <p className="ngl-err" role="alert">{t("err.invalid-email")}</p> : null}
           {eOk && eAv === "taken" ? <p className="ngl-err" role="alert" data-testid="email-taken">Bu e-posta zaten kayıtlı. Giriş yapmayı dene ya da başka bir e-posta yaz.</p> : null}
-          {eOk && eAv === "free" ? <p className="ngl-ok" data-testid="email-free">✓ E-posta kullanılabilir</p> : null}
+
         </>
       ) : null}
       {step === "avatar" ? (

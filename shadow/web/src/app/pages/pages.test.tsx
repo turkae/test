@@ -29,7 +29,7 @@ const ctx = (over: Partial<AuthState> = {}): AuthState => ({ phase: "signedOut",
 const mount = (ui: React.ReactNode, state: AuthState, path = "/") =>
   render(<AuthContext.Provider value={state}><MemoryRouter initialEntries={[path]}>{ui}</MemoryRouter></AuthContext.Provider>);
 
-beforeEach(() => { Object.values(svc).forEach((f) => f.mockReset()); svc.isUsernameTaken.mockResolvedValue(false); svc.isEmailTaken.mockResolvedValue(false); });
+beforeEach(() => { Object.values(svc).forEach((f) => f.mockReset()); svc.isUsernameTaken.mockResolvedValue(false); svc.isEmailTaken.mockResolvedValue(false); svc.quickRegister.mockResolvedValue({ uid: "u1", verificationSent: false }); });
 
 describe("kayıt sihirbazı (platform → kullanıcı adı → e-posta → avatar)", () => {
   const next = () => fireEvent.click(screen.getByRole("button", { name: /Devam etmek|Hesabı oluştur/ }));
@@ -53,35 +53,35 @@ describe("kayıt sihirbazı (platform → kullanıcı adı → e-posta → avata
     expect(screen.getByRole("button", { name: "Devam etmek" })).toBeDisabled();
     expect(screen.getByRole("alert")).toHaveTextContent("3–20 karakter");
   });
-  it("şifre/onay kutusu yoktur; kullanıcı adı adımından doğrudan avatara geçilir ve servis çağrılmaz", async () => {
-    mount(<RegisterPage />, ctx()); await toAvatar();
+  it("şifre/onay kutusu yoktur; hesap e-posta adımında kurtarma koduyla oluşturulur, sonra avatar seçilir", async () => {
+    mount(<RegisterPage />, ctx()); await toAvatar(); await screen.findAllByRole("radio", { name: /avatar/ });
     expect(screen.queryByLabelText("Şifre")).not.toBeInTheDocument();
     expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
-    expect(svc.quickRegister).not.toHaveBeenCalled();
+    expect(svc.quickRegister).toHaveBeenCalledWith(expect.anything(), { username: "alice", email: "alice@mail.com", password: expect.stringMatching(/^[a-z2-9-]{23}$/), avatarId: "a01", locale: "tr" });
+    expect(screen.queryByRole("button", { name: "Geri" })).toBeNull();     // hesap oluştu: geri dönülmez
   });
-  it("avatar adımında hesap oluşturulur ve doğru veriler servise iletilir", async () => {
-    svc.quickRegister.mockResolvedValue({ uid: "u1", verificationSent: false });
-    mount(<RegisterPage />, ctx()); await toAvatar();
+  it("avatar seçilince profil güncellenir", async () => {
+    svc.updateProfile.mockResolvedValue(undefined);
+    mount(<RegisterPage />, ctx()); await toAvatar(); await screen.findAllByRole("radio", { name: /avatar/ });
     fireEvent.click(screen.getByRole("radio", { name: /avatar a05/ }));
     next();
-    await waitFor(() => expect(svc.quickRegister).toHaveBeenCalledWith(expect.anything(), { username: "alice", email: "alice@mail.com", password: expect.stringMatching(/^[a-z2-9-]{23}$/), avatarId: "a05", locale: "tr" }));
+    await waitFor(() => expect(svc.updateProfile).toHaveBeenCalledWith(expect.anything(), "u1", { avatarId: "a05" }));
   });
-  it("'geç' varsayılan avatarla hesap açar", async () => {
-    svc.quickRegister.mockResolvedValue({ uid: "u1", verificationSent: false });
+  it("'geç' avatarı değiştirmeden bitirir", async () => {
     mount(<RegisterPage />, ctx()); await toAvatar();
-    fireEvent.click(screen.getByRole("button", { name: "geç" }));
-    await waitFor(() => expect(svc.quickRegister).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ avatarId: "a01" })));
+    fireEvent.click(await screen.findByRole("button", { name: "geç" }));
+    expect(svc.updateProfile).not.toHaveBeenCalled();
   });
-  it("e-posta geçersizken devam edilemez; e-posta zaten kayıtlıysa e-posta adımına dönülür", async () => {
+  it("e-posta geçersizken devam edilemez; kayıtlıysa (Auth reddeder) e-posta adımında KALINIR ve avatara geçilmez", async () => {
     mount(<RegisterPage />, ctx()); next();
     fireEvent.change(screen.getByLabelText("Kullanıcı adı"), { target: { value: "alice" } }); await ready(); next();
     fireEvent.change(screen.getByLabelText("E-posta"), { target: { value: "gecersiz" } });
     expect(screen.getByRole("button", { name: "Devam etmek" })).toBeDisabled();
-    fireEvent.change(screen.getByLabelText("E-posta"), { target: { value: "a@b.co" } }); await ready(); next();
     svc.quickRegister.mockRejectedValue(new AccountError("email-in-use"));
-    next();
+    fireEvent.change(screen.getByLabelText("E-posta"), { target: { value: "a@b.co" } }); await ready(); next();
     expect(await screen.findByRole("alert")).toHaveTextContent("Bu e-posta zaten kayıtlı.");
     expect(screen.getByLabelText("E-posta")).toBeInTheDocument();
+    expect(screen.queryByRole("radio", { name: /avatar/ })).toBeNull();
   });
   it("kullanıcı adı alınmışsa yazarken hemen uyarır ve ilerletmez", async () => {
     svc.isUsernameTaken.mockResolvedValue(true);
@@ -100,7 +100,7 @@ describe("kayıt sihirbazı (platform → kullanıcı adı → e-posta → avata
   });
   it("kullanıcı adı çakışması anlaşılır mesajla gösterilir ve kullanıcı adı adımına dönülür", async () => {
     svc.quickRegister.mockRejectedValue(new AccountError("username-taken"));
-    mount(<RegisterPage />, ctx()); await toAvatar(); next();
+    mount(<RegisterPage />, ctx()); await toAvatar();
     expect(await screen.findByRole("alert")).toHaveTextContent("Bu kullanıcı adı alınmış.");
     expect(screen.getByLabelText("Kullanıcı adı")).toBeInTheDocument();
   });

@@ -30,7 +30,7 @@ export function HowToShare({ onClose }: { onClose: () => void }) {
   ];
   return (
     <div className="ngl-modal" role="presentation" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <section className="ngl-opts" role="dialog" aria-modal="true" aria-label={L("Bağlantı nasıl paylaşılır?", "How to share your link?")} data-testid="how-sheet">
+      <section className="ngl-sheetbox" role="dialog" aria-modal="true" aria-label={L("Bağlantı nasıl paylaşılır?", "How to share your link?")} data-testid="how-sheet">
         <button type="button" className="ngl-x" aria-label={t("common.cancel")} onClick={onClose}>✕</button>
         <h2>{L("Bağlantı nasıl paylaşılır?", "How to share your link?")}</h2>
         <ol className="ngl-steps">{steps.map(([h, d], i) => <li key={i}><b>{i + 1}</b><span><strong>{h}</strong><small>{d}</small></span></li>)}</ol>
@@ -63,7 +63,7 @@ export function HomeTop({ tab }: { tab: "share" | "inbox" }) {
       <button type="button" className="ngl-round" aria-expanded={open} aria-label={t("nav.more")} onClick={() => setOpen((v) => !v)}><GearIcon /></button>
       {open ? (
         <div className="ngl-modal" role="presentation" onClick={(e) => { if (e.target === e.currentTarget) setOpen(false); }}>
-          <nav className="ngl-opts" role="dialog" aria-modal="true" aria-label={L("Seçenekler", "Options")} data-testid="options-sheet">
+          <nav className="ngl-sheetbox" role="dialog" aria-modal="true" aria-label={L("Seçenekler", "Options")} data-testid="options-sheet">
             <button type="button" className="ngl-x" aria-label={t("common.cancel")} onClick={() => setOpen(false)}>✕</button>
             <h2>{L("Seçenekler", "Options")}</h2>
             {isAdmin ? (

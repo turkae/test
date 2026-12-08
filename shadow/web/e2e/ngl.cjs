@@ -20,8 +20,8 @@ async function register(page, u, avatarIdx = 0) {
   await page.getByTestId("username-free").waitFor();
   await page.getByRole("button", { name: "Devam etmek" }).click();
   await page.getByLabel("E-posta").fill(u.email);
-  await page.getByTestId("email-free").waitFor();
   await page.getByRole("button", { name: "Devam etmek" }).click();
+  await page.getByRole("radio").nth(avatarIdx).waitFor();
   await page.getByRole("radio").nth(avatarIdx).click();
   await page.getByRole("button", { name: "Hesabı oluştur" }).click();
   await page.waitForURL("**/app/me");
@@ -39,13 +39,14 @@ async function register(page, u, avatarIdx = 0) {
     await pa.getByRole("button", { name: "Devam etmek" }).click();
     await pa.getByLabel("Kullanıcı adı").fill(A.user); await pa.getByTestId("username-free").waitFor();
     await pa.getByRole("button", { name: "Devam etmek" }).click();
-    await pa.getByLabel("E-posta").fill(A.email); await pa.getByTestId("email-free").waitFor();
+    await pa.getByLabel("E-posta").fill(A.email);
     await pa.getByRole("button", { name: "Devam etmek" }).click();
+    await pa.getByRole("radio").first().waitFor();
     assert.equal(await pa.getByRole("radio").count(), 12);
     const box = await pa.getByRole("radio").first().boundingBox(); assert.ok(box.width <= 48);
     await shot(pa, "E1-avatar");
   });
-  await step("A kaydolur (yeni sihirbaz)", async () => { await register(pa, A); await shot(pa, "E2-home"); });
+  await step("A avatar seçip bitirir", async () => { await pa.getByRole("radio").nth(2).click(); await pa.getByRole("button", { name: "Hesabı oluştur" }).click(); await pa.waitForURL("**/app/me"); await shot(pa, "E2-home"); });
   await step("aynı kullanıcı adı yazılırken HEMEN 'alınmış' uyarısı, devam engelli", async () => {
     await pb.goto(BASE + "/app/register");
     await pb.getByRole("button", { name: "Devam etmek" }).click();
@@ -58,9 +59,24 @@ async function register(page, u, avatarIdx = 0) {
     await pb.getByLabel("Kullanıcı adı").fill(B.user); await pb.getByTestId("username-free").waitFor();
     await pb.getByRole("button", { name: "Devam etmek" }).click();
     await pb.getByLabel("E-posta").fill(A.email);
-    await pb.getByTestId("email-taken").waitFor();
+    await pb.getByTestId("email-taken").waitFor({ timeout: 8000 });
     assert.ok(await pb.getByRole("button", { name: "Devam etmek" }).isDisabled());
     await shot(pb, "E4-email-taken");
+  });
+  await step("e-posta kayıtlı (indekste OLMASA bile): Auth reddeder, avatara geçilmez", async () => {
+    // Dizin kaydını sil: canlı kontrol "boşta" sanır; yine de Auth reddetmeli (eski hesap senaryosu).
+    const h = require("node:crypto").createHash("sha256").update(A.email.toLowerCase()).digest("hex");
+    const del = await fetch(`${FS}/email_index/${h}`, { method: "DELETE", headers: { Authorization: "Bearer owner" } }); assert.ok(del.ok);
+    const pc = await mk();
+    await pc.goto(BASE + "/app/register");
+    await pc.getByRole("button", { name: "Devam etmek" }).click();
+    await pc.getByLabel("Kullanıcı adı").fill("zz" + B.user.slice(2)); await pc.getByTestId("username-free").waitFor();
+    await pc.getByRole("button", { name: "Devam etmek" }).click();
+    await pc.getByLabel("E-posta").fill(A.email);
+    await pc.getByRole("button", { name: "Devam etmek" }).click();
+    await pc.getByText("zaten kayıtlı").first().waitFor();
+    assert.equal(await pc.getByRole("radio").count(), 0);
+    await shot(pc, "E4b-email-auth-reject");
   });
   await step("B farklı bilgilerle kaydolur", async () => { await register(pb, B, 3); });
 
@@ -132,6 +148,6 @@ async function register(page, u, avatarIdx = 0) {
   });
 
   await browser.close(); server.kill();
-  console.log(`\nNGL E2E: ${results.length}/11 başarılı`);
-  process.exit(results.length === 11 ? 0 : 1);
+  console.log(`\nNGL E2E: ${results.length}/12 başarılı`);
+  process.exit(results.length === 12 ? 0 : 1);
 })();

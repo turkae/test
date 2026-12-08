@@ -259,9 +259,9 @@ button.ngl-av { cursor: pointer; }
 
 /* ---------- Seçenekler alt sayfası ---------- */
 .ngl-modal { position: fixed; inset: 0; background: rgba(15,17,21,.5); display: flex; align-items: flex-end; justify-content: center; z-index: 70; }
-.ngl-opts { position: relative; background: #f3f2f8; color: #0f1115; border-radius: 28px 28px 0 0; width: min(100%, 520px); max-height: 92vh; overflow-y: auto; padding: 1.2rem 1rem max(1.4rem, env(safe-area-inset-bottom)); display: grid; gap: .8rem; }
-.ngl-opts h2 { margin: 0 0 .2rem; text-align: center; font-size: 1.3rem; font-weight: 900; }
-.ngl-opts .ngl-x { top: 1rem; }
+.ngl-sheetbox { position: relative; background: #f3f2f8; color: #0f1115; border-radius: 28px 28px 0 0; width: min(100%, 520px); max-height: 92vh; overflow-y: auto; padding: 1.2rem 1rem max(1.4rem, env(safe-area-inset-bottom)); display: grid; gap: .8rem; }
+.ngl-sheetbox h2 { margin: 0 0 .2rem; text-align: center; font-size: 1.3rem; font-weight: 900; }
+.ngl-sheetbox .ngl-x { top: 1rem; }
 .ngl-opt-group { background: #fff; border-radius: 20px; overflow: hidden; display: grid; }
 .ngl-opt-row { display: flex; align-items: center; justify-content: space-between; gap: .6rem; padding: 1rem 1.1rem; font: inherit; font-weight: 800; font-size: 1.05rem; color: #0f1115 !important; background: none; border: 0; border-bottom: 1px solid #eef0f4; text-align: left; text-decoration: none; cursor: pointer; width: 100%; }
 .ngl-opt-row:last-child { border-bottom: 0; }
