@@ -30,4 +30,11 @@ class UrlPolicyTest {
         assertFalse(UrlPolicy.isShareableLink(UrlPolicy.OFFLINE_URL, base))
         assertFalse(UrlPolicy.isShareableLink("https://shadow-dfb6f.web.app/" + "a".repeat(400), base))
     }
+
+    @Test fun adminSitesiKardesAnaMakineUygulamaIcindeAcilir() {
+        assertTrue(UrlPolicy.isInternal("https://shadow-admin-dfb6f.web.app/live", base))
+        assertFalse(UrlPolicy.isInternal("https://shadow-admin-baska.web.app/", base))
+        assertFalse(UrlPolicy.isInternal("http://shadow-admin-dfb6f.web.app/", base))
+        assertFalse(UrlPolicy.isInternal("https://shadow-admin-dfb6f.web.app.evil.example/", base))
+    }
 }

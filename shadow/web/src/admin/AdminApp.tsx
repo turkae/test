@@ -18,6 +18,13 @@ import { AdminContext, errText, Field, Notice, useReauthGuard } from "./ui";
  */
 type Phase = { s: "loading" } | { s: "out"; denied?: boolean } | { s: "ready"; uid: string };
 
+/** Kullanıcı uygulaması adresi: VITE_PUBLIC_BASE_URL ya da admin adresinden türetilir (shadow-admin-<id> → shadow-<id>). */
+export function userAppUrl(): string {
+  const env = (import.meta.env["VITE_PUBLIC_BASE_URL"] as string | undefined)?.trim();
+  if (env) return `${env.replace(/\/$/, "")}/app/me`;
+  return `${window.location.origin.replace("shadow-admin-", "shadow-")}/app/me`;
+}
+
 export function AdminApp({ depsOverride }: { depsOverride?: AdminDeps }) {
   const configured = depsOverride !== undefined || isFirebaseConfigured();
   const deps = useMemo<AdminDeps | null>(() => depsOverride ?? (configured ? { auth: getFirebaseAuth(), db: getDb() } : null), [depsOverride, configured]);
@@ -63,6 +70,7 @@ export function AdminApp({ depsOverride }: { depsOverride?: AdminDeps }) {
           <strong className="hud-title"><span className="cmd-dot" aria-hidden="true" /> SHADOW <i>//</i> SUPER ADMIN</strong>
           <button type="button" className="hud-btn ghost adm-kbd" aria-label="Komut paleti" onClick={() => setPalette(true)}>🔎 Ara / Git <kbd>Ctrl K</kbd></button>
           <Clock />
+          <a className="hud-btn ghost adm-back" href={userAppUrl()} data-testid="back-to-app">← Uygulama</a>
           <button className="hud-btn ghost" onClick={() => void adminLogout(deps)}>Çıkış</button>
         </header>
         <nav className={`adm-nav ${navOpen ? "open" : ""}`} aria-label="Yönetim modülleri">

@@ -46,7 +46,7 @@ kural mutasyon testi ([MUTATION_TESTS.md](MUTATION_TESTS.md)).
 | 10 | **Gerçek ödeme/abonelik** | Doğrulama sunucu ister | `billing` kaynağı kurallarca reddedilir; ödeme geldiğinde sunucu tarafı gerekir |
 | 11 | **Arka plan push** | Gönderici sunucu ister | Aşama 1 kararı: yalnızca uygulama içi bildirim |
 | 12 | **Admin 2 adımlı doğrulama (MFA)** | Firebase Auth MFA, Identity Platform (Blaze) ister | **Admin girişini Google sağlayıcısıyla yapın ve Google hesabında 2 adımlı doğrulama açın.** Admin hesabı ele geçirilirse tüm admin yetkisi ele geçer |
-| 13 | **Kullanıcı adı tahmini** | `usernames` tekil `get`'e açıktır (profil bağlantısı çözümü için); sıralı deneme mümkün | Liste yasak. App Check + Aşama 3'te istemci gecikmesi. Tam çözüm sunucu hız sınırı |
+| 13 | **Kullanıcı adı / e-posta tahmini** | `usernames` ve `email_index` tekil `get`'e GİRİŞSİZ açıktır (profil bağlantısı çözümü ve kayıtta canlı "alınmış mı" kontrolü için); sıralı deneme mümkün. `email_index` belge kimliği SHA-256(e-posta)'tır, düz e-posta saklanmaz; yine de bilinen bir e-postanın kayıtlı olup olmadığı öğrenilebilir (Firebase Auth'ın kendi e-posta numaralandırma korumasıyla aynı sınıf risk) | Liste yasak. App Check + Aşama 3'te istemci gecikmesi. Tam çözüm sunucu hız sınırı |
 | 14 | **Kural maliyeti** | `get/exists` çağrıları **okuma kotasından** sayılır. Mesaj gönderme birkaç kural okuması (tahmini ≈5–7; ölçülmedi) ekler; günlük 50K okuma sınırında pratik tavan düşer | Aşama 10'da kota ölçümü; yoğun yollarda kural okumaları azaltılabilir |
 | 15 | **Yarış durumları** | Durum (`active`) kontrolü yazma anındadır; askıya alma ile eşzamanlı bir işlem çok kısa süre geçebilir | Kabul edilen sınır |
 
