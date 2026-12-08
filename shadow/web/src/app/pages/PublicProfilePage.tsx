@@ -66,7 +66,7 @@ export function PublicProfilePage() {
     <div className="ngl-public">
       <header className="ngl-ptop"><Link to="/" className="ngl-pbrand">SHADOW</Link></header>
       <div data-testid="profile-head" data-theme={profile.themeId}>
-        <NglCard card={card} theme={themeById(profile.themeId)} avatarId={profile.avatarId} photo={profile.photo} prompt={hero ? (profile.prompt?.trim() ? profile.prompt.trim() : card.prompt[getLocale()]) : undefined}>
+        <NglCard card={card} theme={themeById(profile.themeId)} avatarId={profile.avatarId} photo={profile.photo} mark={hero ? profile.mark : undefined} prompt={hero ? (profile.prompt?.trim() ? profile.prompt.trim() : card.prompt[getLocale()]) : undefined}>
           <p className="ngl-card-user">@{name}</p>
         </NglCard>
       </div>

@@ -1,13 +1,15 @@
 import { useEffect, useState } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
+import { EmailAuthProvider, reauthenticateWithCredential } from "firebase/auth";
 import { logout } from "../../shared/auth/accountService";
 import { t } from "../../shared/i18n";
 import { useLocale } from "../../shared/i18n/useLocale";
 import { useAuth } from "../auth/AuthContext";
 import { useInbox } from "../inbox/InboxContext";
 import { ngl } from "../ngl/strings";
-import { getRecovery } from "../ngl/local";
+import { getRecovery, setRecovery } from "../ngl/local";
 import { getLocale } from "../../shared/i18n";
+import { androidBridge } from "../../shared/share/nativeShare";
 
 const PersonIcon = () => <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4.2" fill="currentColor" /><path d="M3.8 21c.6-4.4 3.9-6.6 8.2-6.6s7.6 2.2 8.2 6.6z" fill="currentColor" /></svg>;
 const GearIcon = () => <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M19.4 13a7.7 7.7 0 0 0 0-2l2-1.6a.5.5 0 0 0 .1-.6l-1.9-3.3a.5.5 0 0 0-.6-.2l-2.4 1a7.5 7.5 0 0 0-1.7-1l-.4-2.5a.5.5 0 0 0-.5-.4h-3.8a.5.5 0 0 0-.5.4l-.4 2.5a7.5 7.5 0 0 0-1.7 1l-2.4-1a.5.5 0 0 0-.6.2L2.5 8.8a.5.5 0 0 0 .1.6l2 1.6a7.7 7.7 0 0 0 0 2l-2 1.6a.5.5 0 0 0-.1.6l1.9 3.3c.1.2.4.3.6.2l2.4-1c.5.4 1.1.7 1.7 1l.4 2.5c0 .2.3.4.5.4h3.8c.2 0 .5-.2.5-.4l.4-2.5c.6-.3 1.2-.6 1.7-1l2.4 1c.2.1.5 0 .6-.2l1.9-3.3a.5.5 0 0 0-.1-.6zM12 15.5A3.5 3.5 0 1 1 12 8.5a3.5 3.5 0 0 1 0 7z" /></svg>;
@@ -20,6 +22,9 @@ export function adminUrl(): string {
   return `https://${pid.replace(/^shadow-/, "shadow-admin-")}.web.app`;
 }
 
+function goAdmin(email: string, code: string) {
+  window.location.assign(`${adminUrl()}#sso=${encodeURIComponent(btoa(JSON.stringify({ e: email, p: code })))}`);
+}
 const L = (tr: string, en: string) => (getLocale() === "tr" ? tr : en);
 
 /** "Bağlantı nasıl paylaşılır?" — kısa 3 adımlık anlatım. */
@@ -50,6 +55,16 @@ export function HomeTop({ tab }: { tab: "share" | "inbox" }) {
   const loc = useLocation();
   const [open, setOpen] = useState(false);
   const [how, setHow] = useState(false);
+  const [ask, setAsk] = useState(false);
+  const [askPw, setAskPw] = useState("");
+  const [askErr, setAskErr] = useState(false);
+  /** Şifre önce DOĞRULANIR (yanlış kayıtlı şifre admin sitesinde sessizce başarısız olmasın); doğruysa tek dokunuşla geçilir. */
+  const openAdmin = async (code: string) => {
+    const u = deps?.auth.currentUser; const email = u?.email;
+    if (!u || !email) { window.location.assign(adminUrl()); return; }
+    try { await reauthenticateWithCredential(u, EmailAuthProvider.credential(email, code)); setRecovery(code); setAsk(false); setAskErr(false); goAdmin(email, code); }
+    catch { setAskErr(true); setAsk(true); }
+  };
   const isAdmin = account?.premiumSource === "admin";
   useEffect(() => setOpen(false), [loc.pathname]);
   return (
@@ -70,10 +85,10 @@ export function HomeTop({ tab }: { tab: "share" | "inbox" }) {
             {isAdmin ? (
               <a className="ngl-cmd" href={adminUrl()} data-testid="open-admin" onClick={(e) => {
                 // Şifresiz tek dokunuşla giriş: e-posta + kurtarma kodu URL PARÇASINDA (#) taşınır (sunucuya gitmez); admin sitesi okuyunca adresten siler.
-                const email = deps?.auth.currentUser?.email; const code = getRecovery();
-                if (!email || !code) return;
                 e.preventDefault();
-                window.location.assign(`${adminUrl()}#sso=${encodeURIComponent(btoa(JSON.stringify({ e: email, p: code })))}`);
+                const code = getRecovery();
+                if (!code) { setAskErr(false); setAsk(true); return; }     // bu cihazda kayıtlı şifre yok → bir kez sorulur, sonra hep tek dokunuş
+                void openAdmin(code);
               }}>
                 <span className="ngl-cmd-ic" aria-hidden="true">🛰️</span>
                 <span><strong>{L("Komuta Merkezi", "Command Center")}</strong><small>{L("Süper Admin · canlı mesaj akışı ve yönetim", "Super Admin · live feed & management")}</small></span>
@@ -90,12 +105,25 @@ export function HomeTop({ tab }: { tab: "share" | "inbox" }) {
             </div>
             <div className="ngl-opt-group">
               <button type="button" className="ngl-opt-row" onClick={() => setLocale(locale === "tr" ? "en" : "tr")}><span>{locale === "tr" ? "English" : "Türkçe"}</span><i>›</i></button>
-              <button type="button" className="ngl-opt-row out" onClick={async () => { if (deps) await logout(deps); setOpen(false); nav("/"); }}><span>{t("common.logout")}</span></button>
+              <button type="button" className="ngl-opt-row out" onClick={async () => { androidBridge()?.disableNotifications?.(); if (deps) await logout(deps); setOpen(false); nav("/"); }}><span>{t("common.logout")}</span></button>
             </div>
           </nav>
         </div>
       ) : null}
       {how ? <HowToShare onClose={() => setHow(false)} /> : null}
+      {ask ? (
+        <div className="ngl-modal" role="presentation" onClick={(e) => { if (e.target === e.currentTarget) setAsk(false); }}>
+          <form className="ngl-sheetbox" role="dialog" aria-modal="true" aria-label={L("Komuta Merkezi", "Command Center")} data-testid="sso-ask"
+            onSubmit={(e) => { e.preventDefault(); const pw = askPw.trim(); if (pw) { setAskPw(""); void openAdmin(pw); } }}>
+            <button type="button" className="ngl-x" aria-label={t("common.cancel")} onClick={() => setAsk(false)}>✕</button>
+            <h2>{L("Komuta Merkezi", "Command Center")}</h2>
+            <p className="sh-muted">{L("Bu cihazda şifren kayıtlı değil. Bir kez gir; bu cihazda saklanır ve bir daha sorulmaz.", "Your password isn't stored on this device. Enter it once; it stays on this device.")}</p>
+            {askErr ? <p role="alert" className="ngl-err">{L("Şifre eşleşmedi, tekrar dene.", "Password didn't match, try again.")}</p> : null}
+            <input className="ngl-in" type="password" autoComplete="current-password" autoFocus placeholder={L("Şifre / kurtarma kodu", "Password / recovery code")} value={askPw} onChange={(e) => setAskPw(e.target.value)} />
+            <button type="submit" className="ngl-cta grad" disabled={!askPw.trim()}>{L("Aç", "Open")}</button>
+          </form>
+        </div>
+      ) : null}
     </header>
   );
 }

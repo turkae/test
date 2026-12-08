@@ -46,15 +46,22 @@ export function AdminApp({ depsOverride }: { depsOverride?: AdminDeps }) {
     window.addEventListener("keydown", onKey); return () => window.removeEventListener("keydown", onKey);
   }, [ready]);
   const deniedRef = useRef(false);
+  // SSO: bağlantıda #sso varsa giriş formu gösterilmeden önce otomatik giriş denenir.
+  const ssoRef = useRef<{ e: string; p: string } | null>(null);
+  if (ssoRef.current === null && typeof window !== "undefined") {
+    const m = /^#sso=(.+)$/.exec(window.location.hash);
+    try { const c = m ? (JSON.parse(atob(decodeURIComponent(m[1]!))) as { e?: unknown; p?: unknown }) : null; ssoRef.current = c && typeof c.e === "string" && typeof c.p === "string" ? { e: c.e, p: c.p } : { e: "", p: "" }; } catch { ssoRef.current = { e: "", p: "" }; }
+  }
+  const [sso, setSso] = useState<{ state: "idle" | "busy" | "failed"; email: string }>(() => ({ state: ssoRef.current?.e ? "busy" : "idle", email: ssoRef.current?.e ?? "" }));
   // Kullanıcı uygulamasından "Komuta Merkezi" ile gelindiyse (#sso=...) otomatik giriş yapılır; bilgi adres çubuğundan hemen silinir.
   useEffect(() => {
     if (!deps) return;
-    const m = /^#sso=(.+)$/.exec(window.location.hash); if (!m) return;
+    if (!/^#sso=/.test(window.location.hash)) return;
     window.history.replaceState(null, "", window.location.pathname + window.location.search);
-    try {
-      const c = JSON.parse(atob(decodeURIComponent(m[1]!))) as { e?: unknown; p?: unknown };
-      if (typeof c.e === "string" && typeof c.p === "string") void adminLogin(deps, c.e, c.p).catch(() => undefined);
-    } catch { /* bozuk bağlantı: normal giriş formu görünür */ }
+    const c = ssoRef.current; if (!c?.e) return;
+    // Zaten bu hesapla oturum açıksa yeniden girişe gerek yok.
+    if (deps.auth.currentUser?.email?.toLowerCase() === c.e.toLowerCase()) { setSso((s) => ({ ...s, state: "idle" })); return; }
+    adminLogin(deps, c.e, c.p).then(() => setSso((s) => ({ ...s, state: "idle" }))).catch(() => setSso((s) => ({ ...s, state: "failed" })));
   }, [deps]);
 
   useEffect(() => {
@@ -73,7 +80,8 @@ export function AdminApp({ depsOverride }: { depsOverride?: AdminDeps }) {
 
   if (!deps) return <Gate>{t("admin.denied.notConfigured")}</Gate>;
   if (phase.s === "loading") return <div className="adm-gate"><p className="hud-muted" role="status">Yükleniyor…</p></div>;
-  if (phase.s === "out") return <Login deps={deps} denied={phase.denied === true} />;
+  if (phase.s === "out" && sso.state === "busy") return <div className="adm-gate"><p className="hud-muted" role="status">Komuta Merkezi açılıyor…</p></div>;
+  if (phase.s === "out") return <Login deps={deps} denied={phase.denied === true} presetEmail={sso.email} ssoFailed={sso.state === "failed"} />;
 
   return (
     <AdminContext.Provider value={{ deps, uid: phase.uid, guard }}>
@@ -124,9 +132,9 @@ function Gate({ children }: { children: React.ReactNode }) {
   );
 }
 
-function Login({ deps, denied }: { deps: AdminDeps; denied: boolean }) {
-  const [email, setEmail] = useState(""); const [pw, setPw] = useState("");
-  const [err, setErr] = useState<string | null>(denied ? "Bu hesap yönetici listesinde değil. Oturum kapatıldı." : null);
+function Login({ deps, denied, presetEmail = "", ssoFailed = false }: { deps: AdminDeps; denied: boolean; presetEmail?: string; ssoFailed?: boolean }) {
+  const [email, setEmail] = useState(presetEmail); const [pw, setPw] = useState("");
+  const [err, setErr] = useState<string | null>(denied ? "Bu hesap yönetici listesinde değil. Oturum kapatıldı." : ssoFailed ? "Otomatik giriş olmadı: bu cihazdaki kayıtlı şifre eşleşmedi. Şifreni bir kez yaz; uygulamada da Komuta Merkezi’ne bir sonraki dokunuşta şifre sorulur." : null);
   const [busy, setBusy] = useState(false);
   const submit = async (e: FormEvent) => {
     e.preventDefault(); setBusy(true); setErr(null);

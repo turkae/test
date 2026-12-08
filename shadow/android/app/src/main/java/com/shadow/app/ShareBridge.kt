@@ -116,6 +116,36 @@ class ShareBridge(private val activity: Activity, private val webView: WebView, 
         }
     }
 
+    /** Sesli yerel bildirim (uygulama arka plandayken web arayüzü çağırır). */
+    @JavascriptInterface
+    fun notify(title: String?, body: String?) {
+        if (!trusted()) return
+        Notifier.show(activity.applicationContext, clean(title, 60).ifBlank { "SHADOW" }, clean(body, 160))
+    }
+
+    /** Arka plan mesaj denetimini açar. Girdiler biçim denetiminden geçer; bildirim izni (Android 13+) istenir. */
+    @JavascriptInterface
+    fun enableNotifications(uid: String?, apiKey: String?, projectId: String?, refreshToken: String?) {
+        if (!trusted()) return
+        if (uid == null || apiKey == null || projectId == null || refreshToken == null) return
+        if (!Regex("^[A-Za-z0-9]{10,40}$").matches(uid) || !Regex("^[A-Za-z0-9_-]{20,60}$").matches(apiKey) ||
+            !Regex("^[a-z0-9-]{4,40}$").matches(projectId) || refreshToken.length > 1500 || !Regex("^[A-Za-z0-9_.-]+$").matches(refreshToken)) return
+        val app = activity.applicationContext
+        MessagePoller.save(app, uid, apiKey, projectId, refreshToken)
+        MessageWorker.schedule(app)
+        ui { (activity as? MainActivity)?.askNotificationPermission() }
+    }
+
+    @JavascriptInterface
+    fun disableNotifications() {
+        if (!trusted()) return
+        val app = activity.applicationContext
+        MessagePoller.clear(app); MessageWorker.cancel(app)
+    }
+
+    @JavascriptInterface
+    fun notificationsAllowed(): Boolean = Notifier.allowed(activity.applicationContext)
+
     @JavascriptInterface
     fun copy(text: String?) {
         if (!trusted()) return

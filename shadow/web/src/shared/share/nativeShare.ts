@@ -15,6 +15,13 @@ export interface ShadowAndroidBridge {
   copy(text: string): void;
   /** Instagram Hikâye düzenleyicisini DOĞRUDAN açar: kart çıkartma (PNG base64), iki renkli arka plan; bağlantı panoya kopyalanır. */
   shareStoryToInstagram?(base64Png: string, url: string, topColor: string, bottomColor: string): void;
+  /** Yerel bildirim (sesli). Yalnızca uygulama arka plandayken kullanılır. */
+  notify?(title: string, body: string): void;
+  /** Arka plan mesaj denetimini açar (WorkManager; ~15 dk) ve bildirim izni ister. */
+  enableNotifications?(uid: string, apiKey: string, projectId: string, refreshToken: string): void;
+  disableNotifications?(): void;
+  /** Sistem bildirim izni açık mı? */
+  notificationsAllowed?(): boolean;
 }
 declare global { interface Window { ShadowAndroid?: ShadowAndroidBridge } }
 

@@ -28,7 +28,7 @@ function IgSteps(): Array<{ title: ReactNode; shot: ReactNode }> {
  * NGL tarzı "Bağlantıyı hikâyene nasıl eklersin?" penceresi.
  * Instagram: 4 adım + son adımda "Instagram'da paylaş!". WhatsApp/Snapchat/X: tek adımlı kısa anlatım.
  */
-export function ShareGuide({ platform, onClose, onGo }: { platform: Platform; onClose: () => void; onGo: () => void | Promise<void> }) {
+export function ShareGuide({ platform, onClose, onGo, onPlatform }: { platform: Platform; onClose: () => void; onGo: () => void | Promise<void>; onPlatform?: (p: Platform) => void }) {
   const [step, setStep] = useState(0);
   const [busy, setBusy] = useState(false);
   const steps = platform === "instagram" ? IgSteps() : null;
@@ -45,6 +45,7 @@ export function ShareGuide({ platform, onClose, onGo }: { platform: Platform; on
       <section className="sg-box" role="dialog" aria-modal="true" aria-label={L("Bağlantıyı hikâyene nasıl eklersin?", "How to add the link to your story?")} data-testid="share-guide">
         <button type="button" className="ngl-x" aria-label={L("Kapat", "Close")} onClick={onClose}>✕</button>
         <h2>{L("Bağlantıyı hikâyene nasıl eklersin?", "How do you add the link to your story?")}</h2>
+        {onPlatform ? <PlatformPill value={platform} onChange={(p) => { setStep(0); onPlatform(p); }} className="sg-pf" /> : null}
         {steps ? (
           <>
             <ol className="sg-dots" aria-label={L("Adımlar", "Steps")}>{steps.map((_, i) => <li key={i}><button type="button" className={i === step ? "on" : ""} aria-current={i === step ? "step" : undefined} onClick={() => setStep(i)}>{i + 1}</button></li>)}</ol>

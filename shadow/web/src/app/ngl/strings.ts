@@ -29,7 +29,7 @@ const D = {
   cardStyle: { tr: "Kart tasarımı", en: "Card style" },
   reset: { tr: "Sıfırla", en: "Reset" },
   notifyTitle: { tr: "Bildirimleri aç", en: "Turn on notifications" },
-  notifySub: { tr: "Yeni mesaj aldığında bildirim al", en: "Get notified when a new message arrives" },
+  notifySub: { tr: "Yeni mesaj gelince sesli bildirim al", en: "Get a sound alert when a new message arrives" },
   notifyNote: { tr: "Bildirimler yalnızca SHADOW açıkken (arka sekmede de) çalışır.", en: "Notifications work only while SHADOW is open (also in a background tab)." },
   notifyDenied: { tr: "Tarayıcı bildirim iznini reddetti.", en: "The browser denied notification permission." },
   emptyTitle: { tr: "Gelen kutun boş", en: "Your inbox is empty" },

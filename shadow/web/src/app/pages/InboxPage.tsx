@@ -2,6 +2,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { HomeTop } from "../components/HomeTop";
 import { getHiddenWords, getLinkFilter, getNotify, isFiltered, setNotify } from "../ngl/local";
 import { ngl } from "../ngl/strings";
+import { playPing } from "../ngl/ping";
+import { androidBridge } from "../../shared/share/nativeShare";
+import { pushCfg } from "../ngl/pushCfg";
 import { ago } from "../ngl/time";
 import { useInbox } from "../inbox/InboxContext";
 import { Link, Navigate, useSearchParams } from "react-router-dom";
@@ -148,13 +151,23 @@ const EnvHeart = () => (
 
 /** Bildirim anahtarı: yalnızca tarayıcı bildirim izni verilirse açılır (SHADOW açıkken yeni mesajda bildirim). */
 function NotifyRow() {
-  const supported = typeof Notification !== "undefined" && !/ShadowAndroid/i.test(navigator.userAgent);
-  const [on, setOn] = useState(getNotify() && supported && Notification.permission === "granted");
-  const [blocked, setBlocked] = useState(supported && Notification.permission === "denied");
-  // Desteklenmeyen ortamda (uygulama içi WebView) ya da izin kalıcı reddedilmişse kart hiç gösterilmez: kullanıcıya hata yazılmaz.
+  const { account, deps } = useAuth();
+  const br = androidBridge();
+  const native = !!br?.enableNotifications;
+  const supported = native || (typeof Notification !== "undefined" && !/ShadowAndroid/i.test(navigator.userAgent));
+  const [on, setOn] = useState(getNotify() && (native || (supported && Notification.permission === "granted")));
+  const [blocked, setBlocked] = useState(!native && supported && Notification.permission === "denied");
+  // Desteklenmeyen ortamda ya da izin kalıcı reddedilmişse kart hiç gösterilmez: kullanıcıya hata yazılmaz.
   if (!supported || blocked) return null;
   const toggle = async () => {
-    if (on) { setNotify(false); setOn(false); return; }
+    if (on) { setNotify(false); setOn(false); if (native) br!.disableNotifications?.(); return; }
+    if (native) {
+      const cfg = pushCfg(); const u = deps?.auth.currentUser;
+      if (!cfg || !u || !account) return;
+      br!.enableNotifications!(account.uid, cfg.apiKey, cfg.projectId, u.refreshToken);
+      setNotify(true); setOn(true); playPing();
+      return;
+    }
     const perm = Notification.permission === "granted" ? "granted" : await Notification.requestPermission();
     if (perm === "granted") { setNotify(true); setOn(true); } else if (perm === "denied") setBlocked(true);
   };

@@ -44,6 +44,12 @@ class MainActivity : ComponentActivity() {
         filePathCallback?.onReceiveValue(uris)
         filePathCallback = null
     }
+    private val notifPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { /* sonuç: web arayüzü notificationsAllowed() ile okur */ }
+    /** Android 13+: bildirim izni yoksa sistem iznini ister (reddedilmişse sistem tekrar sormaz). */
+    fun askNotificationPermission() {
+        if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED)
+            notifPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+    }
     private val baseUrl = BuildConfig.BASE_URL
 
     /** Geçerli sayfa adresi (UI iş parçacığında güncellenir; JavaBridge iş parçacığı güvenle okuyabilir). */

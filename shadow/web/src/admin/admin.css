@@ -417,3 +417,52 @@ button, a { -webkit-tap-highlight-color: rgba(91,61,245,.18); }
 .hud-btn:active:not(:disabled), .u-card:active, .m-card:active, .hud-chip:active, .cmd-row:active, .cc-kpi:active, .cc-mod:active, .adm-tabs a:active, .adm-nav a:active { transform: scale(.97); transition: transform .08s; }
 .cmd-list .feed-item.sel { outline: 2px solid var(--hud-cyan); border-radius: 12px; }
 @media (prefers-reduced-motion: reduce) { .u-sheet { animation: none; } }
+
+/* ======================= Premium cila (v3): açık tema, masaüstü + mobil ======================= */
+body:has(.adm-light) { background: radial-gradient(1100px 480px at 8% -12%, #e9e4ff 0, transparent 62%), radial-gradient(900px 420px at 100% 0, #ffe9f3 0, transparent 55%), #f5f6fb; background-attachment: fixed; }
+.adm-light { --pr1: #5b3df5; --pr2: #ee1d8f; --pr-grad: linear-gradient(135deg, #5b3df5, #b43dd8 55%, #ee1d8f); }
+.adm-light .adm-top { background: rgba(255,255,255,.82); backdrop-filter: saturate(1.4) blur(14px); border-bottom: 1px solid rgba(91,61,245,.10); box-shadow: 0 6px 24px rgba(40,30,120,.06); }
+.adm-light .adm-top .hud-title { font-family: inherit; letter-spacing: .01em; font-weight: 800; font-size: 1.05rem; gap: .6rem; }
+.adm-light .adm-top .hud-title i { color: #8a90a6; font-weight: 600; }
+.adm-light .cmd-dot { width: 30px; height: 30px; border-radius: 10px; background: var(--pr-grad); box-shadow: 0 6px 16px rgba(91,61,245,.35); display: inline-grid; place-items: center; position: relative; flex: none; animation: none; opacity: 1; }
+.adm-light .cmd-dot::after { content: "S"; color: #fff; font: 900 .95rem/1 inherit; font-family: inherit; }
+.adm-light .adm-back { background: var(--pr-grad); color: #fff; border: 0; border-radius: 999px; padding: .5rem 1rem; font-weight: 700; box-shadow: 0 6px 16px rgba(91,61,245,.28); display: inline-flex; align-items: center; gap: .35rem; }
+.adm-light .adm-back:hover:not(:disabled) { background: var(--pr-grad); filter: brightness(1.07); box-shadow: 0 8px 20px rgba(91,61,245,.38); }
+.adm-light .adm-top .hud-btn { border-radius: 999px; }
+.adm-light .adm-kbd { background: #f1f2fa; border-color: transparent; color: #4a5268; min-width: 15rem; justify-content: flex-start; }
+.adm-light .adm-nav { background: rgba(255,255,255,.7); backdrop-filter: blur(10px); border-right: 1px solid rgba(91,61,245,.08); }
+.adm-light .adm-nav a { border-radius: 14px; color: #4a5268; transition: background .18s, color .18s, transform .12s, box-shadow .18s; }
+.adm-light .adm-nav a:hover { background: #f1efff; color: #3a2bc4; transform: none; }
+.adm-light .adm-nav a.active { background: var(--pr-grad); color: #fff; box-shadow: 0 8px 20px rgba(91,61,245,.30); }
+.adm-light .adm-nav a.active .adm-ic { filter: brightness(0) invert(1); }
+.adm-light .hud-panel { border: 1px solid rgba(91,61,245,.08); border-radius: 22px; box-shadow: 0 10px 34px rgba(40,30,120,.07); }
+.adm-light .hud-panel-head { padding: 1rem 1.2rem; }
+.adm-light .hud-panel-head h2, .adm-light .hud-panel h2 { font-family: inherit; text-transform: none; letter-spacing: -.01em; font-size: 1.25rem; font-weight: 800; color: #151a2e; }
+.adm-light .hud-stat { background: #fff; border: 1px solid #eceefa; border-radius: 18px; box-shadow: 0 4px 14px rgba(40,30,120,.05); position: relative; overflow: hidden; transition: transform .15s, box-shadow .15s; }
+.adm-light .hud-stat::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--pr-grad); }
+.adm-light .hud-stat:hover { transform: translateY(-2px); box-shadow: 0 12px 26px rgba(40,30,120,.11); }
+.adm-light .hud-stat strong { font-size: 2rem; font-weight: 800; letter-spacing: -.02em; }
+.adm-light .cc-kpi { border-radius: 18px; background: #fff; }
+.adm-light .cc-kpi:hover, .adm-light .cc-kpi:focus-visible { border-color: #cfc5ff; box-shadow: 0 14px 30px rgba(91,61,245,.16); }
+.adm-light .adm-tabs a { border-radius: 999px; background: #fff; border: 1px solid #e6e8f3; color: #4a5268; font-weight: 700; transition: all .18s; }
+.adm-light .adm-tabs a.active, .adm-light .adm-tabs a[aria-current="page"] { background: var(--pr-grad); color: #fff; border-color: transparent; box-shadow: 0 6px 16px rgba(91,61,245,.28); }
+.adm-light .hud-chip.on, .adm-light .hud-chip[aria-pressed="true"] { background: var(--pr-grad); color: #fff; border-color: transparent; }
+.adm-light .u-card, .adm-light .m-card { border-radius: 18px; border: 1px solid #eceefa; background: #fff; box-shadow: 0 4px 14px rgba(40,30,120,.05); transition: transform .15s, box-shadow .15s, border-color .15s; }
+.adm-light .u-card:hover, .adm-light .m-card:hover { transform: translateY(-2px); box-shadow: 0 14px 30px rgba(40,30,120,.12); border-color: #d9d2ff; }
+.adm-light .hud-btn { border-radius: 12px; }
+.adm-light .hud-btn:not(.ghost):not(.danger):not(.adm-back):not(.on) { background: #f4f1ff; border-color: #ddd5ff; }
+.adm-light .hud-field input, .adm-light .hud-field select, .adm-light .hud-field textarea { border-radius: 12px; border-color: #d9deec; }
+.adm-light .hud-field input:focus, .adm-light .hud-field select:focus, .adm-light .hud-field textarea:focus { border-color: #7b63ff; box-shadow: 0 0 0 4px rgba(91,61,245,.14); outline: 0; }
+.adm-light .adm-gate-card, .adm-gate .hud-panel { border-radius: 24px; }
+@media (max-width: 760px) {
+  .adm-light .adm-top { padding: .45rem .6rem; }
+  .adm-light .adm-top .hud-title i { display: none; }
+  .adm-light .adm-back span { display: inline; }
+  .adm-light .adm-top .hud-btn { padding: .42rem .7rem; font-size: .85rem; }
+  .adm-light .adm-kbd { min-width: 0; font-size: 1rem; padding: .42rem .7rem; } .adm-light .adm-kbd::before { content: none; } .adm-light .adm-kbd span, .adm-light .adm-kbd kbd { display: none; }
+  .adm-light .adm-nav { left: .5rem; right: .5rem; bottom: calc(.5rem + env(safe-area-inset-bottom)); border: 1px solid rgba(91,61,245,.12); border-radius: 22px; background: rgba(255,255,255,.92); backdrop-filter: blur(16px); box-shadow: 0 14px 40px rgba(40,30,120,.22); padding: .35rem; }
+  .adm-light .adm-nav a { border-radius: 16px; }
+  .adm-light .adm-nav a.active { box-shadow: 0 6px 14px rgba(91,61,245,.35); }
+  .adm-light .adm-main { padding-bottom: 6.2rem; }
+}
+@media (max-width: 480px) { .adm-light .adm-top .hud-title { flex: 0 0 auto; font-size: 0; gap: 0; } .adm-light .adm-top .hud-title .cmd-dot { font-size: 1rem; } .adm-light .adm-spacer { flex: 1; } }

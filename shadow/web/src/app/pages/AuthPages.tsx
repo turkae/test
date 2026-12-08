@@ -28,7 +28,7 @@ export function LoginPage() {
   const submit = async (e: FormEvent) => {
     e.preventDefault(); if (!deps) return;
     setBusy(true); setErr(null);
-    try { await loginWithIdentifier(deps, id, password); void logEvent(deps, "user", "login", "/app/login"); await refresh(); nav("/app/me"); } catch (x) { setErr(errorText(x)); } finally { setBusy(false); }
+    try { await loginWithIdentifier(deps, id, password); setRecovery(password); void logEvent(deps, "user", "login", "/app/login"); await refresh(); nav("/app/me"); } catch (x) { setErr(errorText(x)); } finally { setBusy(false); }
   };
   return (
     <form className="ngl-dark ngl-auth" onSubmit={submit} noValidate>

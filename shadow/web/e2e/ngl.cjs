@@ -83,8 +83,10 @@ async function register(page, u, avatarIdx = 0) {
   await step("Paylaş!: platform hapı + 4 adımlı Instagram rehberi + son adımda paylaş düğmesi", async () => {
     await pa.goto(pa.url().replace(/\/app\/.*/, "/app/me")); await pa.waitForTimeout(800);
     await shot(pa, "E4c-share-home");
+    assert.equal(await pa.locator(".ngl-pf").count(), 0, "platform seçici Paylaş'tan önce görünmemeli");
     await pa.getByTestId("share-btn").click();
     await pa.getByTestId("share-guide").waitFor(); await shot(pa, "E4d-guide1");
+    assert.equal(await pa.locator(".sg-box .ngl-pf").count(), 1, "platform seçici rehberin içinde olmalı");
     for (let i = 0; i < 3; i++) { await pa.getByTestId("guide-next").click(); if (i === 1) await shot(pa, "E4e-guide3"); }
     await shot(pa, "E4f-guide4");
     if (!(await pa.getByTestId("guide-go").isVisible())) throw new Error("son adımda paylaş düğmesi yok");
@@ -96,6 +98,13 @@ async function register(page, u, avatarIdx = 0) {
     const ed = pa.getByTestId("card-prompt-edit"); await ed.waitFor();
     await ed.fill("bana bir sır ver"); await ed.press("Enter"); await pa.waitForTimeout(900);
     await shot(pa, "E4g-inline-edit");
+    // Büyük başlık: yaz → kaydedilir; boşalt → gizlenir
+    await pa.getByTestId("card-mark-edit").fill("BENİM"); await pa.getByTestId("card-prompt-edit").focus(); await pa.getByTestId("edit-text").click(); await pa.waitForTimeout(1200);
+    assert.equal((await pa.getByTestId("theme-mark").first().textContent()).trim(), "BENİM");
+    await pa.reload(); await pa.waitForTimeout(1200);
+    assert.equal((await pa.getByTestId("theme-mark").first().textContent()).trim(), "BENİM", "başlık kalıcı olmalı");
+    await pa.getByTestId("edit-text").click(); await pa.getByTestId("card-mark-edit").fill(""); await pa.getByTestId("edit-text").click(); await pa.waitForTimeout(1200);
+    assert.equal(await pa.getByTestId("theme-mark").count(), 0, "boş başlık gizlenmeli");
     await pa.getByRole("button", { name: "avatar" }).first().click();
     await pa.getByTestId("photo-dialog").waitFor(); await shot(pa, "E4h-photo-dialog");
     await pa.getByRole("button", { name: "İptal et" }).click();

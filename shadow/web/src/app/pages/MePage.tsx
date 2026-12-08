@@ -12,7 +12,7 @@ import { PROMPT_MAX, PROMPT_PRESETS, QUESTIONS } from "../../shared/domain/quest
 import { CARDS, cardUrl, shortLink, type ShareCard } from "../../shared/domain/cards";
 import { copyText, shareLink, shareStoryToInstagram, shareToWhatsApp } from "../../shared/share/nativeShare";
 import { renderProfileSticker, shareOrDownload } from "../../shared/share/storyCard";
-import { PlatformPill, ShareGuide } from "../components/ShareGuide";
+import { ShareGuide } from "../components/ShareGuide";
 import { track } from "../track";
 import { HomeTop } from "../components/HomeTop";
 import { NglCard } from "../components/NglCard";
@@ -68,6 +68,7 @@ function ShareHome({ account, deps, refresh }: { account: Acc; deps: D; refresh:
   const [editor, setEditor] = useState(false);
   const [avatarPick, setAvatarPick] = useState(false);
   const [custom, setCustom] = useState(p.prompt ?? "");
+  const [markTxt, setMarkTxt] = useState("");
   const [err, setErr] = useState<string | null>(null);
   const rail = useRef<HTMLDivElement>(null);
   const [platform, setPlatformState] = useState<Platform>(getPlatform());
@@ -113,15 +114,26 @@ function ShareHome({ account, deps, refresh }: { account: Acc; deps: D; refresh:
     onClickCapture: (e: React.MouseEvent<HTMLDivElement>) => { if (dr.current.moved) { e.preventDefault(); e.stopPropagation(); } },
     onKeyDown: (e: React.KeyboardEvent<HTMLDivElement>) => { if (e.target !== e.currentTarget) return; if (e.key === "ArrowRight") { e.preventDefault(); step(1); } else if (e.key === "ArrowLeft") { e.preventDefault(); step(-1); } },
   };
-  const save = async (u: { prompt?: string; avatarId?: string; themeId?: string; photo?: string | null }) => {
+  const save = async (u: { prompt?: string; mark?: string | null; avatarId?: string; themeId?: string; photo?: string | null }) => {
     setErr(null);
     try { await updateProfile(deps, account.uid, u); if (u.avatarId || u.photo) setFlag("avatar"); await refresh(); } catch (e) { setErr(errorText(e)); }
+  };
+  const themeMark = theme.mark ?? "";
+  const curMark = p.mark ?? themeMark;
+  const openEdit = () => { setCustom(p.prompt?.trim() || CARDS[0]!.prompt[locale]); setMarkTxt(curMark); setEditor(true); };
+  // Kart üzerindeki metin + başlık işareti: yalnızca değişen alan kaydedilir (başlık boş bırakılabilir → gizlenir).
+  const commitEdit = () => {
+    const v = custom.trim(); const m = markTxt.trim();
+    const u: { prompt?: string; mark?: string } = {};
+    if (v && v !== p.prompt) u.prompt = v;
+    if (m !== curMark.trim() && (theme.mark || p.mark !== undefined || m !== "")) u.mark = m;
+    if (u.prompt !== undefined || u.mark !== undefined) void save(u);
   };
   // 🎨: her dokunuşta sıradaki tasarım (Premium değilse kilitli olanlar atlanır) uygulanır ve kaydedilir.
   const cycleTheme = () => {
     const pool = THEMES.filter((th) => !th.premium || account.premium);
     const i = pool.findIndex((th) => th.id === p.themeId);
-    void save({ themeId: pool[(i + 1) % pool.length]!.id });
+    void save({ themeId: pool[(i + 1) % pool.length]!.id, ...(p.mark !== undefined ? { mark: null } : {}) });
   };
   const roll = () => {
     const pool = QUESTIONS.map((q) => q[locale]).filter((x) => x !== p.prompt && [...x].length <= PROMPT_MAX);
@@ -158,7 +170,6 @@ function ShareHome({ account, deps, refresh }: { account: Acc; deps: D; refresh:
   return (
     <>
       <div className="ngl-rail-wrap">
-      <PlatformPill value={platform} onChange={pickPlatform} className="ngl-pf-over" />
       <button type="button" className="ngl-arrow left" aria-label="Önceki kart" data-testid="rail-prev" disabled={idx === 0} onClick={() => step(-1)}>‹</button>
       <button type="button" className="ngl-arrow right" aria-label="Sonraki kart" data-testid="rail-next" disabled={idx === CARDS.length - 1} onClick={() => step(1)}>›</button>
       <div className="ngl-rail" ref={rail} onScroll={onScroll} data-testid="card-rail" tabIndex={0} role="region" aria-label="Kartlar" {...drag}>
@@ -167,11 +178,12 @@ function ShareHome({ account, deps, refresh }: { account: Acc; deps: D; refresh:
           const hero = c.id === "ngl";
           return (
             <NglCard key={c.id} card={c} avatarId={p.avatarId} photo={hero ? p.photo : undefined} locked={lk} theme={theme} prompt={hero ? (p.prompt?.trim() ? p.prompt.trim() : c.prompt[locale]) : undefined} onAvatar={hero ? () => setAvatarPick(true) : undefined}
-              edit={hero && editor ? { value: custom, max: PROMPT_MAX, onChange: setCustom, onDone: () => { const v = custom.trim(); if (v && v !== p.prompt) void save({ prompt: v }); } } : null} onPromptTap={hero ? () => { setCustom(p.prompt?.trim() || c.prompt[locale]); setEditor(true); } : undefined}>
+              mark={hero ? p.mark : undefined}
+              edit={hero && editor ? { value: custom, max: PROMPT_MAX, onChange: setCustom, onDone: commitEdit, mark: { value: markTxt, max: 12, onChange: setMarkTxt } } : null} onPromptTap={hero ? openEdit : undefined}>
               {hero ? <>
                 <button type="button" className="ngl-brush" aria-label={ngl("cardStyle")} data-testid="edit-card" onClick={cycleTheme}>🎨</button>
-                <button type="button" className="ngl-textbtn" aria-label={ngl("editCard")} aria-expanded={editor} data-testid="edit-text" onClick={() => { if (!editor) setCustom(p.prompt?.trim() || c.prompt[locale]); setEditor((v) => !v); }}>Aa</button>
-                {p.themeId !== "t_default" ? <button type="button" className="ngl-reset ngl-reset-card" data-testid="theme-reset" aria-label={ngl("reset")} title={ngl("reset")} onClick={() => void save({ themeId: "t_default" })}>↻</button> : null}
+                <button type="button" className="ngl-textbtn" aria-label={ngl("editCard")} aria-expanded={editor} data-testid="edit-text" onClick={() => { if (editor) { commitEdit(); setEditor(false); } else openEdit(); }}>Aa</button>
+                {p.themeId !== "t_default" ? <button type="button" className="ngl-reset ngl-reset-card" data-testid="theme-reset" aria-label={ngl("reset")} title={ngl("reset")} onClick={() => void save({ themeId: "t_default", ...(p.mark !== undefined ? { mark: null } : {}) })}>↻</button> : null}
               </> : null}
             </NglCard>
           );
@@ -187,7 +199,7 @@ function ShareHome({ account, deps, refresh }: { account: Acc; deps: D; refresh:
             {PROMPT_PRESETS.map((pr) => <button key={pr.tr} type="button" className={`chip${p.prompt === pr[locale] ? " on" : ""}`} onClick={() => save({ prompt: pr[locale] })}>{pr[locale]}</button>)}
             <button type="button" className="chip" data-testid="dice" onClick={roll} aria-label={t("play.diceHint")}>🎲 {t("play.dice")}</button>
           </div>
-          <small className="sh-muted">{getLocale() === "tr" ? "Metni doğrudan kartın üzerine yaz; bitirince Tamam’a bas." : "Type right on the card, then tap Done."}</small>
+          <small className="sh-muted">{getLocale() === "tr" ? "Metni ve büyük başlığı doğrudan kartın üzerine yaz. Başlığı boş bırakırsan görünmez; bitirince Aa’ya dokun." : "Type the text and big title right on the card. Leave the title empty to hide it; tap Aa when done."}</small>
           {err ? <Alert>{err}</Alert> : null}
         </section>
       ) : null}
@@ -201,7 +213,7 @@ function ShareHome({ account, deps, refresh }: { account: Acc; deps: D; refresh:
         <button type="button" className="ngl-share" data-testid="share-btn" style={{ background: g }} disabled={locked} onClick={share}>{ngl("shareBtn")}</button>
         {hint ? <small className="sh-muted" role="status">{hint}</small> : null}
       </section>
-      {guide ? <ShareGuide platform={platform} onClose={() => setGuide(false)} onGo={go} /> : null}
+      {guide ? <ShareGuide platform={platform} onPlatform={pickPlatform} onClose={() => setGuide(false)} onGo={go} /> : null}
     </>
   );
 }
@@ -218,7 +230,7 @@ export function EditProfile({ onClose }: { onClose: (changed: boolean) => void }
   const locale = getLocale();
   const save = async () => {
     setBusy(true); setErr(null);
-    try { await updateProfile(deps!, account!.uid, { displayName, bio, avatarId, themeId, privacy }); if (avatarId !== p.avatarId) setFlag("avatar"); onClose(true); } catch (e) { setErr(errorText(e)); } finally { setBusy(false); }
+    try { await updateProfile(deps!, account!.uid, { displayName, bio, avatarId, themeId, privacy, ...(themeId !== p.themeId && p.mark !== undefined ? { mark: null } : {}) }); if (avatarId !== p.avatarId) setFlag("avatar"); onClose(true); } catch (e) { setErr(errorText(e)); } finally { setBusy(false); }
   };
   return (
     <section className="sh-card stack">
