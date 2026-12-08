@@ -1,5 +1,5 @@
 import {
-  collection, deleteDoc, doc, getDoc, onSnapshot, orderBy, query, serverTimestamp, updateDoc, where, limit, writeBatch,
+  collection, deleteDoc, doc, getDoc, onSnapshot, orderBy, query, serverTimestamp, setDoc, updateDoc, where, limit, writeBatch,
   type Timestamp,
 } from "firebase/firestore";
 import { checkMessage, MESSAGE_MAX } from "../domain/contentFilter";
@@ -63,7 +63,6 @@ export async function sendMessage(senderDeps: Deps, input: SendInput, now: () =>
   b.set(doc(db, "message_hints", msgRef.id), {
     recipientUid: input.recipientUid, senderSession: me, ...input.hints, sentAt: serverTimestamp(), trust: "client_reported",
   });
-  if (input.telemetry) b.set(doc(db, "message_telemetry", msgRef.id), { ...input.telemetry, senderSession: me, sentAt: serverTimestamp() });
   b.set(doc(db, "sender_limits", me), { lastSentAt: serverTimestamp(), lastMessageId: msgRef.id, dayKey: utcDayKey(now()), dayCount });
   try { await b.commit(); } catch (e) {
     const err = mapMessageError(e);
@@ -71,7 +70,14 @@ export async function sendMessage(senderDeps: Deps, input: SendInput, now: () =>
     if (err.code === "denied") {
       try { await getDoc(doc(db, "profiles", input.recipientUid)); } catch { throw new MessageError("closed", undefined, e); }
     }
+    console.error("[shadow] mesaj yazımı reddedildi:", (e as { code?: string })?.code, (e as { message?: string })?.message);
     throw err;
+  }
+  // Telemetri (yalnızca admin okur) mesajdan SONRA, en iyi çabayla yazılır: telemetri hatası mesajın ulaşmasını ASLA engellemez.
+  // Kurallar: message_telemetry yalnızca ilgili mesaj var olduğunda ve aynı anonim oturum tarafından oluşturulabilir.
+  if (input.telemetry) {
+    try { await setDoc(doc(db, "message_telemetry", msgRef.id), { ...input.telemetry, senderSession: me, sentAt: serverTimestamp() }); }
+    catch (e) { console.warn("[shadow] telemetri yazılamadı (mesaj gönderildi):", (e as { code?: string })?.code); }
   }
   return { id: msgRef.id };
 }

@@ -8,7 +8,7 @@ import type { Hints } from "../shared/domain/hints";
 import { reportMessage, sendMessage, subscribeInbox, type MessageView } from "../shared/messages/messageService";
 import { loadPackQuestions } from "../shared/games/gameService";
 import * as A from "./adminService";
-import { ipKeyOf, logEvent, messageTelemetryDoc, touchSession, _resetNetCacheForTests, _resetSessionsForTests } from "../shared/telemetry/telemetryService";
+import { ipKeyOf, isIpBanned, logEvent, messageTelemetryDoc, touchSession, _resetNetCacheForTests, _resetSessionsForTests } from "../shared/telemetry/telemetryService";
 
 beforeAll(async () => { await testEnv(); });
 afterAll(async () => { await disposeApps(); await closeTestEnv(); });
@@ -299,15 +299,22 @@ describe("Aşama 11: telemetri, IP engeli, kayıt kapatma, log temizleme", () =>
     await expect(getDoc(doc(r.d.db, "message_telemetry", id))).rejects.toMatchObject({ code: "permission-denied" });
     const rows = await A.listSenderTelemetry(adm.d); expect(rows.map((x) => x.messageId)).toContain(id);
   });
-  it("IP engeli (audit'li, kritik): engelli IP'den gelen mesaj reddedilir; engel kalkınca geçer; ip_bans listesi yalnızca admin", async () => {
+  it("IP engeli (audit'li, kritik): engelli IP istemcide algılanır (isIpBanned) ve telemetrisi kurallarca reddedilir; engel kalkınca yazılır; ip_bans listesi yalnızca admin", async () => {
     const adm = await makeAdmin(); const r = await member(); const v = visitor();
     await A.banIp(adm.d, TEL.ip, "spam");
     expect((await audits(adm.d, "ip_ban")).length).toBe(1);
-    await expect(withTelemetry(v, r.uid)).rejects.toBeTruthy();
+    const { ensureAnonymousSession } = await import("../shared/auth/accountService");
+    await ensureAnonymousSession(v.auth);
+    expect(await isIpBanned(v, TEL.ip)).toBe(true);
+    await withTelemetry(v, r.uid);   // mesaj telemetri hatasından etkilenmez (en iyi çabayla yazılır)...
+    expect((await A.listSenderTelemetry(adm.d)).length).toBe(0);   // ...ama engelli IP'nin telemetrisi kurallarca reddedilir
     const bans = await A.listIpBans(adm.d); expect(bans.map((b) => b.ip)).toEqual([TEL.ip]);
     await expect(getDocs(collection(r.d.db, "ip_bans"))).rejects.toMatchObject({ code: "permission-denied" });
     await A.unbanIp(adm.d, bans[0]!.key, TEL.ip);
-    await expect(withTelemetry(visitor(), r.uid)).resolves.toBeTruthy();
+    const v2 = visitor(); await ensureAnonymousSession(v2.auth);
+    expect(await isIpBanned(v2, TEL.ip)).toBe(false);
+    await withTelemetry(v2, r.uid);
+    expect((await A.listSenderTelemetry(adm.d)).length).toBe(1);
     expect(await code(A.banIp(adm.d, "bilinmiyor", "x"))).toBe("invalid");
   });
   it("oturum + olay kaydı yazılır; admin IP özeti/hareket geçmişi görür; kullanıcı kendi kaydını okuyamaz", async () => {
