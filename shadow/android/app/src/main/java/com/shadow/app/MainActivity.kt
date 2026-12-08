@@ -121,12 +121,17 @@ class MainActivity : ComponentActivity() {
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                if (webView.canGoBack()) webView.goBack() else { isEnabled = false; onBackPressedDispatcher.onBackPressed() }
+                if (webView.canGoBack()) { webView.goBack(); return }
+                val now = android.os.SystemClock.elapsedRealtime()
+                if (now - lastBackAt < 2000) { isEnabled = false; onBackPressedDispatcher.onBackPressed() }
+                else { lastBackAt = now; android.widget.Toast.makeText(this@MainActivity, "Çıkmak için tekrar geri'ye bas", android.widget.Toast.LENGTH_SHORT).show() }
             }
         })
 
         if (savedInstanceState != null) webView.restoreState(savedInstanceState) else webView.loadUrl(startUrl(intent))
     }
+
+    private var lastBackAt = 0L
 
     /** Dışarıdan gelen `https://<alan-adı>/u/ad` bağlantısı doğrudan açılır; başka her şey ana sayfayı açar. */
     private fun startUrl(i: Intent?): String {
