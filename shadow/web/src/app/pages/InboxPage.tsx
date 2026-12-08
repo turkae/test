@@ -7,24 +7,16 @@ import { useInbox } from "../inbox/InboxContext";
 import { Link, Navigate } from "react-router-dom";
 import type { Deps } from "../../shared/auth/accountService";
 import type { Account } from "../../shared/domain/types";
-import { questionText } from "../../shared/domain/questions";
 import { getLocale, t, tf, type MessageKey } from "../../shared/i18n";
-import { MessageError } from "../../shared/messages/errors";
-import {
-  blockSender, deleteMessage, markRead, replyToMessage, reportMessage, REPORT_REASONS, setArchived, setFavorite,
-  unblockSender, type MessageView, type ReportReason,
-} from "../../shared/messages/messageService";
-import { renderStoryCard, shareOrDownload } from "../../shared/share/storyCard";
-import { shareToWhatsApp } from "../../shared/share/nativeShare";
+import { markRead } from "../../shared/messages/messageService";
 import { useAuth } from "../auth/AuthContext";
-import { Alert, Button, messageErrorText } from "../components/ui";
-import { subscribeSenderHints, dayPartOf, type SenderHintView } from "../../shared/messages/senderHints";
+import { Alert } from "../components/ui";
+import { subscribeSenderHints, type SenderHintView } from "../../shared/messages/senderHints";
 import { catLabel } from "../components/catLabel";
-import { PremiumLock } from "../components/PremiumLock";
 import { profileUrl } from "./MePage";
+import { MessageScreen } from "./MessageScreen";
 
 type Tab = "inbox" | "favorites" | "archive";
-const fmt = (d: Date | null) => (d ? d.toLocaleString(getLocale() === "tr" ? "tr-TR" : "en-GB") : "–");
 
 /** Alıcının gelen kutusu. Gönderen kimliği (anonim oturum UID'si) bu katmana HİÇ ulaşmaz (MessageView'da alan yoktur). */
 export function InboxPage() {
@@ -144,14 +136,7 @@ function Inbox({ deps, account }: { deps: Deps; account: Account }) {
             : <Link to="/app/premium" className="ngl-who-btn" data-testid="who-sent">{ngl("whoSent")}</Link>}
         </div>
       ) : null}
-      {current ? (
-        <div className="ngl-overlay" role="dialog" aria-modal="true" aria-label={t("inbox.title")} onClick={(e) => { if (e.target === e.currentTarget) setSelected(null); }}>
-          <div className="ngl-overlay-card">
-            <button type="button" className="ngl-x" data-testid="detail-close" aria-label={t("common.cancel")} onClick={() => setSelected(null)}>✕</button>
-            <Detail key={current.id} deps={deps} account={account} m={current} hint={hints.get(current.id) ?? null} hintsLocked={hintsLocked} active={active} onDeleted={() => setSelected(null)} />
-          </div>
-        </div>
-      ) : null}
+      {current ? <MessageScreen key={current.id} deps={deps} account={account} m={current} hint={hints.get(current.id) ?? null} hintsLocked={hintsLocked} active={active} onClose={() => setSelected(null)} /> : null}
     </div>
   );
 }
@@ -186,118 +171,6 @@ function EmptyInbox() {
       <p>{ngl("emptySub")}</p>
       <div className="ngl-skeleton" aria-hidden="true">{Array.from({ length: 12 }, (_, i) => <i key={i} />)}</div>
       <Link to="/app/me" className="ngl-cta black" data-testid="get-messages">{ngl("getMessages")}</Link>
-    </section>
-  );
-}
-
-function Detail({ deps, account, m, hint, hintsLocked, active, onDeleted }: { deps: Deps; account: Account; m: MessageView; hint: SenderHintView | null; hintsLocked: boolean; active: boolean; onDeleted: () => void }) {
-  const uid = account.uid;
-  const [reply, setReply] = useState(m.reply?.text ?? "");
-  const [busy, setBusy] = useState(false);
-  const [note, setNote] = useState<{ kind: "ok" | "error" | "info"; text: string } | null>(null);
-  const [confirmDel, setConfirmDel] = useState(false);
-  const [reporting, setReporting] = useState(false);
-  const [reason, setReason] = useState<ReportReason>("harassment");
-  const [reportNote, setReportNote] = useState("");
-  const removed = m.modStatus === "removed";
-  const question = questionText(m.questionId, getLocale());
-
-  const run = async (fn: () => Promise<void>, ok?: string) => {
-    if (busy) return;
-    setBusy(true); setNote(null);
-    try { await fn(); if (ok) setNote({ kind: "ok", text: ok }); } catch (e) { setNote({ kind: "error", text: messageErrorText(e) }); } finally { setBusy(false); }
-  };
-
-  const makeCard = () => run(async () => {
-    if (!m.reply) throw new MessageError("invalid-reply");
-    const blob = await renderStoryCard({
-      question, message: m.body, reply: m.reply.text,
-      footer: `${t("inbox.card.footer")} ${profileUrl(account.user.usernameLower)}`,
-      labels: { brand: t("brand.name"), anonymous: t("inbox.anonymous"), reply: t("inbox.reply.label") },
-    });
-    const how = await shareOrDownload(blob, `shadow-${m.id}.png`, t("brand.name"));
-    setNote({ kind: "ok", text: t(how === "shared" ? "inbox.card.shared" : "inbox.card.downloaded") });
-  });
-
-  return (
-    <section className="stack ngl-detail" data-testid="detail">
-      <div className="sh-muted">{t("inbox.anonymous")} · {t("inbox.received")}: {fmt(m.createdAt)}</div>
-      {question ? <div className="question-box"><small>{t("inbox.question")}</small><div>{question}</div></div> : null}
-      <blockquote className="msg-body" data-testid="msg-body">{removed ? t("inbox.removed") : m.body}</blockquote>
-
-      <section data-testid="hints" className="stack">
-        <strong>{t("hints.title")}</strong>
-        {hintsLocked ? <PremiumLock feature="senderHints" /> : hint ? (
-          <>
-            <ul className="meta-list" data-testid="hints-list">
-              <li>{t("hints.device")}: {catLabel(hint.deviceCat)}</li>
-              <li>{t("hints.os")}: {catLabel(hint.osCat)}</li>
-              <li>{t("hints.browser")}: {catLabel(hint.browserCat)}</li>
-              <li>{t("hints.screen")}: {catLabel(hint.screenCat)}</li>
-              <li>{t("hints.source")}: {catLabel(hint.source)}</li>
-              {hint.sentAt ? <li>{t("hints.time")}: {t(`hints.part.${dayPartOf(hint.sentAt)}` as MessageKey)} ({fmt(hint.sentAt)})</li> : null}
-            </ul>
-            <small className="sh-muted">{t("hints.untrusted")}</small>
-          </>
-        ) : <small className="sh-muted">{t("hints.none")}</small>}
-      </section>
-
-      {!removed ? (
-        <div className="f-field">
-          <label htmlFor="reply">{t("inbox.reply.label")}</label>
-          <textarea id="reply" rows={3} value={reply} disabled={!active} onChange={(e) => setReply(e.target.value)} />
-          <div className="row">
-            <Button type="button" disabled={busy || !active || reply.trim().length === 0 || reply === m.reply?.text} onClick={() => run(() => replyToMessage(deps, m.id, reply), t("common.saved"))}>
-              {m.reply ? t("inbox.reply.edit") : t("inbox.reply.send")}
-            </Button>
-            <Button type="button" variant="ghost" disabled={busy || !m.reply} title={m.reply ? "" : t("inbox.card.needReply")} onClick={makeCard}>{t("inbox.card")}</Button>
-          </div>
-          {m.reply ? (
-            <div className="row share-row" data-testid="card-share">
-              <button type="button" className="btn btn-ig" disabled={busy} onClick={() => void makeCard()}>{t("inbox.shareCardIg")}</button>
-              <button type="button" className="btn btn-wa" disabled={busy} onClick={() => void shareToWhatsApp(`“${m.body}” → ${m.reply?.text ?? ""}`.slice(0, 200), profileUrl(account.user.usernameLower))}>{t("inbox.shareCardWa")}</button>
-            </div>
-          ) : null}
-          {!m.reply ? <small className="sh-muted">{t("inbox.card.needReply")}</small> : null}
-        </div>
-      ) : null}
-
-      <div className="row">
-        <Button variant="ghost" type="button" disabled={busy || !active} onClick={() => run(() => setFavorite(deps, m.id, !m.favorite))}>{m.favorite ? `★ ${t("inbox.unfavorite")}` : `☆ ${t("inbox.favorite")}`}</Button>
-        <Button variant="ghost" type="button" disabled={busy || !active} onClick={() => run(() => setArchived(deps, m.id, !m.archived))}>{m.archived ? t("inbox.unarchive") : t("inbox.archive")}</Button>
-        <Button variant="ghost" type="button" disabled={busy || !active} onClick={() => run(() => (m.senderBlocked ? unblockSender(deps, uid, m.id) : blockSender(deps, uid, m.id)))}>{m.senderBlocked ? t("inbox.unblock") : t("inbox.block")}</Button>
-        <Button variant="ghost" type="button" disabled={busy || !active} onClick={() => setReporting((v) => !v)}>{t("inbox.report")}</Button>
-        <Button variant="danger" type="button" disabled={busy} onClick={() => setConfirmDel(true)}>{t("inbox.delete")}</Button>
-      </div>
-      <small className="sh-muted">{t("inbox.block.note")}</small>
-
-      {confirmDel ? (
-        <div className="notice-box" role="alertdialog">
-          <p>{t("inbox.delete.confirm")}</p>
-          <div className="row">
-            <Button variant="danger" type="button" disabled={busy} onClick={() => run(async () => { await deleteMessage(deps, m.id); onDeleted(); })}>{t("inbox.delete.yes")}</Button>
-            <Button variant="ghost" type="button" onClick={() => setConfirmDel(false)}>{t("common.cancel")}</Button>
-          </div>
-        </div>
-      ) : null}
-
-      {reporting ? (
-        <div className="notice-box">
-          <div className="f-field">
-            <label htmlFor="rr">{t("inbox.report.reason")}</label>
-            <select id="rr" value={reason} onChange={(e) => setReason(e.target.value as ReportReason)}>
-              {REPORT_REASONS.map((r) => <option key={r} value={r}>{t(`report.reason.${r}` as MessageKey)}</option>)}
-            </select>
-          </div>
-          <div className="f-field">
-            <label htmlFor="rn">{t("inbox.report.note")}</label>
-            <textarea id="rn" rows={2} maxLength={300} value={reportNote} onChange={(e) => setReportNote(e.target.value)} />
-          </div>
-          <Button type="button" disabled={busy} onClick={() => run(async () => { await reportMessage(deps, uid, m.id, reason, reportNote); setReporting(false); }, t("inbox.report.sent"))}>{t("inbox.report.send")}</Button>
-        </div>
-      ) : null}
-
-      {note ? <Alert kind={note.kind}>{note.text}</Alert> : null}
     </section>
   );
 }

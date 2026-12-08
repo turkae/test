@@ -28,7 +28,7 @@ vi.mock("../../shared/telemetry/telemetryService", () => ({
   lookupNet: async () => ({ ip: "203.0.113.9", country: "TR", city: "İstanbul", isp: "Test" }), isIpBanned: async () => false,
   messageTelemetryDoc: async () => ({ ip: "203.0.113.9", data: { ipKey: "a".repeat(64) } }), logEvent: async () => {},
 }));
-const card = vi.hoisted(() => ({ renderStoryCard: vi.fn(), shareOrDownload: vi.fn() }));
+const card = vi.hoisted(() => ({ renderStoryCard: vi.fn(), renderNglCard: vi.fn(), shareOrDownload: vi.fn() }));
 vi.mock("../../shared/share/storyCard", () => card);
 
 beforeEach(() => { Object.values(svc).forEach((f) => typeof f === "function" && "mockReset" in f && (f as ReturnType<typeof vi.fn>).mockReset()); acct.resolveProfile.mockReset(); visits.recordVisit.mockReset(); hintsSvc.subscribeSenderHints.mockReset(); card.renderStoryCard.mockReset(); card.shareOrDownload.mockReset(); });
@@ -210,57 +210,81 @@ describe("gelen kutusu", () => {
     expect(document.body.textContent).not.toMatch(/senderSession|anonymous uid/i);
   });
 
-  it("yanıt, favori, arşiv, engelle/engeli kaldır, raporla, sil (onaylı) servisi doğru çağırır", async () => {
+  const openOpts = () => fireEvent.click(screen.getByTestId("msg-options"));
+  it("mesaj ekranı NGL gibidir: kart başlığı + mesaj, platform seçici, cevap ver; Seçenekler'de sil/engelle/bildir", async () => {
     const { push } = mountInbox(); await push([M({ id: "a" })]);
     fireEvent.click(screen.getByTestId("inbox-item"));
-    for (const f of [svc.replyToMessage, svc.setFavorite, svc.setArchived, svc.blockSender, svc.unblockSender, svc.reportMessage, svc.deleteMessage]) f.mockResolvedValue(undefined);
-    fireEvent.change(screen.getByLabelText("Yanıtın"), { target: { value: "Teşekkürler" } });
-    fireEvent.click(screen.getByRole("button", { name: "Yanıtla" })); await waitFor(() => expect(svc.replyToMessage).toHaveBeenCalledWith(expect.anything(), "a", "Teşekkürler"));
-    fireEvent.click(screen.getByRole("button", { name: /Favorilere ekle/ })); await waitFor(() => expect(svc.setFavorite).toHaveBeenCalledWith(expect.anything(), "a", true));
-    fireEvent.click(screen.getByRole("button", { name: "Arşivle" })); await waitFor(() => expect(svc.setArchived).toHaveBeenCalledWith(expect.anything(), "a", true));
-    fireEvent.click(screen.getByRole("button", { name: "Göndereni engelle" })); await waitFor(() => expect(svc.blockSender).toHaveBeenCalledWith(expect.anything(), "u1", "a"));
-    fireEvent.click(screen.getByRole("button", { name: "Raporla" }));
+    expect(screen.getByTestId("msg-card")).toHaveTextContent("bana anonim olarak mesajlar gönder!");
+    expect(screen.getByTestId("msg-body").textContent).toBe("gövde a");
+    expect(screen.getAllByRole("radio").map((r) => r.getAttribute("aria-label"))).toEqual(["Instagram", "Snapchat", "WhatsApp", "X (eski Twitter)"]);
+    expect(screen.getByTestId("answer")).toHaveTextContent("cevap ver");
+    openOpts();
+    for (const n of ["Mesajı sil", "Göndereni engelle", "Mesaj bildir"]) expect(screen.getByRole("button", { name: new RegExp(n) })).toBeInTheDocument();
+  });
+  it("favori, arşiv, engelle, bildir ve (onaylı) sil servisi doğru çağırır", async () => {
+    const { push } = mountInbox(); await push([M({ id: "a" })]);
+    fireEvent.click(screen.getByTestId("inbox-item"));
+    for (const f of [svc.setFavorite, svc.setArchived, svc.blockSender, svc.reportMessage, svc.deleteMessage]) f.mockResolvedValue(undefined);
+    openOpts(); fireEvent.click(screen.getByRole("button", { name: /Favorilere ekle/ })); await waitFor(() => expect(svc.setFavorite).toHaveBeenCalledWith(expect.anything(), "a", true));
+    openOpts(); fireEvent.click(screen.getByRole("button", { name: /Arşivle/ })); await waitFor(() => expect(svc.setArchived).toHaveBeenCalledWith(expect.anything(), "a", true));
+    openOpts(); fireEvent.click(screen.getByRole("button", { name: /Göndereni engelle/ })); await waitFor(() => expect(svc.blockSender).toHaveBeenCalledWith(expect.anything(), "u1", "a"));
+    openOpts(); fireEvent.click(screen.getByRole("button", { name: /Mesaj bildir/ }));
     fireEvent.change(screen.getByLabelText("Neden"), { target: { value: "spam" } });
     fireEvent.change(screen.getByLabelText("Not (isteğe bağlı)"), { target: { value: "reklam" } });
     fireEvent.click(screen.getByRole("button", { name: "Raporu gönder" })); await waitFor(() => expect(svc.reportMessage).toHaveBeenCalledWith(expect.anything(), "u1", "a", "spam", "reklam"));
     await screen.findByText("Raporun alındı. Teşekkürler.");
-    fireEvent.click(screen.getByRole("button", { name: "Sil" }));
+    openOpts(); fireEvent.click(screen.getByRole("button", { name: /Mesajı sil/ }));
     expect(svc.deleteMessage).not.toHaveBeenCalled();                                    // onay olmadan silinmez
     fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Evet, sil" }));
     await waitFor(() => expect(svc.deleteMessage).toHaveBeenCalledWith(expect.anything(), "a"));
-    await screen.findByText("Bir mesaj seç");
+    await waitFor(() => expect(screen.queryByTestId("detail")).toBeNull());               // silince liste ekranına dönülür
   });
-
-  it("engelli gönderende 'engeli kaldır' görünür; hata anlaşılır mesajla gösterilir", async () => {
+  it("engelli gönderende 'engeli kaldır' görünür", async () => {
     const { push } = mountInbox(); await push([M({ id: "a", senderBlocked: true })]);
     fireEvent.click(screen.getByTestId("inbox-item"));
-    svc.unblockSender.mockRejectedValue(new MessageError("denied"));
-    fireEvent.click(screen.getByRole("button", { name: "Engeli kaldır" })); await screen.findByText(/gönderilemedi|izin/i).catch(() => {});
-    await waitFor(() => expect(svc.unblockSender).toHaveBeenCalled());
+    svc.unblockSender.mockResolvedValue(undefined);
+    openOpts(); fireEvent.click(screen.getByRole("button", { name: /Engeli kaldır/ }));
+    await waitFor(() => expect(svc.unblockSender).toHaveBeenCalledWith(expect.anything(), "u1", "a"));
   });
-
-  it("hikâye kartı yalnızca yanıt varsa; oluşturulunca paylaşım/indirme çağrılır, kartta soru + mesaj + yanıt bulunur", async () => {
+  it("cevap ver: Instagram'da hikâye kartı (kart başlığı + mesaj) paylaşılır/indirilir", async () => {
     const { push } = mountInbox();
-    await push([M({ id: "a", questionId: "q01", reply: { text: "Cevabım bu", at: null } })]);
+    await push([M({ id: "a", questionId: "c:tbh" })]);
     fireEvent.click(screen.getByTestId("inbox-item"));
-    card.renderStoryCard.mockResolvedValue(new Blob(["x"], { type: "image/png" })); card.shareOrDownload.mockResolvedValue("downloaded");
-    fireEvent.click(screen.getByRole("button", { name: "Hikâye kartı oluştur" }));
-    await screen.findByText("Kart indirildi.");
-    expect(card.renderStoryCard.mock.calls[0]![0]).toMatchObject({ message: "gövde a", reply: "Cevabım bu", question: expect.stringContaining("merak") });
-    expect(card.renderStoryCard.mock.calls[0]![0].footer).toContain("/alice");
+    card.renderNglCard.mockResolvedValue(new Blob(["x"], { type: "image/png" })); card.shareOrDownload.mockResolvedValue("downloaded");
+    expect(screen.getByTestId("msg-card")).toHaveTextContent("Bende bir şeyi değiştirebilseydin");
+    fireEvent.click(screen.getByTestId("answer"));
+    await waitFor(() => expect(card.shareOrDownload).toHaveBeenCalled());
+    expect(card.renderNglCard.mock.calls[0]![0]).toMatchObject({ message: "gövde a", prompt: expect.stringContaining("Bende bir şeyi") });
+    expect(card.renderNglCard.mock.calls[0]![0].footer).toContain("/alice");
     expect(card.shareOrDownload.mock.calls[0]![1]).toBe("shadow-a.png");
   });
-  it("yanıt yokken kart düğmesi kapalı", async () => {
-    const { push } = mountInbox(); await push([M({ id: "a" })]); fireEvent.click(screen.getByTestId("inbox-item"));
-    expect((screen.getByRole("button", { name: "Hikâye kartı oluştur" }) as HTMLButtonElement).disabled).toBe(true);
+  it("cevap ver: X seçilince yanıt kutusu açılır; Yanıtla yanıtı kaydeder", async () => {
+    const { push } = mountInbox(); await push([M({ id: "a" })]);
+    fireEvent.click(screen.getByTestId("inbox-item"));
+    svc.replyToMessage.mockResolvedValue(undefined);
+    const open = vi.spyOn(window, "open").mockReturnValue(null);
+    fireEvent.click(screen.getByRole("radio", { name: /X/ }));
+    fireEvent.click(screen.getByTestId("answer"));
+    fireEvent.change(screen.getByLabelText("Yanıtın"), { target: { value: "Teşekkürler" } });
+    fireEvent.click(screen.getByRole("button", { name: "Yanıtla" }));
+    await waitFor(() => expect(svc.replyToMessage).toHaveBeenCalledWith(expect.anything(), "a", "Teşekkürler"));
+    expect(open).toHaveBeenCalled(); open.mockRestore();
+  });
+  it("renk çarkı arka planı değiştirir", async () => {
+    const { push } = mountInbox(); await push([M({ id: "a" })]);
+    fireEvent.click(screen.getByTestId("inbox-item"));
+    const before = screen.getByTestId("detail").getAttribute("style");
+    fireEvent.click(screen.getByTestId("bg-wheel"));
+    expect(screen.getByTestId("detail").getAttribute("style")).not.toBe(before);
   });
 
   it("dondurulmuş hesapta yalnızca silme açıktır; askıya alınmış hesap profile yönlendirilir", async () => {
     const { push } = mountInbox(account("frozen")); await push([M({ id: "a" })]);
     expect(screen.getByText(/yalnızca silebilirsin/)).toBeTruthy();
     fireEvent.click(screen.getByTestId("inbox-item"));
-    for (const n of ["Favorilere ekle", "Arşivle", "Göndereni engelle", "Raporla"]) expect((screen.getByRole("button", { name: new RegExp(n) }) as HTMLButtonElement).disabled, n).toBe(true);
-    expect((screen.getByRole("button", { name: "Sil" }) as HTMLButtonElement).disabled).toBe(false);
+    openOpts();
+    for (const n of ["Favorilere ekle", "Arşivle", "Göndereni engelle", "Mesaj bildir"]) expect((screen.getByRole("button", { name: new RegExp(n) }) as HTMLButtonElement).disabled, n).toBe(true);
+    expect((screen.getByRole("button", { name: /Mesajı sil/ }) as HTMLButtonElement).disabled).toBe(false);
     expect(svc.markRead).not.toHaveBeenCalled();                                         // yazma denenmez
   });
   it("e-postası doğrulanmamış hesap mesajları yine görür; hatırlatma da engel de YOKTUR", async () => {

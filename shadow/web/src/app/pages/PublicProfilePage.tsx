@@ -11,7 +11,7 @@ import { NglCard } from "../components/NglCard";
 import { CARDS, cardById } from "../../shared/domain/cards";
 import { getLocale } from "../../shared/i18n";
 import { ngl } from "../ngl/strings";
-import { useTint } from "../ngl/tint";
+import { tintOf, useTint } from "../ngl/tint";
 import { themeById } from "../../shared/domain/validators";
 import { SendForm } from "../components/SendForm";
 import { track } from "../track";
@@ -52,7 +52,8 @@ export function PublicProfilePage() {
   // Sahibin kart/tema renkleri ziyaretçi ekranını da boyar.
   const pubTheme = visited ? themeById(visited.profile.themeId) : null;
   const pubHero = card.id === "ngl";
-  useTint(pubTheme ? (pubHero ? pubTheme.from : card.from) : undefined, pubTheme ? (pubHero ? pubTheme.to : card.to) : undefined);
+  const [tf, tt] = !pubTheme ? [undefined, undefined] : pubHero ? tintOf(pubTheme) : [card.from, card.to];
+  useTint(tf, tt);
   if (state === "loading") return <p className="sh-muted">{t("common.loading")}</p>;
   if (state === "unconfigured") return <section className="sh-card"><h2>@{username}</h2><Alert kind="info">{t("unconfigured.body")}</Alert></section>;
   if (state.status === "notfound") return <section className="sh-card"><h2>@{username}</h2><Alert kind="info">{t("public.notFound")}</Alert></section>;

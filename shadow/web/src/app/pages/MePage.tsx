@@ -16,7 +16,7 @@ import { HomeTop } from "../components/HomeTop";
 import { NglCard } from "../components/NglCard";
 import { getPlatform, setFlag } from "../ngl/local";
 import { ngl, stepTwo, type Platform } from "../ngl/strings";
-import { useTint } from "../ngl/tint";
+import { tintOf, useTint } from "../ngl/tint";
 
 const baseUrl = () => ((import.meta.env["VITE_PUBLIC_BASE_URL"] as string | undefined) || window.location.origin).replace(/\/$/, "");
 export const profileUrl = (username: string) => `${baseUrl()}/u/${username}`;
@@ -74,7 +74,8 @@ function ShareHome({ account, deps, refresh }: { account: Acc; deps: D; refresh:
   const text = `${card.prompt[locale]} 👀`;
   const theme = themeById(p.themeId);
   // Tüm ekran, görünen kartın renkleriyle boyanır (ilk kartta seçili temayla).
-  useTint(idx === 0 ? theme.from : card.from, idx === 0 ? theme.to : card.to);
+  const [tf, tt] = idx === 0 ? tintOf(theme) : [card.from, card.to];
+  useTint(tf, tt);
 
   useEffect(() => {
     const el = rail.current; const first = el?.children[0] as HTMLElement | undefined;

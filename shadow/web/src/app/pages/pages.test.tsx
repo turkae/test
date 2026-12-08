@@ -179,7 +179,7 @@ describe("paylaş ekranı (ana ekran)", () => {
   it("🎨 her dokunuşta sıradaki temayı uygular (Premium kilitliler atlanır)", async () => {
     svc.updateProfile.mockResolvedValue(undefined);
     mount(<MePage />, ctx({ phase: "ready", account: account() }));
-    expect(document.documentElement.dataset["tint"]).toBe("1");
+    expect(document.documentElement.dataset["tint"]).toBeUndefined();   // varsayılan tema ekranı boyamaz
     expect(screen.queryByTestId("theme-reset")).toBeNull();            // varsayılan temada sıfırla yok
     fireEvent.click(screen.getByTestId("edit-card"));
     await waitFor(() => expect(svc.updateProfile).toHaveBeenCalledWith(expect.anything(), "u1", { themeId: "t_pub" }));

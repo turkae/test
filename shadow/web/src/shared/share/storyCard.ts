@@ -137,3 +137,39 @@ export async function shareOrDownload(blob: Blob, filename: string, title: strin
   setTimeout(() => URL.revokeObjectURL(url), 2000);
   return "downloaded";
 }
+
+/** NGL tarzı mesaj kartı: üstte gradyan başlık (soru/kart metni), altında açık gövde (mesaj). Arka plan rengi seçilebilir. */
+export interface NglCardInput {
+  prompt: string; message: string; from: string; to: string;
+  /** Hikâye arka planı (iki renk, dikey gradyan). */
+  bgA: string; bgB: string;
+  footer: string;
+}
+export function drawNglCard(ctx: CanvasRenderingContext2D, i: NglCardInput): void {
+  const bg = ctx.createLinearGradient(0, 0, 0, CARD_H); bg.addColorStop(0, i.bgA); bg.addColorStop(1, i.bgB);
+  ctx.fillStyle = bg; ctx.fillRect(0, 0, CARD_W, CARD_H);
+  const X = 90, W = CARD_W - 180, R = 70, HEAD = 340, BODY = 520, Y = (CARD_H - (HEAD + BODY)) / 2 - 40;
+  ctx.save(); ctx.shadowColor = "rgba(0,0,0,.25)"; ctx.shadowBlur = 60; ctx.shadowOffsetY = 24;
+  roundRect(ctx, X, Y, W, HEAD + BODY, R); ctx.fillStyle = "#eef4ff"; ctx.fill(); ctx.restore();
+  ctx.save(); roundRect(ctx, X, Y, W, HEAD + BODY, R); ctx.clip();
+  const g = ctx.createLinearGradient(X, Y, X + W, Y + HEAD); g.addColorStop(0, i.from); g.addColorStop(1, i.to);
+  ctx.fillStyle = g; ctx.fillRect(X, Y, W, HEAD); ctx.restore();
+  ctx.textAlign = "center"; ctx.textBaseline = "alphabetic";
+  const p = fitText(ctx, i.prompt, W - 120, HEAD - 100, 84, 40, "800");
+  ctx.fillStyle = "#fff"; ctx.font = `800 ${p.size}px ${FONT}`;
+  const ph = p.lines.length * p.size * 1.2; p.lines.forEach((l, n) => ctx.fillText(l, CARD_W / 2, Y + (HEAD - ph) / 2 + p.size + n * p.size * 1.2 - 8));
+  const m = fitText(ctx, i.message, W - 120, BODY - 120, 84, 34, "800");
+  ctx.fillStyle = "#0f1115"; ctx.font = `800 ${m.size}px ${FONT}`;
+  const mh = m.lines.length * m.size * 1.25; m.lines.forEach((l, n) => ctx.fillText(l, CARD_W / 2, Y + HEAD + (BODY - mh) / 2 + m.size + n * m.size * 1.25 - 6));
+  ctx.fillStyle = "rgba(15,17,21,.62)"; ctx.font = `700 40px ${FONT}`;
+  const foot = clampLines(wrapLines((s) => ctx.measureText(s).width, i.footer, W), 2);
+  foot.forEach((l, n) => ctx.fillText(l, CARD_W / 2, CARD_H - 230 + n * 52));
+}
+export async function renderNglCard(i: NglCardInput): Promise<Blob> {
+  const canvas = document.createElement("canvas");
+  canvas.width = CARD_W; canvas.height = CARD_H;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("canvas-unsupported");
+  drawNglCard(ctx, i);
+  return new Promise((res, rej) => canvas.toBlob((b) => (b ? res(b) : rej(new Error("png-failed"))), "image/png"));
+}

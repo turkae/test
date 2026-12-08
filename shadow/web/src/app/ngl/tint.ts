@@ -8,3 +8,6 @@ export function useTint(from: string | undefined, to: string | undefined): void 
     return () => { r.removeProperty("--t-from"); r.removeProperty("--t-to"); delete document.documentElement.dataset["tint"]; };
   }, [from, to]);
 }
+
+/** Varsayılan tema ekranı boyamaz (NGL'deki gibi sade lavanta zemin); diğer temalar boyar. */
+export const tintOf = (th: { id: string; from: string; to: string }): [string | undefined, string | undefined] => (th.id === "t_default" ? [undefined, undefined] : [th.from, th.to]);

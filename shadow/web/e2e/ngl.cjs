@@ -101,7 +101,9 @@ async function register(page, u, avatarIdx = 0) {
     await pa.getByTestId("inbox-item").first().click();
     await pa.getByTestId("msg-body").waitFor();
     assert.match(await pa.getByTestId("msg-body").innerText(), /selam ali/);
-    await shot(pa, "E7-detail");
+    await pa.waitForTimeout(600); await shot(pa, "E7-detail");
+    await pa.getByTestId("msg-options").click(); await pa.waitForTimeout(300); await shot(pa, "E7b-options"); await pa.keyboard.press("Escape");
+    await pa.mouse.click(200, 60);
     await pa.getByTestId("detail-close").click();
     await pa.waitForTimeout(800);
     assert.doesNotMatch(await pa.getByTestId("inbox-item").first().innerText(), /Yeni ileti!/);

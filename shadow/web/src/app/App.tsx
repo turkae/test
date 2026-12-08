@@ -2,7 +2,7 @@ import { Route, Routes, useLocation } from "react-router-dom";
 import { FirebaseStatus } from "../shared/ui/FirebaseStatus";
 import { t } from "../shared/i18n";
 import { AuthProvider, useAuth } from "./auth/AuthContext";
-import { useTint } from "./ngl/tint";
+import { tintOf, useTint } from "./ngl/tint";
 import { themeById } from "../shared/domain/validators";
 import { Announcement, Header } from "./components/Chrome";
 import { InboxProvider } from "./inbox/InboxContext";
@@ -51,7 +51,8 @@ function Shell() {
   const { account } = useAuth();
   // Ana ekran ve herkese açık sayfa kendi tonunu verir; diğer ekranlar hesabın temasıyla boyanır.
   const own = account?.profile && /^\/app\/(inbox|profile|settings|visitors|games|premium)\/?$/.test(path) ? themeById(account.profile.themeId) : null;
-  useTint(own?.from, own?.to);
+  const [tf, tt] = own ? tintOf(own) : [undefined, undefined];
+  useTint(tf, tt);
   return (
       <div className="stage">
       <main className={`app-shell phone mode-${mode}`}>
