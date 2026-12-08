@@ -226,6 +226,12 @@ describe("profiles", () => {
     await assertFails(updateDoc(d, { photo: "https://x.com/a.jpg", updatedAt: ut() }));
     await assertFails(updateDoc(d, { photo: "data:image/jpeg;base64," + "A".repeat(61000), updatedAt: ut() }));
   });
+  it("eski sürümden kalan 'mark' alanı olan profil tema değişimini engellemez", async () => {
+    const d = doc(registered(e, "u2"), "profiles", "u2");
+    await assertSucceeds(updateDoc(d, { mark: "PT", updatedAt: serverTimestamp() }));
+    await assertSucceeds(updateDoc(d, { themeId: "t_default", updatedAt: serverTimestamp() }));
+    await assertFails(updateDoc(d, { mark: "x".repeat(13), updatedAt: serverTimestamp() }));
+  });
   it("geçersiz avatar / uzun bio / boş ad / ek alan reddedilir", async () => {
     const c = registered(e, "u2"); const d = doc(c, "profiles", "u2"); const ut = () => serverTimestamp();
     await assertFails(updateDoc(d, { avatarId: "javascript:1", updatedAt: ut() }));
