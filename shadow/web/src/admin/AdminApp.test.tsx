@@ -9,6 +9,7 @@ vi.mock("firebase/auth", async (orig) => ({ ...(await orig<typeof import("fireba
 const svc = vi.hoisted(() => ({
   isAdminUid: vi.fn(), adminLogin: vi.fn(), adminLogout: vi.fn(async () => undefined), reauthenticate: vi.fn(),
   dashboardCounts: vi.fn(async () => ({ users: 7, messages: 3, flagged: 1, openReports: 2, unreviewedEvents: 0, premiumActive: 1 })),
+  subscribeLiveFeed: vi.fn(() => () => undefined), getPublicSettings: vi.fn(async () => null),
   listMessages: vi.fn(async () => []), listReports: vi.fn(async () => []), moderateMessage: vi.fn(),
 }));
 vi.mock("./adminService", async (orig) => ({ ...(await orig<typeof import("./adminService")>()), ...svc }));

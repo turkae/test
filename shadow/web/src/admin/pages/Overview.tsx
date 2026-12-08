@@ -1,5 +1,5 @@
-import { Link } from "react-router-dom";
-import { activitySample, dashboardCounts, listAudit, listSecurityEvents, messageStats, reviewSecurityEvent, visitSample, type Bucket } from "../adminService";
+import { activitySample, listAudit, listSecurityEvents, messageStats, reviewSecurityEvent, visitSample, type Bucket } from "../adminService";
+export { Dashboard } from "./Command";
 import { ActionStatus, ConfirmButton, fmt, KV, Notice, Panel, Trust, useAction, useAdmin, useLoad } from "../ui";
 import { useState } from "react";
 
@@ -10,30 +10,6 @@ function Buckets({ title, rows }: { title: string; rows: Bucket[] }) {
     <div className="hud-buckets"><h3>{title}</h3>
       {rows.length === 0 ? <p className="hud-muted">Veri yok</p> : rows.map((r) => <div key={r.key} className="hud-bar"><span>{r.key}</span><b>{r.n}</b></div>)}
     </div>
-  );
-}
-
-export function Dashboard() {
-  const { deps } = useAdmin();
-  const { data, error, loading } = useLoad(() => dashboardCounts(deps), [deps]);
-  const cells: Array<[string, number | null | undefined, string?]> = [
-    ["Kullanıcı", data?.users], ["Mesaj", data?.messages], ["İşaretli mesaj", data?.flagged], ["Açık şikâyet", data?.openReports, "/reports"],
-    ["İncelenmemiş güvenlik olayı", data?.unreviewedEvents, "/security"], ["Aktif Premium", data?.premiumActive, "/premium"],
-    ["Bugün gelen mesaj", data?.messagesToday], ["Aktif oturum (son 5 dk)", data?.activeSessions, "/telemetry"], ["Engelli IP", data?.bannedIps, "/telemetry"],
-  ];
-  return (
-    <Panel title="Genel Bakış" testId="dashboard">
-      <Loading error={error} loading={loading} />
-      <div className="hud-grid">
-        {cells.map(([label, n, to]) => (
-          <div key={label} className="hud-stat">
-            <span className="hud-muted">{label}</span><strong data-testid={`stat-${label}`}>{n ?? "—"}</strong>
-            <Trust kind="server" />{to ? <Link to={to}>aç</Link> : null}
-          </div>
-        ))}
-      </div>
-      <Notice>Sayımlar Firestore toplulaştırma sorgularıdır (Spark'ta ücretsiz kota içinde). "—" = o sayım okunamadı.</Notice>
-    </Panel>
   );
 }
 

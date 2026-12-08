@@ -6,6 +6,7 @@ import { isFirebaseConfigured } from "../shared/firebase/config";
 import { t } from "../shared/i18n";
 import { adminLogin, adminLogout, isAdminUid, reauthenticate, type AdminDeps } from "./adminService";
 import { ADMIN_MODULES } from "./modules";
+import { CommandPalette } from "./Palette";
 import { AdminContext, errText, Field, Notice, useReauthGuard } from "./ui";
 
 /**
@@ -22,6 +23,18 @@ export function AdminApp({ depsOverride }: { depsOverride?: AdminDeps }) {
   const deps = useMemo<AdminDeps | null>(() => depsOverride ?? (configured ? { auth: getFirebaseAuth(), db: getDb() } : null), [depsOverride, configured]);
   const [phase, setPhase] = useState<Phase>({ s: "loading" });
   const [navOpen, setNavOpen] = useState(false);
+  const [palette, setPalette] = useState(false);
+  const ready = phase.s === "ready";
+  useEffect(() => {
+    if (!ready) return;
+    const onKey = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      const typing = tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || (e.target as HTMLElement | null)?.isContentEditable === true;
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); setPalette((v) => !v); }
+      else if (e.key === "/" && !typing) { e.preventDefault(); setPalette(true); }
+    };
+    window.addEventListener("keydown", onKey); return () => window.removeEventListener("keydown", onKey);
+  }, [ready]);
   const deniedRef = useRef(false);
 
   useEffect(() => {
@@ -48,14 +61,15 @@ export function AdminApp({ depsOverride }: { depsOverride?: AdminDeps }) {
         <header className="adm-top">
           <button className="hud-btn ghost adm-burger" aria-label="Menüyü aç/kapat" aria-expanded={navOpen} onClick={() => setNavOpen((o) => !o)}>☰</button>
           <strong className="hud-title"><span className="cmd-dot" aria-hidden="true" /> SHADOW <i>//</i> SUPER ADMIN</strong>
+          <button type="button" className="hud-btn ghost adm-kbd" aria-label="Komut paleti" onClick={() => setPalette(true)}>🔎 Ara / Git <kbd>Ctrl K</kbd></button>
           <Clock />
           <button className="hud-btn ghost" onClick={() => void adminLogout(deps)}>Çıkış</button>
         </header>
         <nav className={`adm-nav ${navOpen ? "open" : ""}`} aria-label="Yönetim modülleri">
           {NAV_GROUPS.map((g) => (
-            <div className="adm-nav-group" key={g.title}>
-              <div className="adm-nav-h">{g.title}</div>
-              {g.paths.map((path) => { const m = ADMIN_MODULES.find((x) => x.path === path); return m ? <NavLink key={m.path} to={`/${m.path}`} onClick={() => setNavOpen(false)}><span className="adm-ic" aria-hidden="true">{ICONS[m.path] ?? "•"}</span>{t(m.label)}</NavLink> : null; })}
+            <div className="adm-nav-group" key={g}>
+              <div className="adm-nav-h">{g}</div>
+              {ADMIN_MODULES.filter((m) => m.group === g).map((m) => <NavLink key={m.path} to={`/${m.path}`} title={m.desc} onClick={() => setNavOpen(false)}><span className="adm-ic" aria-hidden="true">{m.icon}</span>{t(m.label)}</NavLink>)}
             </div>
           ))}
         </nav>
@@ -66,19 +80,14 @@ export function AdminApp({ depsOverride }: { depsOverride?: AdminDeps }) {
             <Route path="*" element={<Navigate to="/live" replace />} />
           </Routes>
         </main>
+        <CommandPalette open={palette} onClose={() => setPalette(false)} onLogout={() => void adminLogout(deps)} />
         {reauth ? <ReauthDialog deps={deps} onDone={(ok) => { reauth.resolve(ok); setReauth(null); }} /> : null}
       </div>
     </AdminContext.Provider>
   );
 }
 
-const NAV_GROUPS: Array<{ title: string; paths: string[] }> = [
-  { title: "KOMUTA", paths: ["live", "dashboard"] },
-  { title: "İZLEME", paths: ["telemetry", "visitors", "activity", "security"] },
-  { title: "KULLANICI & İÇERİK", paths: ["users", "messages", "message-stats", "reports"] },
-  { title: "YÖNETİM", paths: ["premium", "games", "settings", "audit"] },
-];
-const ICONS: Record<string, string> = { live: "🔴", dashboard: "📊", telemetry: "🛰️", visitors: "👁️", activity: "🧭", security: "🛡️", users: "👥", messages: "💬", "message-stats": "📈", reports: "🚩", premium: "💎", games: "🎮", settings: "⚙️", audit: "📜" };
+const NAV_GROUPS = ["KOMUTA", "İZLEME", "KULLANICI & İÇERİK", "YÖNETİM"] as const;
 
 /** UTC+3 (İstanbul) canlı saat: operatör zaman damgalarını aynı saat dilimiyle okur. */
 function Clock() {
