@@ -206,3 +206,25 @@ export async function renderProfileSticker(i: StickerInput): Promise<Blob> {
   drawProfileSticker(ctx, i, 900, 820);
   return new Promise((res, rej) => canvas.toBlob((b) => (b ? res(b) : rej(new Error("png-failed"))), "image/png"));
 }
+
+/** Hikâye çıkartması olarak mesaj kartı (saydam arka plan): üstte gradyan başlık, altta açık gövde. */
+export async function renderNglSticker(i: { prompt: string; message: string; from: string; to: string }): Promise<Blob> {
+  const W = 900, H = 760, R = 64, HEAD = 270;
+  const canvas = document.createElement("canvas"); canvas.width = W; canvas.height = H;
+  const ctx = canvas.getContext("2d"); if (!ctx) throw new Error("canvas-unsupported");
+  ctx.clearRect(0, 0, W, H);
+  ctx.save(); ctx.shadowColor = "rgba(0,0,0,.22)"; ctx.shadowBlur = 36; ctx.shadowOffsetY = 12;
+  roundRect(ctx, 40, 30, W - 80, H - 80, R); ctx.fillStyle = "#eef4ff"; ctx.fill(); ctx.restore();
+  ctx.save(); roundRect(ctx, 40, 30, W - 80, H - 80, R); ctx.clip();
+  const g = ctx.createLinearGradient(40, 30, W - 40, 30 + HEAD); g.addColorStop(0, i.from); g.addColorStop(1, i.to);
+  ctx.fillStyle = g; ctx.fillRect(40, 30, W - 80, HEAD); ctx.restore();
+  ctx.textAlign = "center"; ctx.textBaseline = "alphabetic";
+  const p = fitText(ctx, i.prompt, W - 220, HEAD - 70, 64, 32, "800");
+  ctx.fillStyle = "#fff"; ctx.font = `800 ${p.size}px ${FONT}`;
+  const ph = p.lines.length * p.size * 1.2; p.lines.forEach((l, n) => ctx.fillText(l, W / 2, 30 + (HEAD - ph) / 2 + p.size + n * p.size * 1.2 - 6));
+  const bodyH = H - 80 - HEAD;
+  const m = fitText(ctx, i.message, W - 220, bodyH - 80, 72, 30, "800");
+  ctx.fillStyle = "#0f1115"; ctx.font = `800 ${m.size}px ${FONT}`;
+  const mh = m.lines.length * m.size * 1.25; m.lines.forEach((l, n) => ctx.fillText(l, W / 2, 30 + HEAD + (bodyH - mh) / 2 + m.size + n * m.size * 1.25 - 6));
+  return new Promise((res, rej) => canvas.toBlob((b) => (b ? res(b) : rej(new Error("png-failed"))), "image/png"));
+}

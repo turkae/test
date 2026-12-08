@@ -161,5 +161,5 @@ async function register(page, u, avatarIdx = 0) {
 
   await browser.close(); server.kill();
   console.log(`\nNGL E2E: ${results.length}/13 başarılı`);
-  process.exit(results.length === 12 ? 0 : 1);
+  process.exit(results.length === 13 ? 0 : 1);
 })();

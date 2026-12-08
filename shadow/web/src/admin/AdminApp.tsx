@@ -5,7 +5,7 @@ import { getDb, getFirebaseAuth } from "../shared/firebase/client";
 import { isFirebaseConfigured } from "../shared/firebase/config";
 import { t } from "../shared/i18n";
 import { adminLogin, adminLogout, isAdminUid, reauthenticate, type AdminDeps } from "./adminService";
-import { ADMIN_MODULES } from "./modules";
+import { ADMIN_MODULES, ADMIN_SECTIONS, TAB_LABEL, sectionOf } from "./modules";
 import { CommandPalette } from "./Palette";
 import { FxCanvas, LookMenu, useAdminLook } from "./Theme";
 import { AdminContext, errText, Field, Notice, useReauthGuard } from "./ui";
@@ -30,10 +30,10 @@ export function AdminApp({ depsOverride }: { depsOverride?: AdminDeps }) {
   const configured = depsOverride !== undefined || isFirebaseConfigured();
   const deps = useMemo<AdminDeps | null>(() => depsOverride ?? (configured ? { auth: getFirebaseAuth(), db: getDb() } : null), [depsOverride, configured]);
   const [phase, setPhase] = useState<Phase>({ s: "loading" });
-  const [navOpen, setNavOpen] = useState(false);
   const [palette, setPalette] = useState(false);
   const look = useAdminLook();
   const loc = useLocation();
+  const section = sectionOf(loc.pathname.replace(/^\//, "").split("/")[0] ?? "");
   const ready = phase.s === "ready";
   useEffect(() => {
     if (!ready) return;
@@ -68,30 +68,30 @@ export function AdminApp({ depsOverride }: { depsOverride?: AdminDeps }) {
   return (
     <AdminContext.Provider value={{ deps, uid: phase.uid, guard }}>
       <FxCanvas mode={look.fx} accent={look.theme.accent} />
-      <div className="adm-shell">
+      <div className={`adm-shell adm-v2${look.theme.id === "sade" ? " adm-light" : ""}`}>
         <header className="adm-top">
-          <button className="hud-btn ghost adm-burger" aria-label="Menüyü aç/kapat" aria-expanded={navOpen} onClick={() => setNavOpen((o) => !o)}>☰</button>
-          <strong className="hud-title"><span className="cmd-dot" aria-hidden="true" /> SHADOW <i>//</i> SUPER ADMIN</strong>
-          <button type="button" className="hud-btn ghost adm-kbd" aria-label="Komut paleti" onClick={() => setPalette(true)}>🔎 Ara / Git <kbd>Ctrl K</kbd></button>
-          <Clock />
+          <strong className="hud-title"><span className="cmd-dot" aria-hidden="true" /> SHADOW <i>Yönetim</i></strong>
+          <button type="button" className="hud-btn ghost adm-kbd" aria-label="Komut paleti" onClick={() => setPalette(true)}>🔎 <span>Ara / Git</span> <kbd>Ctrl K</kbd></button>
+          <span className="adm-spacer" />
           <LookMenu look={look} />
-          <a className="hud-btn ghost adm-back" href={userAppUrl()} data-testid="back-to-app">← Uygulama</a>
+          <a className="hud-btn ghost adm-back" href={userAppUrl()} data-testid="back-to-app">← <span>Uygulama</span></a>
           <button className="hud-btn ghost" onClick={() => void adminLogout(deps)}>Çıkış</button>
         </header>
-        <nav className={`adm-nav ${navOpen ? "open" : ""}`} aria-label="Yönetim modülleri">
-          {NAV_GROUPS.map((g) => (
-            <div className="adm-nav-group" key={g}>
-              <div className="adm-nav-h">{g}</div>
-              {ADMIN_MODULES.filter((m) => m.group === g).map((m) => <NavLink key={m.path} to={`/${m.path}`} title={m.desc} onClick={() => setNavOpen(false)}><span className="adm-ic" aria-hidden="true">{m.icon}</span>{t(m.label)}</NavLink>)}
-            </div>
+        <nav className="adm-nav" aria-label="Yönetim bölümleri">
+          {ADMIN_SECTIONS.map((sec) => (
+            <NavLink key={sec.id} to={`/${sec.paths[0]}`} className={() => (sec.id === section.id ? "active" : "")}><span className="adm-ic" aria-hidden="true">{sec.icon}</span><span className="adm-nl">{sec.label}</span></NavLink>
           ))}
         </nav>
-        {navOpen ? <button type="button" className="adm-scrim" aria-label="Menüyü kapat" onClick={() => setNavOpen(false)} /> : null}
         <main className="adm-main">
+          {section.paths.length > 1 ? (
+            <nav className="adm-tabs" aria-label="Alt sayfalar">
+              {section.paths.map((p) => <NavLink key={p} to={`/${p}`}>{TAB_LABEL[p] ?? p}</NavLink>)}
+            </nav>
+          ) : null}
           <div className="adm-page" key={loc.pathname}>
           <Routes>
             {ADMIN_MODULES.map((m) => <Route key={m.path} path={`/${m.path}`} element={<m.component />} />)}
-            <Route path="*" element={<Navigate to="/live" replace />} />
+            <Route path="*" element={<Navigate to="/dashboard" replace />} />
           </Routes>
           </div>
         </main>
@@ -100,15 +100,6 @@ export function AdminApp({ depsOverride }: { depsOverride?: AdminDeps }) {
       </div>
     </AdminContext.Provider>
   );
-}
-
-const NAV_GROUPS = ["KOMUTA", "İZLEME", "KULLANICI & İÇERİK", "YÖNETİM"] as const;
-
-/** UTC+3 (İstanbul) canlı saat: operatör zaman damgalarını aynı saat dilimiyle okur. */
-function Clock() {
-  const [now, setNow] = useState(() => new Date());
-  useEffect(() => { const i = window.setInterval(() => setNow(new Date()), 1000); return () => window.clearInterval(i); }, []);
-  return <span className="adm-clock" aria-label="İstanbul saati">{now.toLocaleTimeString("tr-TR", { timeZone: "Europe/Istanbul", hour12: false })} <small>UTC+3</small></span>;
 }
 
 function Gate({ children }: { children: React.ReactNode }) {

@@ -1,7 +1,7 @@
 import { getApp, getApps, initializeApp, type FirebaseApp } from "firebase/app";
 import { initializeAppCheck, ReCaptchaV3Provider } from "firebase/app-check";
 import { connectAuthEmulator, getAuth, type Auth } from "firebase/auth";
-import { connectFirestoreEmulator, getFirestore, type Firestore } from "firebase/firestore";
+import { connectFirestoreEmulator, getFirestore, initializeFirestore, type Firestore } from "firebase/firestore";
 import { readAppCheckSiteKey, readFirebaseConfig, type FirebaseWebConfig } from "./config";
 
 export class FirebaseNotConfiguredError extends Error {
@@ -22,6 +22,14 @@ function connectEmulators(app: FirebaseApp, auth: Auth, db: Firestore) {
   connectAuthEmulator(auth, "http://127.0.0.1:9099", { disableWarnings: true });
   connectFirestoreEmulator(db, "127.0.0.1", 8080);
   emulatorsConnected.add(app.name);
+}
+
+/**
+ * Firestore istemcisi. Mobil ağ/WebView'de WebChannel akışı sık sık tamponlanır (mesaj "geç geliyor"):
+ * uzun-sorgu (long polling) otomatik algılanır ve gerektiğinde devreye girer; ilk çağrıdan sonra aynı örnek döner.
+ */
+function firestoreFor(app: FirebaseApp): Firestore {
+  try { return initializeFirestore(app, { experimentalAutoDetectLongPolling: true }); } catch { return getFirestore(app); }
 }
 
 function requireConfig(): FirebaseWebConfig {
@@ -45,12 +53,12 @@ export function getFirebaseApp(): FirebaseApp {
 export function getFirebaseAuth(): Auth {
   const app = getFirebaseApp();
   const auth = getAuth(app);
-  connectEmulators(app, auth, getFirestore(app));
+  connectEmulators(app, auth, firestoreFor(app));
   return auth;
 }
 export function getDb(): Firestore {
   const app = getFirebaseApp();
-  const db = getFirestore(app);
+  const db = firestoreFor(app);
   connectEmulators(app, getAuth(app), db);
   return db;
 }
@@ -67,12 +75,12 @@ export function getSenderApp(): FirebaseApp {
 export function getSenderAuth(): Auth {
   const app = getSenderApp();
   const auth = getAuth(app);
-  connectEmulators(app, auth, getFirestore(app));
+  connectEmulators(app, auth, firestoreFor(app));
   return auth;
 }
 export function getSenderDb(): Firestore {
   const app = getSenderApp();
-  const db = getFirestore(app);
+  const db = firestoreFor(app);
   connectEmulators(app, getAuth(app), db);
   return db;
 }

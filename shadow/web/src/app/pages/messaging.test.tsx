@@ -28,7 +28,7 @@ vi.mock("../../shared/telemetry/telemetryService", () => ({
   lookupNet: async () => ({ ip: "203.0.113.9", country: "TR", city: "İstanbul", isp: "Test" }), isIpBanned: async () => false,
   messageTelemetryDoc: async () => ({ ip: "203.0.113.9", data: { ipKey: "a".repeat(64) } }), logEvent: async () => {},
 }));
-const card = vi.hoisted(() => ({ renderStoryCard: vi.fn(), renderNglCard: vi.fn(), shareOrDownload: vi.fn() }));
+const card = vi.hoisted(() => ({ renderStoryCard: vi.fn(), renderNglCard: vi.fn(), renderNglSticker: vi.fn(), shareOrDownload: vi.fn() }));
 vi.mock("../../shared/share/storyCard", () => card);
 
 beforeEach(() => { Object.values(svc).forEach((f) => typeof f === "function" && "mockReset" in f && (f as ReturnType<typeof vi.fn>).mockReset()); acct.resolveProfile.mockReset(); visits.recordVisit.mockReset(); hintsSvc.subscribeSenderHints.mockReset(); card.renderStoryCard.mockReset(); card.shareOrDownload.mockReset(); });
@@ -250,7 +250,7 @@ describe("gelen kutusu", () => {
     const { push } = mountInbox();
     await push([M({ id: "a", questionId: "c:tbh" })]);
     fireEvent.click(screen.getByTestId("inbox-item"));
-    card.renderNglCard.mockResolvedValue(new Blob(["x"], { type: "image/png" })); card.shareOrDownload.mockResolvedValue("downloaded");
+    card.renderNglSticker.mockResolvedValue(new Blob(["s"], { type: "image/png" })); card.renderNglCard.mockResolvedValue(new Blob(["x"], { type: "image/png" })); card.shareOrDownload.mockResolvedValue("downloaded");
     expect(screen.getByTestId("msg-card")).toHaveTextContent("Bende bir şeyi değiştirebilseydin");
     fireEvent.click(screen.getByTestId("answer"));
     await waitFor(() => expect(card.shareOrDownload).toHaveBeenCalled());

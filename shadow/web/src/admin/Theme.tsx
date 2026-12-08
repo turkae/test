@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 /** Süper Admin görünümü: renk teması + arka plan efekti. Tercihler yalnızca bu tarayıcıda saklanır. */
 export interface AdminTheme { id: string; label: string; accent: string; line: string; bg: string; panel: string; rgb: string }
 export const ADMIN_THEMES: readonly AdminTheme[] = [
+  { id: "sade", label: "Sade (açık)", accent: "#5b3df5", line: "#e3e6ee", bg: "#f4f6fb", panel: "#ffffff", rgb: "91,61,245" },
   { id: "cyber", label: "Siber Mavi", accent: "#5cf2ff", line: "#23406b", bg: "#04080f", panel: "#09121f", rgb: "92,242,255" },
   { id: "violet", label: "Mor Neon", accent: "#c084fc", line: "#3a2a63", bg: "#05020b", panel: "#0d0719", rgb: "192,132,252" },
   { id: "matrix", label: "Matrix", accent: "#4ade80", line: "#1c4a2c", bg: "#020a05", panel: "#07140b", rgb: "74,222,128" },
@@ -19,8 +20,8 @@ const write = (k: string, v: string) => { try { localStorage.setItem(K + k, v); 
 const reduced = () => typeof window === "undefined" || typeof window.matchMedia !== "function" || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 export function useAdminLook() {
-  const [themeId, setThemeId] = useState(() => read("theme") ?? "cyber");
-  const [fx, setFx] = useState<Fx>(() => { const v = read("fx"); return v === "snow" || v === "matrix" || v === "stars" || v === "off" ? v : reduced() ? "off" : "snow"; });
+  const [themeId, setThemeId] = useState(() => read("theme") ?? "sade");
+  const [fx, setFx] = useState<Fx>(() => { const v = read("fx"); return v === "snow" || v === "matrix" || v === "stars" || v === "off" ? v : "off"; });
   const theme = ADMIN_THEMES.find((x) => x.id === themeId) ?? ADMIN_THEMES[0]!;
   useEffect(() => {
     const r = document.documentElement.style;

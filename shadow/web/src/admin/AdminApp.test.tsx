@@ -45,11 +45,11 @@ describe("erişim kapısı", () => {
     await waitFor(() => expect(screen.getByText(/yönetici listesinde değil/)).toBeInTheDocument());
     expect(svc.adminLogout).toHaveBeenCalled(); expect(screen.queryByRole("navigation")).toBeNull(); expect(screen.queryByTestId("users")).toBeNull();
   });
-  it("admin için 14 modül menüde; genel bakış sayımları gösterilir", async () => {
+  it("admin için 5 bölüm menüde (14 modül alt sekmelerde); genel bakış sayımları gösterilir", async () => {
     svc.isAdminUid.mockResolvedValue(true);
     renderApp("/dashboard"); await emit({ uid: "a1" });
     await waitFor(() => expect(screen.getByTestId("dashboard")).toBeInTheDocument());
-    expect(screen.getByRole("navigation", { name: "Yönetim modülleri" }).querySelectorAll("a")).toHaveLength(14);
+    expect(screen.getByRole("navigation", { name: "Yönetim bölümleri" }).querySelectorAll("a")).toHaveLength(5);
     await waitFor(() => expect(screen.getByTestId("stat-Kullanıcı")).toHaveTextContent("7"));
   });
   it("giriş hatası genel mesajla gösterilir", async () => {

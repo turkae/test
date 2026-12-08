@@ -9,8 +9,8 @@ import {
   blockSender, deleteMessage, replyToMessage, reportMessage, REPORT_REASONS, setArchived, setFavorite, unblockSender,
   type MessageView, type ReportReason,
 } from "../../shared/messages/messageService";
-import { shareToWhatsApp } from "../../shared/share/nativeShare";
-import { renderNglCard, shareOrDownload } from "../../shared/share/storyCard";
+import { shareStoryToInstagram, shareToWhatsApp } from "../../shared/share/nativeShare";
+import { renderNglCard, renderNglSticker, shareOrDownload } from "../../shared/share/storyCard";
 import type { SenderHintView } from "../../shared/messages/senderHints";
 import { dayPartOf } from "../../shared/messages/senderHints";
 import { catLabel } from "../components/catLabel";
@@ -72,6 +72,11 @@ export function MessageScreen({ deps, account, m, hint, hintsLocked, active, onC
     if (platform === "x") { setSheet("reply"); return; }
     void run(async () => {
       if (platform === "whatsapp") { await shareToWhatsApp(`“${m.body}”`, link); return; }
+      if (platform === "instagram") {
+        // NGL gibi: Instagram hikâye düzenleyicisi kart çıkartmasıyla DOĞRUDAN açılır.
+        const how = await shareStoryToInstagram(await renderNglSticker({ prompt, message: m.body, from, to }), link, bgA, bgB);
+        if (how === "native") return;
+      }
       await shareOrDownload(await image(), `shadow-${m.id}.png`, "SHADOW");
     });
   };

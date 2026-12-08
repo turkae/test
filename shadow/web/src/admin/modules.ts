@@ -35,3 +35,19 @@ export const ADMIN_MODULES: readonly AdminModule[] = [
   { path: "settings", label: "admin.nav.settings", component: SettingsPage, icon: "⚙️", group: "YÖNETİM", desc: "Bakım modu, duyuru, yeni kayıt, log temizliği." },
   { path: "audit", label: "admin.nav.audit", component: AuditPage, icon: "📜", group: "YÖNETİM", desc: "Yöneticilerin yaptığı her işlemin denetim kaydı." },
 ];
+
+/** Sade gezinme: 14 modül 5 ana bölümde toplanır; bölüm içinde alt sekmeler görünür. Yollar değişmez (komut paleti/derin bağlantılar çalışır). */
+export interface AdminSection { id: string; label: string; icon: string; paths: readonly string[] }
+export const ADMIN_SECTIONS: readonly AdminSection[] = [
+  { id: "home", label: "Ana Sayfa", icon: "🏠", paths: ["dashboard", "live"] },
+  { id: "people", label: "Kullanıcılar", icon: "👥", paths: ["users", "premium"] },
+  { id: "content", label: "Mesajlar", icon: "💬", paths: ["messages", "reports", "message-stats"] },
+  { id: "watch", label: "İzleme", icon: "📡", paths: ["telemetry", "visitors", "activity", "security"] },
+  { id: "manage", label: "Yönetim", icon: "⚙️", paths: ["settings", "games", "audit"] },
+];
+export const sectionOf = (path: string): AdminSection => ADMIN_SECTIONS.find((s) => s.paths.includes(path)) ?? ADMIN_SECTIONS[0]!;
+/** Alt sekme kısa adları. */
+export const TAB_LABEL: Record<string, string> = {
+  dashboard: "Genel bakış", live: "Canlı akış", users: "Kullanıcılar", premium: "Premium", messages: "Tüm mesajlar", reports: "Şikâyetler", "message-stats": "İstatistik",
+  telemetry: "Canlı oturumlar", visitors: "Ziyaretçiler", activity: "Etkinlik", security: "Güvenlik", settings: "Ayarlar", games: "Oyunlar", audit: "Denetim kaydı",
+};
