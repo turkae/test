@@ -56,7 +56,7 @@ export function AdminApp({ depsOverride }: { depsOverride?: AdminDeps }) {
         <main className="adm-main">
           <Routes>
             {ADMIN_MODULES.map((m) => <Route key={m.path} path={`/${m.path}`} element={<m.component />} />)}
-            <Route path="*" element={<Navigate to="/dashboard" replace />} />
+            <Route path="*" element={<Navigate to="/live" replace />} />
           </Routes>
         </main>
         {reauth ? <ReauthDialog deps={deps} onDone={(ok) => { reauth.resolve(ok); setReauth(null); }} /> : null}

@@ -655,7 +655,7 @@ export interface FeedRow {
  * (mesaj kimliği = telemetri kimliği). Alıcı adları önbellekli `users` okumasıyla çözülür. Dönen fonksiyon dinlemeyi bırakır.
  * Spark kotası: yalnızca son `max` kayıt dinlenir; yeni mesajda yalnızca değişen belge okunur.
  */
-export function subscribeLiveFeed(deps: AdminDeps, onData: (rows: FeedRow[]) => void, onError: (e: AdminError) => void, max = 100): () => void {
+export function subscribeLiveFeed(deps: AdminDeps, onData: (rows: FeedRow[]) => void, onError: (e: AdminError) => void, max = 100, onStatus?: (s: { messages: number; telemetry: number; at: Date }) => void): () => void {
   let msgs: Array<{ id: string; x: Record<string, unknown> }> | null = null;
   const tels = new Map<string, SenderRow>();
   const names = new Map<string, string>();
@@ -663,6 +663,7 @@ export function subscribeLiveFeed(deps: AdminDeps, onData: (rows: FeedRow[]) => 
   let alive = true;
   const emit = () => {
     if (!alive || !msgs) return;
+    onStatus?.({ messages: msgs.length, telemetry: tels.size, at: new Date() });
     onData(msgs.map(({ id, x }) => {
       const m = msgRow(id, x); const t = tels.get(id);
       return {

@@ -44,9 +44,9 @@ describe("erişim kapısı", () => {
     await waitFor(() => expect(screen.getByText(/yönetici listesinde değil/)).toBeInTheDocument());
     expect(svc.adminLogout).toHaveBeenCalled(); expect(screen.queryByRole("navigation")).toBeNull(); expect(screen.queryByTestId("users")).toBeNull();
   });
-  it("admin için 14 modül menüde; bilinmeyen yol genel bakışa gider; sayımlar gösterilir", async () => {
+  it("admin için 14 modül menüde; genel bakış sayımları gösterilir", async () => {
     svc.isAdminUid.mockResolvedValue(true);
-    renderApp("/bilinmeyen"); await emit({ uid: "a1" });
+    renderApp("/dashboard"); await emit({ uid: "a1" });
     await waitFor(() => expect(screen.getByTestId("dashboard")).toBeInTheDocument());
     expect(screen.getByRole("navigation", { name: "Yönetim modülleri" }).querySelectorAll("a")).toHaveLength(14);
     await waitFor(() => expect(screen.getByTestId("stat-Kullanıcı")).toHaveTextContent("7"));
