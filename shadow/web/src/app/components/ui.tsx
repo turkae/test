@@ -52,12 +52,13 @@ export function Avatar({ id, size = 72, label }: { id: string; size?: number; la
   );
 }
 
-export function AvatarPicker({ value, onChange }: { value: string; onChange: (id: string) => void }) {
+export function AvatarPicker({ value, onChange, compact = false }: { value: string; onChange: (id: string) => void; compact?: boolean }) {
+  const ids = compact ? AVATAR_IDS.slice(0, 12) : AVATAR_IDS;
   return (
-    <div className="avatar-grid" role="radiogroup" aria-label={t("profile.avatar")}>
-      {AVATAR_IDS.map((id) => (
+    <div className={`avatar-grid${compact ? " compact" : ""}`} role="radiogroup" aria-label={t("profile.avatar")}>
+      {ids.map((id) => (
         <button key={id} type="button" role="radio" aria-checked={value === id} className={`avatar-opt ${value === id ? "sel" : ""}`} onClick={() => onChange(id)}>
-          <Avatar id={id} size={44} />
+          <Avatar id={id} size={compact ? 36 : 44} />
         </button>
       ))}
     </div>

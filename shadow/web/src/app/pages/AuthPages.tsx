@@ -1,6 +1,6 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Link, Navigate, useNavigate } from "react-router-dom";
-import { completeRegistration, loginWithIdentifier, quickRegister, requestPasswordReset } from "../../shared/auth/accountService";
+import { completeRegistration, isEmailTaken, isUsernameTaken, loginWithIdentifier, quickRegister, requestPasswordReset } from "../../shared/auth/accountService";
 import { AccountError } from "../../shared/auth/errors";
 import { validateEmail, validateUsername } from "../../shared/domain/validators";
 import { getPlatform, newRecoveryCode, setFlag, setPlatform, setRecovery } from "../ngl/local";
@@ -50,6 +50,20 @@ export function LoginPage() {
 type Step = "platform" | "username" | "email" | "avatar";
 const STEPS: Step[] = ["platform", "username", "email", "avatar"];
 
+type Avail = "idle" | "checking" | "taken" | "free";
+/** Yazarken (debounce) kullanıcı adı/e-posta kullanımda mı diye bakar; eski yanıtlar yok sayılır. */
+function useAvailability(value: string, valid: boolean, check: ((v: string) => Promise<boolean | null>) | null): Avail {
+  const [state, setState] = useState<Avail>("idle");
+  useEffect(() => {
+    if (!valid || !check) { setState("idle"); return; }
+    let live = true; setState("checking");
+    const h = window.setTimeout(() => { void check(value).then((taken) => { if (live) setState(taken ? "taken" : taken === false ? "free" : "idle"); }); }, 350);
+    return () => { live = false; window.clearTimeout(h); };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [value, valid]);
+  return state;
+}
+
 /** KAYIT SİHİRBAZI (tek hesapta e-posta yok): platform → kullanıcı adı → şifre → avatar. Hesap son adımda oluşturulur. */
 export function RegisterPage() {
   const { phase, deps, refresh } = useAuth();
@@ -60,12 +74,15 @@ export function RegisterPage() {
   const [username, setUsername] = useState(""); const [email, setEmail] = useState("");
   const [avatarId, setAvatarId] = useState("a01");
   const [err, setErr] = useState<string | null>(null); const [busy, setBusy] = useState(false);
+  const uErr = validateUsername(username);
+  const eOk = validateEmail(email);
+  const uAv = useAvailability(username, !uErr && username !== "" && step === "username", deps ? (v) => isUsernameTaken(deps, v) : null);
+  const eAv = useAvailability(email.trim().toLowerCase(), eOk && step === "email", deps ? (v) => isEmailTaken(deps, v) : null);
   if (phase === "unconfigured") return <Unconfigured />;
   // Kayıt sürerken (Auth hesabı oluştu, belgeler henüz yazılmadı) yönlendirme yapılmaz: başarısızlıkta hata bu sayfada görünmelidir.
   if (!busy && (phase === "ready" || phase === "needsProfile")) return <Navigate to="/app/me" replace />;
   const i = STEPS.indexOf(step);
   const back = () => { setErr(null); if (i === 0) nav("/"); else setStep(STEPS[i - 1]!); };
-  const uErr = validateUsername(username);
   const finish = async (picked: boolean) => {
     if (!deps) return;
     setBusy(true); setErr(null);
@@ -108,6 +125,9 @@ export function RegisterPage() {
           <p className="ngl-sub">{ngl("usernameHint")}</p>
           <p className="ngl-sub ngl-terms">Devam ederek <Link to="/app/privacy" target="_blank">{t("auth.register.consentLink")}</Link>ni okuduğunu ve verilerinin burada açıklandığı şekilde işlenmesini kabul ettiğini onaylarsın.</p>
           {username !== "" && uErr ? <p className="ngl-err" role="alert">{t(`err.username-${uErr}` as MessageKey)}</p> : null}
+          {!uErr && uAv === "taken" ? <p className="ngl-err" role="alert" data-testid="username-taken">Bu kullanıcı adı zaten alınmış. Başka bir ad dene.</p> : null}
+          {!uErr && uAv === "free" ? <p className="ngl-ok" data-testid="username-free">✓ @{username} müsait</p> : null}
+          {!uErr && uAv === "checking" ? <p className="ngl-chk">Kontrol ediliyor…</p> : null}
         </>
       ) : null}
       {step === "email" ? (
@@ -115,18 +135,20 @@ export function RegisterPage() {
           <h2 className="ngl-h">E-postanı yaz</h2>
           <label className="ngl-pill"><input aria-label={t("auth.email")} type="email" inputMode="email" autoFocus autoComplete="email" autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder="ornek@mail.com" value={email} onChange={(e) => setEmail(e.target.value)} /></label>
           <p className="ngl-sub">Şifreni unutursan sıfırlamak için kullanılır. E-postanı doğrulamana gerek yok; mesajların doğrulamasız da gelir.</p>
-          {email !== "" && !validateEmail(email) ? <p className="ngl-err" role="alert">{t("err.invalid-email")}</p> : null}
+          {email !== "" && !eOk ? <p className="ngl-err" role="alert">{t("err.invalid-email")}</p> : null}
+          {eOk && eAv === "taken" ? <p className="ngl-err" role="alert" data-testid="email-taken">Bu e-posta zaten kayıtlı. Giriş yapmayı dene ya da başka bir e-posta yaz.</p> : null}
+          {eOk && eAv === "free" ? <p className="ngl-ok" data-testid="email-free">✓ E-posta kullanılabilir</p> : null}
         </>
       ) : null}
       {step === "avatar" ? (
         <>
           <h2 className="ngl-h">{ngl("pickAvatar")}</h2>
-          <div className="ngl-avwrap"><Avatar id={avatarId} size={150} /></div>
-          <AvatarPicker value={avatarId} onChange={setAvatarId} />
+          <div className="ngl-avwrap"><Avatar id={avatarId} size={112} /></div>
+          <AvatarPicker compact value={avatarId} onChange={setAvatarId} />
         </>
       ) : null}
       {err ? <div className="ngl-err-box"><Alert>{err}</Alert></div> : null}
-      <button type="submit" className="ngl-cta white" disabled={busy || (step === "username" && !!uErr) || (step === "email" && !validateEmail(email))}>
+      <button type="submit" className="ngl-cta white" disabled={busy || (step === "username" && (!!uErr || uAv === "taken" || uAv === "checking")) || (step === "email" && (!eOk || eAv === "taken" || eAv === "checking"))}>
         {busy ? t("common.loading") : step === "avatar" ? ngl("create") : ngl("next")}
       </button>
     </form>

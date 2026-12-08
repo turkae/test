@@ -154,11 +154,30 @@ describe("kullanıcı adı değiştirme", () => {
   it("askıdaki kullanıcı ad değiştiremez", async () => { await assertFails(rename(registered(e, "u3"), "u3", "carol", "carolx")); });
 });
 
+describe("email_index (kayıtta canlı e-posta kontrolü)", () => {
+  const h = "a".repeat(64);
+  it("girişsiz tek belge okunur; liste yok", async () => {
+    await assertSucceeds(getDoc(doc(unauth(e), "email_index", h)));
+    await assertFails(getDocs(collection(unauth(e), "email_index")));
+    await assertFails(getDocs(collection(admin(e), "email_index")));
+  });
+  it("yalnızca kendi uid'iyle yazılır; kimlik 64 hex olmalı; sahibi siler", async () => {
+    const c = registered(e, "u2");
+    await assertSucceeds(setDoc(doc(c, "email_index", h), { uid: "u2", createdAt: serverTimestamp() }));
+    await assertFails(setDoc(doc(c, "email_index", "b".repeat(64)), { uid: "u9", createdAt: serverTimestamp() }));
+    await assertFails(setDoc(doc(c, "email_index", "kisa"), { uid: "u2", createdAt: serverTimestamp() }));
+    await assertFails(setDoc(doc(c, "email_index", "c".repeat(64)), { uid: "u2", createdAt: serverTimestamp(), email: "x@y.z" }));
+    await assertFails(setDoc(doc(unauth(e), "email_index", "d".repeat(64)), { uid: "u2", createdAt: serverTimestamp() }));
+    await assertFails(deleteDoc(doc(registered(e, "u3"), "email_index", h)));
+    await assertSucceeds(deleteDoc(doc(c, "email_index", h)));
+  });
+});
+
 describe("usernames", () => {
-  it("giriş yapmış (anonim dahil) tek belge okuyabilir; girişsiz okuyamaz; liste yok", async () => {
+  it("herkes (girişsiz dahil, kayıt sihirbazı için) tek belge okuyabilir; liste yok", async () => {
     await assertSucceeds(getDoc(doc(anon(e, "a"), "usernames", "alice")));
     await assertSucceeds(getDoc(doc(registered(e, "u2"), "usernames", "alice")));
-    await assertFails(getDoc(doc(unauth(e), "usernames", "alice")));
+    await assertSucceeds(getDoc(doc(unauth(e), "usernames", "alice")));
     await assertFails(getDocs(collection(registered(e, "u2"), "usernames")));
     await assertFails(getDocs(collection(admin(e), "usernames")));
   });

@@ -12,6 +12,7 @@ import {
 } from "../domain/validators";
 import { PRIVACY_POLICY_VERSION, type Account, type PrivacySettings, type ProfileDoc, type UserDoc, type UserSettings } from "../domain/types";
 import { AccountError, mapFirebaseError } from "./errors";
+import { sha256Hex } from "../telemetry/telemetryService";
 
 export interface Deps { auth: Auth; db: Firestore }
 
@@ -57,7 +58,7 @@ export async function quickRegister(deps: Deps, input: QuickRegisterInput): Prom
   }
   try {
     if (!(await registrationsOpen(deps))) throw new AccountError("registrations-closed");
-    await createAccountDocs(deps, user.uid, { username: input.username.trim(), usernameLower: username, displayName: input.username.trim(), locale: input.locale, avatarId: input.avatarId });
+    await createAccountDocs(deps, user.uid, { username: input.username.trim(), usernameLower: username, displayName: input.username.trim(), locale: input.locale, avatarId: input.avatarId, ...(real ? { emailHash: await sha256Hex(real) } : {}) });
   } catch (e) { await rollbackAuth(deps, user); throw e; }
   return { uid: user.uid, verificationSent: false };
 }
@@ -115,7 +116,7 @@ async function rollbackAuth(deps: Deps, user: User) {
   try { await deleteUser(user); } catch { try { await signOut(deps.auth); } catch { /* yoksay */ } }
 }
 
-export interface NewAccountData { username: string; usernameLower: string; displayName: string; locale: "tr" | "en"; avatarId?: string }
+export interface NewAccountData { username: string; usernameLower: string; displayName: string; locale: "tr" | "en"; avatarId?: string; emailHash?: string }
 
 /** users + usernames + profiles belgelerini tek batch'te oluşturur (kayıt ve "kaydı tamamla" için ortak). */
 export async function createAccountDocs(deps: Deps, uid: string, d: NewAccountData): Promise<void> {
@@ -126,6 +127,7 @@ export async function createAccountDocs(deps: Deps, uid: string, d: NewAccountDa
     consent: { privacyVersion: PRIVACY_POLICY_VERSION, at: serverTimestamp() }, usernameChangedAt: null,
   });
   b.set(doc(deps.db, "usernames", d.usernameLower), { uid, createdAt: serverTimestamp() });
+  if (d.emailHash) b.set(doc(deps.db, "email_index", d.emailHash), { uid, createdAt: serverTimestamp() });
   b.set(doc(deps.db, "profiles", uid), {
     displayName: d.displayName, bio: "", avatarId: d.avatarId && isValidAvatar(d.avatarId) ? d.avatarId : "a01", themeId: "t_default", privacy: DEFAULT_PRIVACY,
     createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
@@ -317,6 +319,7 @@ export async function deleteAccount(deps: Deps, uid: string, password: string): 
     const fin = writeBatch(db);
     fin.delete(doc(db, "profiles", uid));
     if (lower) fin.delete(doc(db, "usernames", lower));
+    if (u.email && !u.email.endsWith("@shadow.invalid")) fin.delete(doc(db, "email_index", await sha256Hex(u.email.toLowerCase())));
     fin.delete(doc(db, "users", uid));
     await fin.commit();
   } catch (e) { throw mapFirebaseError(e); }
@@ -372,4 +375,13 @@ export async function resolveProfile(senderDeps: Deps, username: string): Promis
 export async function getPublicProfile(senderDeps: Deps, username: string): Promise<PublicProfile | null> {
   const r = await resolveProfile(senderDeps, username);
   return r.status === "ok" ? r.profile : null;
+}
+
+/** Kayıtta canlı kontrol: kullanıcı adı alınmış mı? Okunamazsa (ağ/kural) "bilinmiyor" (null) döner; asıl zorlama kayıtta yapılır. */
+export async function isUsernameTaken(deps: Deps, lower: string): Promise<boolean | null> {
+  try { return (await getDoc(doc(deps.db, "usernames", lower))).exists(); } catch { return null; }
+}
+/** Kayıtta canlı kontrol: e-posta kayıtlı mı? (`email_index/{sha256}`; e-posta düz metin saklanmaz.) */
+export async function isEmailTaken(deps: Deps, email: string): Promise<boolean | null> {
+  try { return (await getDoc(doc(deps.db, "email_index", await sha256Hex(email.trim().toLowerCase())))).exists(); } catch { return null; }
 }

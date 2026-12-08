@@ -210,3 +210,11 @@ button.ngl-av { cursor: pointer; }
 .ngl-arrow.left { left: .2rem; } .ngl-arrow.right { right: .2rem; }
 .ngl-arrow:disabled { opacity: .25; cursor: default; }
 @media (hover: hover) and (pointer: fine) { .ngl-arrow { display: grid; } }
+
+/* Avatar adımı: az sayıda, küçük, dengeli */
+.avatar-grid.compact { grid-template-columns: repeat(6, 44px); justify-content: center; gap: .5rem .55rem; max-height: none; overflow: visible; margin: .25rem auto 0; }
+.ngl-dark .avatar-grid.compact { max-height: none; overflow: visible; }
+.avatar-grid.compact .avatar-opt { padding: 3px; border-radius: 50%; }
+.avatar-grid.compact .avatar-opt svg rect { rx: 32px; }
+.ngl-ok { color: #34d399; font-size: .85rem; margin: .4rem .2rem 0; }
+.ngl-chk { color: #9ca3af; font-size: .85rem; margin: .4rem .2rem 0; }

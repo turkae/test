@@ -276,7 +276,8 @@ service cloud.firestore {
     // usernames — Kullanıcı adı rezervasyonu (benzersizlik). Herkes TEK belge okur; liste YOK.
     // =================================================================================
     match /usernames/{name} {
-      allow get: if signedIn();
+      // Kayıt sihirbazı, giriş yapmadan "bu ad alınmış mı?" kontrolü yapar. Belgede yalnızca uid/createdAt vardır.
+      allow get: if true;
       allow list: if false;  // kullanıcı adı taraması engellenir
       allow create: if isRegistered() && validUsername(name)
         && request.resource.data.keys().hasOnly(['uid', 'createdAt'])
@@ -291,6 +292,21 @@ service cloud.firestore {
       allow delete: if isOwner(resource.data.uid)
         && (!existsAfter(userPath(request.auth.uid))
             || getAfter(userPath(request.auth.uid)).data.usernameLower != name);
+    }
+
+    // =================================================================================
+    // email_index — E-posta var mı? (kayıtta canlı kontrol). Belge kimliği = SHA-256(küçük harfli e-posta);
+    // içinde e-posta YOK, yalnızca sahibin uid'i. Liste yok; tek belge okunabilir.
+    // =================================================================================
+    match /email_index/{h} {
+      allow get: if true;
+      allow list: if false;
+      allow create, update: if signedIn() && h.matches('^[a-f0-9]{64}$')
+        && request.resource.data.keys().hasOnly(['uid', 'createdAt'])
+        && request.resource.data.keys().hasAll(['uid', 'createdAt'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.createdAt == request.time;
+      allow delete: if signedIn() && isOwner(resource.data.uid);
     }
 
     // =================================================================================
