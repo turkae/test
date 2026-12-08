@@ -2,7 +2,6 @@ import { CountUp } from "../Theme";
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { dashboardCounts, feedLinkPath, getPublicSettings, subscribeLiveFeed, tally, type Counts, type FeedRow } from "../adminService";
-import { ADMIN_MODULES } from "../modules";
 import { Notice, Trust, useAdmin, useLoad } from "../ui";
 
 const HM = (d: Date | null) => (d ? d.toLocaleTimeString("tr-TR", { timeZone: "Europe/Istanbul", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false }) : "—");
@@ -51,11 +50,10 @@ export function Dashboard() {
     { label: "Engelli IP", n: c?.bannedIps, to: "/telemetry", icon: "⛔" },
   ];
   const attention = kpis.filter((k) => k.tone === "warn" && (k.n ?? 0) > 0);
-  const badge: Record<string, number | null | undefined> = { users: c?.users, messages: c?.messages, live: c?.messagesToday, telemetry: c?.activeSessions, reports: c?.openReports, security: c?.unreviewedEvents, premium: c?.premiumActive };
 
   return (
     <section className="hud-panel cc" data-testid="dashboard">
-      <header className="hud-panel-head"><h2>GENEL BAKIŞ — KOMUTA ÜSSÜ</h2><div className="hud-actions"><Trust kind="server" /> <button type="button" className="hud-btn ghost" onClick={() => { counts.reload(); settings.reload(); }}>↻ Yenile</button></div></header>
+      <header className="hud-panel-head"><h2>Genel bakış</h2><div className="hud-actions"><Trust kind="server" /> <button type="button" className="hud-btn ghost" onClick={() => { counts.reload(); settings.reload(); }}>↻ Yenile</button></div></header>
       <div className="hud-panel-body">
         {counts.error ? <Notice kind="error">{counts.error}</Notice> : null}
 
@@ -112,20 +110,9 @@ export function Dashboard() {
           </div>
         </div>
 
-        <h3 className="cc-h">Tüm modüller <span className="hud-muted">· Ctrl+K ile her yere atla</span></h3>
-        <div className="cc-launch" data-testid="launcher">
-          {ADMIN_MODULES.filter((m) => m.path !== "dashboard").map((m) => (
-            <Link key={m.path} to={`/${m.path}`} className="cc-mod">
-              <span className="cc-mod-ic" aria-hidden="true">{m.icon}</span>
-              <span className="cc-mod-t">{m.path in badge && badge[m.path] != null ? <i className="cc-mod-n">{badge[m.path]}</i> : null}<b>{moduleLabel(m.path)}</b><small>{m.desc}</small></span>
-            </Link>
-          ))}
-        </div>
-        <Notice>Sayımlar Firestore toplulaştırma sorgularıdır (Spark'ta ücretsiz kota içinde). "—" = o sayım okunamadı. Grafik ve listeler son 100 mesajın canlı akışından hesaplanır.</Notice>
       </div>
     </section>
   );
 }
 
-import { t } from "../../shared/i18n";
-function moduleLabel(path: string): string { const m = ADMIN_MODULES.find((x) => x.path === path); return m ? t(m.label) : path; }
+

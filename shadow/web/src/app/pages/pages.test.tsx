@@ -171,10 +171,15 @@ describe("paylaş ekranı (ana ekran)", () => {
     mount(<MePage />, ctx({ phase: "ready", account: account({ premium: true }) }));
     expect(screen.queryByText("🔒 PRO")).toBeNull();
   });
-  it("kart düzenleyicide zar ve hazır sorular vardır", () => {
+  it("Aa kartın üzerinde yazmayı açar; hazır soru paneli ve zar YOKTUR; bitince kaydeder", async () => {
+    svc.updateProfile.mockResolvedValue(undefined);
     mount(<MePage />, ctx({ phase: "ready", account: account() }));
     fireEvent.click(screen.getByTestId("edit-text"));
-    expect(screen.getByTestId("dice")).toBeInTheDocument();
+    expect(screen.queryByTestId("dice")).toBeNull();
+    const ed = screen.getByTestId("card-prompt-edit");
+    fireEvent.change(ed, { target: { value: "bana bir sır ver" } });
+    fireEvent.click(screen.getByTestId("edit-text"));
+    await waitFor(() => expect(svc.updateProfile).toHaveBeenCalledWith(expect.anything(), "u1", { prompt: "bana bir sır ver" }));
   });
   it("🎨 her dokunuşta sıradaki temayı uygular (Premium kilitliler atlanır)", async () => {
     svc.updateProfile.mockResolvedValue(undefined);
@@ -196,11 +201,11 @@ describe("paylaş ekranı (ana ekran)", () => {
     fireEvent.click(screen.getByTestId("edit-card"));
     await waitFor(() => expect(svc.updateProfile).toHaveBeenLastCalledWith(expect.anything(), "u1", { themeId: "p_zilla" }));
   });
-  it("varsayılan olmayan temada kart işareti görünür ve sıfırla varsayılana döner", async () => {
+  it("varsayılan olmayan temada büyük başlık YOK ve sıfırla varsayılana döner", async () => {
     svc.updateProfile.mockResolvedValue(undefined);
     const a = account(); a.profile!.themeId = "t_pub";
     mount(<MePage />, ctx({ phase: "ready", account: a }));
-    expect(screen.getByTestId("theme-mark")).toHaveTextContent("PUB");
+    expect(screen.queryByTestId("theme-mark")).toBeNull();
     fireEvent.click(screen.getByTestId("theme-reset"));
     await waitFor(() => expect(svc.updateProfile).toHaveBeenCalledWith(expect.anything(), "u1", { themeId: "t_default" }));
   });

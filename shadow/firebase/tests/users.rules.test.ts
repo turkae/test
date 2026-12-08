@@ -226,13 +226,6 @@ describe("profiles", () => {
     await assertFails(updateDoc(d, { photo: "https://x.com/a.jpg", updatedAt: ut() }));
     await assertFails(updateDoc(d, { photo: "data:image/jpeg;base64," + "A".repeat(61000), updatedAt: ut() }));
   });
-  it("kart başlık işareti: ≤12 karakter (boş = gizli) kabul, uzun / metin dışı reddedilir", async () => {
-    const d = doc(registered(e, "u2"), "profiles", "u2"); const ut = () => serverTimestamp();
-    await assertSucceeds(updateDoc(d, { mark: "BENİM", updatedAt: ut() }));
-    await assertSucceeds(updateDoc(d, { mark: "", updatedAt: ut() }));
-    await assertFails(updateDoc(d, { mark: "x".repeat(13), updatedAt: ut() }));
-    await assertFails(updateDoc(d, { mark: 5, updatedAt: ut() }));
-  });
   it("geçersiz avatar / uzun bio / boş ad / ek alan reddedilir", async () => {
     const c = registered(e, "u2"); const d = doc(c, "profiles", "u2"); const ut = () => serverTimestamp();
     await assertFails(updateDoc(d, { avatarId: "javascript:1", updatedAt: ut() }));

@@ -153,7 +153,17 @@ describe("admin_settings", () => {
     await assertFails(updateDoc(doc(admin(e), "admin_settings", "public"), { maintenance: false, updatedAt: serverTimestamp(), auditId: "yok", premiumDevMode: false, environment: "production" }));
     await assertFails(auditedBatch(adminStale(e), { target: "admin_settings/public", action: "settings_update", writes: (b, id) => upd(b, adminStale(e), id, { maintenance: false }) }));
   });
-  it("ayar belgesi istemciden oluşturulamaz/silinemez (Console)", async () => {
+  it("'public' belgesi yoksa admin yalnızca production + dev kapalı olarak, audit'li oluşturabilir", async () => {
+    await e.withSecurityRulesDisabled(async (c) => { await deleteDoc(doc(c.firestore(), "admin_settings", "public")); });
+    const mk = (db: ReturnType<typeof admin>, id: string, o: Record<string, unknown>) => (b: ReturnType<typeof writeBatch>) =>
+      b.set(doc(db, "admin_settings", "public"), { premiumDevMode: false, maintenance: false, environment: "production", registrationsOpen: true, updatedAt: serverTimestamp(), auditId: id, ...o });
+    await assertFails(auditedBatch(admin(e), { target: "admin_settings/public", action: "settings_update", writes: (b, id) => mk(admin(e), id, { environment: "development" })(b) }));
+    await assertFails(auditedBatch(admin(e), { target: "admin_settings/public", action: "settings_update", writes: (b, id) => mk(admin(e), id, { premiumDevMode: true })(b) }));
+    await assertFails(auditedBatch(admin(e), { target: "admin_settings/public", action: "settings_update", writes: (b, id) => mk(admin(e), id, { rol: "x" })(b) }));
+    await assertFails(setDoc(doc(registered(e, "u2"), "admin_settings", "public"), { premiumDevMode: false, maintenance: false, environment: "production", updatedAt: serverTimestamp(), auditId: "x" }));
+    await assertSucceeds(auditedBatch(admin(e), { target: "admin_settings/public", action: "settings_update", writes: (b, id) => mk(admin(e), id, {})(b) }));
+  });
+  it("ayar belgesi diğer adlarla oluşturulamaz, hiçbir ayar silinemez", async () => {
     await assertFails(setDoc(doc(admin(e), "admin_settings", "yeni"), { updatedAt: serverTimestamp(), auditId: "x" }));
     await assertFails(deleteDoc(doc(admin(e), "admin_settings", "public")));
   });

@@ -66,7 +66,7 @@ class ShareBridge(private val activity: Activity, private val webView: WebView, 
     }
 
     /**
-     * Instagram Hikâye düzenleyicisi DOĞRUDAN açılır: kart (PNG) çıkartma olarak, iki renkli arka plan üzerinde eklenir.
+     * Instagram Hikâye düzenleyicisi DOĞRUDAN açılır: hazır hikâye görseli (PNG, 1080x1920) arka plan olarak eklenir.
      * Bağlantı panoya kopyalanır (kullanıcı "Bağlantı" etiketine yapıştırır). Instagram yoksa sistem paylaşım menüsüne düşer.
      * Renkler yalnızca #RRGGBB olabilir; görsel yalnızca PNG ve ≤ ~6 MB.
      */
@@ -83,18 +83,19 @@ class ShareBridge(private val activity: Activity, private val webView: WebView, 
             val dir = File(activity.cacheDir, "shared").apply { mkdirs() }
             val f = File(dir, "shadow-story.png").also { it.writeBytes(bytes) }
             val uri = FileProvider.getUriForFile(activity, "${activity.packageName}.fileprovider", f)
+            // Hikâye görseli ARKA PLAN olarak verilir (setDataAndType): Instagram hikâye düzenleyicisi doğrudan açılır.
             val i = Intent("com.instagram.share.ADD_TO_STORY").apply {
                 setPackage("com.instagram.android")
-                type = "image/png"
-                putExtra("source_application", activity.packageName)
-                putExtra("interactive_asset_uri", uri)
+                setDataAndType(uri, "image/png")
+                clipData = ClipData.newRawUri("", uri)
+                if (BuildConfig.FACEBOOK_APP_ID.isNotBlank()) putExtra("source_application", BuildConfig.FACEBOOK_APP_ID)
                 putExtra("top_background_color", top)
                 putExtra("bottom_background_color", bottom)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
             activity.grantUriPermission("com.instagram.android", uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
             try { activity.startActivity(i); Toast.makeText(activity, R.string.instagram_hint, Toast.LENGTH_LONG).show() }
-            catch (_: ActivityNotFoundException) { shareImage(base64Png, "") }
+            catch (_: Exception) { shareImage(base64Png, "") }
         }
     }
 

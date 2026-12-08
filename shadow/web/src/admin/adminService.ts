@@ -416,6 +416,15 @@ export async function getPublicSettings(deps: AdminDeps): Promise<PublicSettings
     return { environment: String(x.environment ?? ""), premiumDevMode: x.premiumDevMode === true, maintenance: x.maintenance === true, announcement: String(x.announcement ?? ""), registrationsOpen: x.registrationsOpen !== false, updatedAt: toDate(x.updatedAt) };
   } catch (e) { throw mapAdminError(e); }
 }
+/** Ayar belgesi yoksa (yeni kurulum) güvenli varsayılanlarla oluşturur: ortam YALNIZCA production, dev modu kapalı (kurallar da zorlar). */
+export async function createPublicSettings(deps: AdminDeps): Promise<void> {
+  if (await getPublicSettings(deps)) return;
+  await requireFresh(deps);
+  await commit(deps, [{
+    audit: { action: "settings_update", targetPath: "admin_settings/public", summary: "Ayar belgesi oluşturuldu (production)", details: { environment: "production" } },
+    write: (b, auditId) => b.set(doc(deps.db, "admin_settings", "public"), { environment: "production", premiumDevMode: false, maintenance: false, registrationsOpen: true, updatedAt: serverTimestamp(), auditId }),
+  }]);
+}
 export async function updatePublicSettings(deps: AdminDeps, next: { premiumDevMode: boolean; maintenance: boolean; announcement: string; registrationsOpen?: boolean }): Promise<void> {
   const cur = await getPublicSettings(deps);
   if (!cur) throw new AdminError("not-found");

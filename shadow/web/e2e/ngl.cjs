@@ -28,6 +28,8 @@ async function register(page, u, avatarIdx = 0) {
 }
 
 (async () => {
+  require("node:fs").copyFileSync(__dirname + "/../dist/e2e-admin/admin.html", __dirname + "/../dist/e2e-admin/index.html");
+  const adminServer = spawn("npx", ["vite", "preview", "--outDir", "dist/e2e-admin", "--host", "127.0.0.1", "--port", "4174", "--strictPort"], { cwd: __dirname + "/..", stdio: "ignore" });
   const server = spawn("npx", ["vite", "preview", "--outDir", "dist/e2e", "--host", "127.0.0.1", "--port", "4173", "--strictPort"], { cwd: __dirname + "/..", stdio: "ignore" });
   await new Promise((r) => setTimeout(r, 3000));
   const browser = await chromium.launch();
@@ -98,13 +100,6 @@ async function register(page, u, avatarIdx = 0) {
     const ed = pa.getByTestId("card-prompt-edit"); await ed.waitFor();
     await ed.fill("bana bir sır ver"); await ed.press("Enter"); await pa.waitForTimeout(900);
     await shot(pa, "E4g-inline-edit");
-    // Büyük başlık: yaz → kaydedilir; boşalt → gizlenir
-    await pa.getByTestId("card-mark-edit").fill("BENİM"); await pa.getByTestId("card-prompt-edit").focus(); await pa.getByTestId("edit-text").click(); await pa.waitForTimeout(1200);
-    assert.equal((await pa.getByTestId("theme-mark").first().textContent()).trim(), "BENİM");
-    await pa.reload(); await pa.waitForTimeout(1200);
-    assert.equal((await pa.getByTestId("theme-mark").first().textContent()).trim(), "BENİM", "başlık kalıcı olmalı");
-    await pa.getByTestId("edit-text").click(); await pa.getByTestId("card-mark-edit").fill(""); await pa.getByTestId("edit-text").click(); await pa.waitForTimeout(1200);
-    assert.equal(await pa.getByTestId("theme-mark").count(), 0, "boş başlık gizlenmeli");
     await pa.getByRole("button", { name: "avatar" }).first().click();
     await pa.getByTestId("photo-dialog").waitFor(); await shot(pa, "E4h-photo-dialog");
     await pa.getByRole("button", { name: "İptal et" }).click();
@@ -139,14 +134,15 @@ async function register(page, u, avatarIdx = 0) {
     await pa.waitForTimeout(800);
     assert.doesNotMatch(await pa.getByTestId("inbox-item").first().innerText(), /Yeni ileti!/);
   });
-  await step("tema seçilir: tüm arayüz tonu + kart işareti + ziyaretçi sayfası", async () => {
+  await step("tema seçilir: tüm arayüz tonu + ziyaretçi sayfası (kartta büyük başlık YOK)", async () => {
     await pa.goto(BASE + "/app/me");
     await pa.getByTestId("edit-card").click();
-    await pa.getByTestId("theme-mark").waitFor();
+    await pa.waitForFunction(() => document.documentElement.dataset.tint === "1");
+    assert.equal(await pa.getByTestId("theme-mark").count(), 0, "kartta büyük başlık olmamalı");
     assert.equal(await pa.evaluate(() => document.documentElement.dataset.tint), "1");
     await shot(pa, "E8-theme");
     await guest.goto(`${BASE}/u/${A.user}`);
-    await guest.getByTestId("theme-mark").waitFor();
+    assert.equal(await guest.getByTestId("theme-mark").count(), 0);
     await shot(guest, "E9-public-theme");
   });
   await step("Seçenekler sayfası: admin olmayan hesapta Komuta Merkezi YOK", async () => {
@@ -178,9 +174,28 @@ async function register(page, u, avatarIdx = 0) {
     await pb.getByRole("button", { name: "Menü" }).click();
     await pb.getByTestId("open-admin").waitFor();
     await shot(pb, "E12-admin-options");
+    // Tek dokunuşla geçiş: kayıtlı şifre ile Komuta Merkezi AÇILIR (giriş formu görünmez)
+    await pb.getByTestId("open-admin").click();
+    await pb.waitForURL("http://127.0.0.1:4174/**", { timeout: 15000 });
+    await pb.getByTestId("back-to-app").waitFor({ timeout: 15000 });
+    assert.equal(await pb.getByLabel("Şifre").count(), 0, "giriş formu görünmemeli");
+    assert.equal(pb.url().includes("sso"), false, "şifre adres çubuğunda kalmamalı");
+    await shot(pb, "E13-admin-sso");
+    // Uygulamaya dön butonu çalışır
+    await pb.getByTestId("back-to-app").click(); await pb.waitForURL("http://127.0.0.1:4173/**", { timeout: 15000 });
+    // Bu cihazda kayıtlı şifre yoksa bir kez sorulur, sonra geçer
+    await pb.evaluate(() => localStorage.removeItem("shadow.recovery"));
+    await pb.goto(BASE + "/app/me"); await pb.getByRole("button", { name: "Menü" }).click();
+    await pb.getByTestId("open-admin").click();
+    await pb.getByTestId("sso-ask").waitFor();
+    await pb.getByPlaceholder("Şifre / kurtarma kodu").fill("yanlis-sifre"); await pb.getByRole("button", { name: "Aç", exact: true }).click();
+    await pb.getByText("Şifre eşleşmedi").waitFor();
+    await pb.getByPlaceholder("Şifre / kurtarma kodu").fill(code); await pb.getByRole("button", { name: "Aç", exact: true }).click();
+    await pb.waitForURL("http://127.0.0.1:4174/**", { timeout: 15000 });
+    await pb.getByTestId("back-to-app").waitFor({ timeout: 15000 });
   });
 
-  await browser.close(); server.kill();
+  await browser.close(); server.kill(); adminServer.kill();
   console.log(`\nNGL E2E: ${results.length}/14 başarılı`);
   process.exit(results.length === 14 ? 0 : 1);
 })();

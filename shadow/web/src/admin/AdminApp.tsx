@@ -7,7 +7,6 @@ import { t } from "../shared/i18n";
 import { adminLogin, adminLogout, isAdminUid, reauthenticate, type AdminDeps } from "./adminService";
 import { ADMIN_MODULES, ADMIN_SECTIONS, TAB_LABEL, sectionOf } from "./modules";
 import { CommandPalette } from "./Palette";
-import { FxCanvas, LookMenu, useAdminLook } from "./Theme";
 import { AdminContext, errText, Field, Notice, useReauthGuard } from "./ui";
 
 /**
@@ -31,7 +30,6 @@ export function AdminApp({ depsOverride }: { depsOverride?: AdminDeps }) {
   const deps = useMemo<AdminDeps | null>(() => depsOverride ?? (configured ? { auth: getFirebaseAuth(), db: getDb() } : null), [depsOverride, configured]);
   const [phase, setPhase] = useState<Phase>({ s: "loading" });
   const [palette, setPalette] = useState(false);
-  const look = useAdminLook();
   const loc = useLocation();
   const section = sectionOf(loc.pathname.replace(/^\//, "").split("/")[0] ?? "");
   const ready = phase.s === "ready";
@@ -85,15 +83,13 @@ export function AdminApp({ depsOverride }: { depsOverride?: AdminDeps }) {
 
   return (
     <AdminContext.Provider value={{ deps, uid: phase.uid, guard }}>
-      <FxCanvas mode={look.fx} accent={look.theme.accent} />
-      <div className={`adm-shell adm-v2${look.theme.id === "sade" ? " adm-light" : ""}`}>
+      <div className="adm-shell">
         <header className="adm-top">
-          <strong className="hud-title"><span className="cmd-dot" aria-hidden="true" /> SHADOW <i>Yönetim</i></strong>
-          <button type="button" className="hud-btn ghost adm-kbd" aria-label="Komut paleti" onClick={() => setPalette(true)}>🔎 <span>Ara / Git</span> <kbd>Ctrl K</kbd></button>
+          <strong className="adm-brand"><span className="adm-logo" aria-hidden="true">S</span><span className="adm-brand-t">SHADOW <i>Yönetim</i></span></strong>
+          <button type="button" className="adm-search" aria-label="Ara veya git (Ctrl K)" onClick={() => setPalette(true)}><span aria-hidden="true">🔎</span><span className="adm-search-t">Ara / Git</span><kbd>Ctrl K</kbd></button>
           <span className="adm-spacer" />
-          <LookMenu look={look} />
-          <a className="hud-btn ghost adm-back" href={userAppUrl()} data-testid="back-to-app">← <span>Uygulama</span></a>
-          <button className="hud-btn ghost" onClick={() => void adminLogout(deps)}>Çıkış</button>
+          <a className="adm-btn primary" href={userAppUrl()} data-testid="back-to-app"><span aria-hidden="true">←</span> Uygulama</a>
+          <button type="button" className="adm-btn" onClick={() => void adminLogout(deps)}>Çıkış</button>
         </header>
         <nav className="adm-nav" aria-label="Yönetim bölümleri">
           {ADMIN_SECTIONS.map((sec) => (

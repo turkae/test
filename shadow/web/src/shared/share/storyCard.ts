@@ -174,6 +174,17 @@ export async function renderNglCard(i: NglCardInput): Promise<Blob> {
   return new Promise((res, rej) => canvas.toBlob((b) => (b ? res(b) : rej(new Error("png-failed"))), "image/png"));
 }
 
+
+/** Hikâye çerçevesi: kart, iki renkli (gradyan) 1080×1920 arka planın ortasına yerleştirilir. Instagram Hikâye'ye ARKA PLAN görseli olarak verilir (en güvenilir yol). */
+function storyFrame(card: HTMLCanvasElement, from: string, to: string): Promise<Blob> {
+  const c = document.createElement("canvas"); c.width = CARD_W; c.height = CARD_H;
+  const x = c.getContext("2d"); if (!x) throw new Error("canvas-unsupported");
+  const g = x.createLinearGradient(0, 0, 0, CARD_H); g.addColorStop(0, from); g.addColorStop(1, to);
+  x.fillStyle = g; x.fillRect(0, 0, CARD_W, CARD_H);
+  x.drawImage(card, Math.round((CARD_W - card.width) / 2), Math.round((CARD_H - card.height) / 2));
+  return new Promise((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error("png-failed"))), "image/png"));
+}
+
 /** Hikâye çıkartması: avatarlı gradyan üst bant + "bana anonim mesaj gönder" gövdesi; arka plan saydam. */
 export interface StickerInput { username: string; prompt: string; from: string; to: string; avatarHue: number }
 export function drawProfileSticker(ctx: CanvasRenderingContext2D, i: StickerInput, w: number, h: number): void {
@@ -204,10 +215,10 @@ export async function renderProfileSticker(i: StickerInput): Promise<Blob> {
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("canvas-unsupported");
   drawProfileSticker(ctx, i, 900, 820);
-  return new Promise((res, rej) => canvas.toBlob((b) => (b ? res(b) : rej(new Error("png-failed"))), "image/png"));
+  return storyFrame(canvas, i.from, i.to);
 }
 
-/** Hikâye çıkartması olarak mesaj kartı (saydam arka plan): üstte gradyan başlık, altta açık gövde. */
+/** Hikâye görseli olarak mesaj kartı (gradyan arka plan üzerinde): üstte gradyan başlık, altta açık gövde. */
 export async function renderNglSticker(i: { prompt: string; message: string; from: string; to: string }): Promise<Blob> {
   const W = 900, H = 760, R = 64, HEAD = 270;
   const canvas = document.createElement("canvas"); canvas.width = W; canvas.height = H;
@@ -226,5 +237,5 @@ export async function renderNglSticker(i: { prompt: string; message: string; fro
   const m = fitText(ctx, i.message, W - 220, bodyH - 80, 72, 30, "800");
   ctx.fillStyle = "#0f1115"; ctx.font = `800 ${m.size}px ${FONT}`;
   const mh = m.lines.length * m.size * 1.25; m.lines.forEach((l, n) => ctx.fillText(l, W / 2, 30 + HEAD + (bodyH - mh) / 2 + m.size + n * m.size * 1.25 - 6));
-  return new Promise((res, rej) => canvas.toBlob((b) => (b ? res(b) : rej(new Error("png-failed"))), "image/png"));
+  return storyFrame(canvas, i.from, i.to);
 }

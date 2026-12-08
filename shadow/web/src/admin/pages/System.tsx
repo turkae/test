@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { clearAllLogs, clearOldLogs, getPublicSettings, importGames, listGames, parseSeed, saveGame, setGameEnabled, updatePublicSettings, type GameInput, type GameRow } from "../adminService";
+import { createPublicSettings, clearAllLogs, clearOldLogs, getPublicSettings, importGames, listGames, parseSeed, saveGame, setGameEnabled, updatePublicSettings, type GameInput, type GameRow } from "../adminService";
 import { ActionStatus, ConfirmButton, Field, fmt, Notice, Panel, Trust, useAction, useAdmin, useLoad } from "../ui";
 
 const EMPTY: GameInput = { slug: "", kind: "pack", titleTr: "", titleEn: "", descTr: "", descEn: "", tier: "premium", enabled: true, order: 20, questions: [] };
@@ -71,7 +71,14 @@ export function SettingsPage() {
   return (
     <Panel title="Sistem Ayarları" testId="settings">
       {s.error ? <Notice kind="error">{s.error}</Notice> : null}
-      {!s.loading && !cur && !s.error ? <Notice kind="error">`admin_settings/public` belgesi yok. Console'dan oluşturun (docs/SETUP.md).</Notice> : null}
+      {!s.loading && !cur && !s.error ? (
+        <div className="hud-form" data-testid="settings-setup">
+          <b>Sistem ayarları henüz oluşturulmamış</b>
+          <p className="hud-muted">Bakım modu, duyuru ve yeni kayıt anahtarı için tek seferlik kurulum gerekir. Güvenli varsayılanlarla (ortam: production, bakım kapalı, kayıt açık) oluşturulur.</p>
+          <ActionStatus a={a} />
+          <ConfirmButton label="Ayarları oluştur" confirmLabel="Onayla ve oluştur" disabled={a.busy} testId="create-settings" onConfirm={async () => { if (await a.run(() => guard(() => createPublicSettings(deps)), "Ayarlar oluşturuldu.")) s.reload(); }} />
+        </div>
+      ) : null}
       {cur && d ? (
         <>
           <dl className="hud-dl">

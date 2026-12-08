@@ -100,7 +100,7 @@ export function LiveFeedPage() {
   return (
     <section className="hud-panel cmd" data-testid="live-feed">
       <header className="hud-panel-head">
-        <h2><span className="cmd-dot" aria-hidden="true" /> KOMUTA MERKEZİ — Kullanıcı Mesajları (Canlı)</h2>
+        <h2>Canlı akış</h2>
         <div className="hud-actions"><Trust kind="client" /> <span className={`hud-badge ${err ? "danger" : "ok"}`}>{err ? "● BAĞLANTI HATASI" : "● CANLI"}</span></div>
       </header>
       <div className="hud-panel-body">
@@ -112,7 +112,7 @@ export function LiveFeedPage() {
           </span>
         </div>
         {err ? <Notice kind="error">{err}</Notice> : null}
-        <Notice>Bu bölüm kendi gelen kutun değildir: kullanıcıların birbirine attığı HER anonim mesaj, hangi bağlantıdan atılırsa atılsın, gönderildiği anda burada görünür. Alıcılar bu bilgileri ASLA göremez. IP / konum / cihaz gönderenin tarayıcısınca bildirilir; VPN ile sahtelenebilir. Gönderen hesap adı yalnızca aynı tarayıcıda hesap açıkken yazılır ve iddiadır.</Notice>
+        <details className="adm-note"><summary>Bu sayfa nedir?</summary><p>Bu bölüm kendi gelen kutun değildir: kullanıcıların birbirine attığı HER anonim mesaj, hangi bağlantıdan atılırsa atılsın, gönderildiği anda burada görünür. Alıcılar bu bilgileri ASLA göremez. IP / konum / cihaz gönderenin tarayıcısınca bildirilir; VPN ile sahtelenebilir. Gönderen hesap adı yalnızca aynı tarayıcıda hesap açıkken yazılır ve iddiadır.</p></details>
         <ActionStatus a={a} />
         <div className="hud-grid cmd-stats" data-testid="feed-stats">
           <div className="hud-stat"><span>Listelenen mesaj</span><strong>{stats.total}</strong></div>
@@ -124,9 +124,9 @@ export function LiveFeedPage() {
         </div>
         {unseen > 0 ? <Notice kind="ok">Sekme arka plandayken {unseen} yeni mesaj düştü.</Notice> : null}
         <div className="hud-row" role="tablist" aria-label="Görünüm">
-          <button type="button" role="tab" aria-selected={view === "all"} className={`hud-btn${view === "all" ? " on" : ""}`} onClick={() => setView("all")}>Tüm kullanıcıların mesajları ({all.length})</button>
-          <button type="button" role="tab" aria-selected={view === "mine"} className={`hud-btn${view === "mine" ? " on" : ""}`} onClick={() => setView("mine")}>Benim gelen kutum ({mine.length})</button>
-          <button type="button" role="tab" aria-selected={view === "users"} className={`hud-btn${view === "users" ? " on" : ""}`} onClick={() => setView("users")}>Kullanıcı kullanıcı ({byUser.length})</button>
+          <button type="button" role="tab" aria-selected={view === "all"} className={`hud-btn ghost${view === "all" ? " on" : ""}`} onClick={() => setView("all")}>Tüm kullanıcıların mesajları ({all.length})</button>
+          <button type="button" role="tab" aria-selected={view === "mine"} className={`hud-btn ghost${view === "mine" ? " on" : ""}`} onClick={() => setView("mine")}>Benim gelen kutum ({mine.length})</button>
+          <button type="button" role="tab" aria-selected={view === "users"} className={`hud-btn ghost${view === "users" ? " on" : ""}`} onClick={() => setView("users")}>Kullanıcı kullanıcı ({byUser.length})</button>
         </div>
         {view === "users" ? (
           <table className="hud-table" data-testid="feed-users"><thead><tr><th>Alıcı</th><th>Mesaj</th><th>Son mesaj</th><th>Farklı gönderen oturum</th><th>Gönderen IP</th><th /></tr></thead>

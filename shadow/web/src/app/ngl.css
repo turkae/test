@@ -227,7 +227,6 @@ button.ngl-av { cursor: pointer; }
 .ngl-chk { color: #9ca3af; font-size: .85rem; margin: .4rem .2rem 0; }
 
 /* Tema işareti (PUB, PIX …) ve düzenleyici */
-.mk-theme { font-size: 3.2rem; line-height: 1; font-weight: 900; font-style: italic; color: #fff; -webkit-text-stroke: 7px rgba(0,0,0,.38); paint-order: stroke fill; letter-spacing: -.02em; text-shadow: 3px 3px 0 rgba(0,0,0,.18); }
 .ngl-themes { display: flex; gap: .55rem; overflow-x: auto; padding: .2rem .1rem .4rem; scrollbar-width: none; }
 .ngl-themes::-webkit-scrollbar { display: none; }
 .ngl-th { flex: 0 0 4.4rem; height: 5.4rem; border-radius: 16px; border: 3px solid transparent; background: linear-gradient(135deg, var(--from), var(--to)); color: #fff; font-weight: 900; font-size: .95rem; display: grid; place-items: center; cursor: pointer; position: relative; padding: 0; -webkit-text-stroke: 3px rgba(0,0,0,.3); paint-order: stroke fill; }
@@ -417,9 +416,5 @@ button.ngl-av { cursor: pointer; }
 .ngl-inline-edit { width: 100%; background: transparent; border: 0; outline: 0; resize: none; text-align: center; font: inherit; font-weight: 800; font-size: 2.3rem; line-height: 1.1; color: inherit; caret-color: #2dd4bf; text-shadow: inherit; }
 .ngl-inline-edit::placeholder { color: rgba(255,255,255,.6); }
 
-/* Kart başlık işareti (büyük harfli) satır içi düzenleme + rehberdeki platform seçici */
-.ngl-mark-edit { width: min(14rem, 80%); text-align: center; font: 900 2rem/1.1 inherit; font-family: inherit; font-style: italic; text-transform: uppercase; color: #fff; background: rgba(255,255,255,.16); border: 2px dashed rgba(255,255,255,.7); border-radius: 14px; padding: .35rem .5rem; outline: 0; -webkit-text-stroke: 0; }
-.ngl-mark-edit::placeholder { color: rgba(255,255,255,.65); font-size: 1.1rem; font-style: normal; }
-.ngl-mark-edit:focus { background: rgba(255,255,255,.26); border-color: #fff; }
 .sg-pf { margin: .1rem auto .7rem; width: fit-content; max-width: 100%; justify-content: center; }
 .sg-pf .ngl-pf-b { width: 3rem; height: 3rem; }

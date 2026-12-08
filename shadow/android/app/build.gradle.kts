@@ -18,6 +18,9 @@ android {
         // Uygulamanın açtığı canlı adres (herkese açık, sır değil). Değiştirmek: ./gradlew assembleDebug -PshadowBaseUrl=https://...
         val baseUrl = (project.findProperty("shadowBaseUrl") as String?) ?: "https://shadow-dfb6f.web.app"
         buildConfigField("String", "BASE_URL", "\"" + baseUrl.trimEnd('/') + "\"")
+        // İsteğe bağlı: Instagram'a verilen Facebook uygulama kimliği (yoksa boş bırakılır; hikâye yine açılır). ./gradlew assembleDebug -PfacebookAppId=123...
+        val fbId = ((project.findProperty("facebookAppId") as String?) ?: "").filter { it.isDigit() }
+        buildConfigField("String", "FACEBOOK_APP_ID", "\"" + fbId + "\"")
     }
 
     buildTypes {

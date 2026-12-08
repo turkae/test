@@ -8,7 +8,7 @@ import { getLocale } from "../../shared/i18n";
 import { useAuth } from "../auth/AuthContext";
 import { CompleteRegistrationPage } from "./AuthPages";
 import { Alert, AvatarPicker, Button, Field, errorText } from "../components/ui";
-import { PROMPT_MAX, PROMPT_PRESETS, QUESTIONS } from "../../shared/domain/questions";
+import { PROMPT_MAX } from "../../shared/domain/questions";
 import { CARDS, cardUrl, shortLink, type ShareCard } from "../../shared/domain/cards";
 import { copyText, shareLink, shareStoryToInstagram, shareToWhatsApp } from "../../shared/share/nativeShare";
 import { renderProfileSticker, shareOrDownload } from "../../shared/share/storyCard";
@@ -68,7 +68,6 @@ function ShareHome({ account, deps, refresh }: { account: Acc; deps: D; refresh:
   const [editor, setEditor] = useState(false);
   const [avatarPick, setAvatarPick] = useState(false);
   const [custom, setCustom] = useState(p.prompt ?? "");
-  const [markTxt, setMarkTxt] = useState("");
   const [err, setErr] = useState<string | null>(null);
   const rail = useRef<HTMLDivElement>(null);
   const [platform, setPlatformState] = useState<Platform>(getPlatform());
@@ -114,31 +113,18 @@ function ShareHome({ account, deps, refresh }: { account: Acc; deps: D; refresh:
     onClickCapture: (e: React.MouseEvent<HTMLDivElement>) => { if (dr.current.moved) { e.preventDefault(); e.stopPropagation(); } },
     onKeyDown: (e: React.KeyboardEvent<HTMLDivElement>) => { if (e.target !== e.currentTarget) return; if (e.key === "ArrowRight") { e.preventDefault(); step(1); } else if (e.key === "ArrowLeft") { e.preventDefault(); step(-1); } },
   };
-  const save = async (u: { prompt?: string; mark?: string | null; avatarId?: string; themeId?: string; photo?: string | null }) => {
+  const save = async (u: { prompt?: string; avatarId?: string; themeId?: string; photo?: string | null }) => {
     setErr(null);
     try { await updateProfile(deps, account.uid, u); if (u.avatarId || u.photo) setFlag("avatar"); await refresh(); } catch (e) { setErr(errorText(e)); }
   };
-  const themeMark = theme.mark ?? "";
-  const curMark = p.mark ?? themeMark;
-  const openEdit = () => { setCustom(p.prompt?.trim() || CARDS[0]!.prompt[locale]); setMarkTxt(curMark); setEditor(true); };
-  // Kart üzerindeki metin + başlık işareti: yalnızca değişen alan kaydedilir (başlık boş bırakılabilir → gizlenir).
-  const commitEdit = () => {
-    const v = custom.trim(); const m = markTxt.trim();
-    const u: { prompt?: string; mark?: string } = {};
-    if (v && v !== p.prompt) u.prompt = v;
-    if (m !== curMark.trim() && (theme.mark || p.mark !== undefined || m !== "")) u.mark = m;
-    if (u.prompt !== undefined || u.mark !== undefined) void save(u);
-  };
+  const openEdit = () => { setCustom(p.prompt?.trim() || CARDS[0]!.prompt[locale]); setEditor(true); };
+  // Kart metni kartın üzerinde yazılır; alan dışına çıkınca ya da Aa'ya basınca kaydedilir.
+  const commitEdit = () => { const v = custom.trim(); if (v && v !== p.prompt) void save({ prompt: v }); };
   // 🎨: her dokunuşta sıradaki tasarım (Premium değilse kilitli olanlar atlanır) uygulanır ve kaydedilir.
   const cycleTheme = () => {
     const pool = THEMES.filter((th) => !th.premium || account.premium);
     const i = pool.findIndex((th) => th.id === p.themeId);
-    void save({ themeId: pool[(i + 1) % pool.length]!.id, ...(p.mark !== undefined ? { mark: null } : {}) });
-  };
-  const roll = () => {
-    const pool = QUESTIONS.map((q) => q[locale]).filter((x) => x !== p.prompt && [...x].length <= PROMPT_MAX);
-    const pick = pool[Math.floor(Math.random() * pool.length)]!;
-    setCustom(pick); void save({ prompt: pick });
+    void save({ themeId: pool[(i + 1) % pool.length]!.id });
   };
   const done = (how: string) => { setFlag("shared"); if (card.id === "confess") setFlag("shared.confess"); track("share", "/app/me", how); };
   const copy = async () => {
@@ -148,12 +134,20 @@ function ShareHome({ account, deps, refresh }: { account: Acc; deps: D; refresh:
   };
   // "Paylaş!": önce NGL gibi kısa rehber açılır; son düğme gerçek paylaşımı yapar.
   const share = () => { if (!locked) setGuide(true); };
+  const storyRef = useRef<Promise<Blob | null> | null>(null);
+  const storyPng = () => renderProfileSticker({ username: account.user.username, prompt: idx === 0 && p.prompt?.trim() ? p.prompt.trim() : card.prompt[locale], from: tf ?? card.from, to: tt ?? card.to, avatarHue: (Math.max(0, AVATAR_IDS.indexOf(p.avatarId)) * 47 + 270) % 360 });
+  // Rehber açılır açılmaz hikâye görseli hazırlanır: "Instagram'da paylaş!" dokunuşu beklemeden Instagram'ı açar.
+  useEffect(() => {
+    if (guide && platform === "instagram") storyRef.current = storyPng().catch(() => null);
+    else storyRef.current = null;
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [guide, platform, idx, p.prompt, tf, tt]);
   const go = async () => {
     if (platform === "whatsapp") { await shareToWhatsApp(text, url); done("whatsapp"); setGuide(false); return; }
     if (platform === "x") { window.open(`https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}&url=${encodeURIComponent(url)}`, "_blank", "noopener"); done("x"); setGuide(false); return; }
     if (platform === "instagram") {
       try {
-        const png = await renderProfileSticker({ username: account.user.username, prompt: idx === 0 && p.prompt?.trim() ? p.prompt.trim() : card.prompt[locale], from: tf ?? card.from, to: tt ?? card.to, avatarHue: (Math.max(0, AVATAR_IDS.indexOf(p.avatarId)) * 47 + 270) % 360 });
+        const png = (await storyRef.current) ?? (await storyPng());
         const how = await shareStoryToInstagram(png, url, tf ?? card.from, tt ?? card.to);
         if (how === "fallback") { await shareOrDownload(png, "shadow-hikaye.png", "SHADOW"); setHint(t("home.igHint")); }
         setCopied(true); done("instagram"); setGuide(false);
@@ -178,12 +172,11 @@ function ShareHome({ account, deps, refresh }: { account: Acc; deps: D; refresh:
           const hero = c.id === "ngl";
           return (
             <NglCard key={c.id} card={c} avatarId={p.avatarId} photo={hero ? p.photo : undefined} locked={lk} theme={theme} prompt={hero ? (p.prompt?.trim() ? p.prompt.trim() : c.prompt[locale]) : undefined} onAvatar={hero ? () => setAvatarPick(true) : undefined}
-              mark={hero ? p.mark : undefined}
-              edit={hero && editor ? { value: custom, max: PROMPT_MAX, onChange: setCustom, onDone: commitEdit, mark: { value: markTxt, max: 12, onChange: setMarkTxt } } : null} onPromptTap={hero ? openEdit : undefined}>
+              edit={hero && editor ? { value: custom, max: PROMPT_MAX, onChange: setCustom, onDone: commitEdit } : null} onPromptTap={hero ? openEdit : undefined}>
               {hero ? <>
                 <button type="button" className="ngl-brush" aria-label={ngl("cardStyle")} data-testid="edit-card" onClick={cycleTheme}>🎨</button>
                 <button type="button" className="ngl-textbtn" aria-label={ngl("editCard")} aria-expanded={editor} data-testid="edit-text" onClick={() => { if (editor) { commitEdit(); setEditor(false); } else openEdit(); }}>Aa</button>
-                {p.themeId !== "t_default" ? <button type="button" className="ngl-reset ngl-reset-card" data-testid="theme-reset" aria-label={ngl("reset")} title={ngl("reset")} onClick={() => void save({ themeId: "t_default", ...(p.mark !== undefined ? { mark: null } : {}) })}>↻</button> : null}
+                {p.themeId !== "t_default" ? <button type="button" className="ngl-reset ngl-reset-card" data-testid="theme-reset" aria-label={ngl("reset")} title={ngl("reset")} onClick={() => void save({ themeId: "t_default" })}>↻</button> : null}
               </> : null}
             </NglCard>
           );
@@ -192,17 +185,7 @@ function ShareHome({ account, deps, refresh }: { account: Acc; deps: D; refresh:
       </div>
       {avatarPick ? <PhotoDialog avatarId={p.avatarId} hasPhoto={!!p.photo} onClose={() => setAvatarPick(false)}
         onPhoto={(d) => save({ photo: d })} onRemove={() => save({ photo: null })} onAvatar={(id) => save({ avatarId: id, photo: null })} /> : null}
-      {editor && idx === 0 ? (
-        <section className="ngl-panel stack">
-          <strong>{t("home.promptTitle")}</strong>
-          <div className="chip-row">
-            {PROMPT_PRESETS.map((pr) => <button key={pr.tr} type="button" className={`chip${p.prompt === pr[locale] ? " on" : ""}`} onClick={() => save({ prompt: pr[locale] })}>{pr[locale]}</button>)}
-            <button type="button" className="chip" data-testid="dice" onClick={roll} aria-label={t("play.diceHint")}>🎲 {t("play.dice")}</button>
-          </div>
-          <small className="sh-muted">{getLocale() === "tr" ? "Metni ve büyük başlığı doğrudan kartın üzerine yaz. Başlığı boş bırakırsan görünmez; bitirince Aa’ya dokun." : "Type the text and big title right on the card. Leave the title empty to hide it; tap Aa when done."}</small>
-          {err ? <Alert>{err}</Alert> : null}
-        </section>
-      ) : null}
+      {err ? <div className="ngl-pad"><Alert>{err}</Alert></div> : null}
       <section className="ngl-sheet" aria-label={`@${account.user.username}`}>
         <h3>{ngl("step1")}</h3>
         {locked ? <p className="ngl-link muted">{ngl("locked")}</p> : <code className="ngl-link" data-testid="profile-link" title={url}>{shortLink(url)}</code>}
@@ -230,7 +213,7 @@ export function EditProfile({ onClose }: { onClose: (changed: boolean) => void }
   const locale = getLocale();
   const save = async () => {
     setBusy(true); setErr(null);
-    try { await updateProfile(deps!, account!.uid, { displayName, bio, avatarId, themeId, privacy, ...(themeId !== p.themeId && p.mark !== undefined ? { mark: null } : {}) }); if (avatarId !== p.avatarId) setFlag("avatar"); onClose(true); } catch (e) { setErr(errorText(e)); } finally { setBusy(false); }
+    try { await updateProfile(deps!, account!.uid, { displayName, bio, avatarId, themeId, privacy, }); if (avatarId !== p.avatarId) setFlag("avatar"); onClose(true); } catch (e) { setErr(errorText(e)); } finally { setBusy(false); }
   };
   return (
     <section className="sh-card stack">

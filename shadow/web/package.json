@@ -13,7 +13,7 @@
     "test": "vitest run",
     "test:integration": "vitest run --config vitest.integration.config.ts",
     "test:e2e:ngl": "node e2e/ngl.cjs",
-    "build:e2e": "VITE_USE_EMULATORS=true VITE_FIREBASE_API_KEY=fake-key VITE_FIREBASE_AUTH_DOMAIN=demo-shadow.firebaseapp.com VITE_FIREBASE_PROJECT_ID=demo-shadow VITE_FIREBASE_APP_ID=1:1:web:e2e vite build --mode app --outDir dist/e2e && VITE_USE_EMULATORS=true VITE_FIREBASE_API_KEY=fake-key VITE_FIREBASE_AUTH_DOMAIN=demo-shadow.firebaseapp.com VITE_FIREBASE_PROJECT_ID=demo-shadow VITE_FIREBASE_APP_ID=1:1:web:e2e vite build --mode admin --outDir dist/e2e-admin",
+    "build:e2e": "VITE_ADMIN_URL=http://127.0.0.1:4174 VITE_USE_EMULATORS=true VITE_FIREBASE_API_KEY=fake-key VITE_FIREBASE_AUTH_DOMAIN=demo-shadow.firebaseapp.com VITE_FIREBASE_PROJECT_ID=demo-shadow VITE_FIREBASE_APP_ID=1:1:web:e2e vite build --mode app --outDir dist/e2e && VITE_PUBLIC_BASE_URL=http://127.0.0.1:4173 VITE_USE_EMULATORS=true VITE_FIREBASE_API_KEY=fake-key VITE_FIREBASE_AUTH_DOMAIN=demo-shadow.firebaseapp.com VITE_FIREBASE_PROJECT_ID=demo-shadow VITE_FIREBASE_APP_ID=1:1:web:e2e vite build --mode admin --outDir dist/e2e-admin",
     "test:e2e": "node e2e/run.cjs"
   },
   "dependencies": {

@@ -144,11 +144,21 @@ service cloud.firestore {
     match /admin_settings/{docId} {
       allow get: if isAdmin() || (docId == 'public' && signedIn());
       allow list: if isAdmin();
-      allow create: if false;  // Console'dan oluşturulur
+      // 'public' belgesi yoksa admin (audit'li + taze kimlik doğrulama ile) YALNIZCA production ve dev modu kapalı olarak oluşturabilir; diğer belgeler Console'dan.
+      allow create: if docId == 'public' && adminCritical('admin_settings/public') && validPublicSettingsCreate();
       allow update: if adminCritical('admin_settings/' + docId)
         && (docId != 'public' || validPublicSettingsUpdate())
         && (docId == 'public' || validPrivateSettingsUpdate());
       allow delete: if false;
+    }
+    function validPublicSettingsCreate() {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['environment', 'premiumDevMode', 'maintenance', 'announcement', 'registrationsOpen', 'updatedAt', 'auditId'])
+        && d.keys().hasAll(['environment', 'premiumDevMode', 'maintenance', 'updatedAt', 'auditId'])
+        && d.environment == 'production' && d.premiumDevMode == false && d.maintenance is bool
+        && d.updatedAt == request.time
+        && (!('announcement' in d) || (d.announcement is string && d.announcement.size() <= 200))
+        && (!('registrationsOpen' in d) || d.registrationsOpen is bool);
     }
     function validPublicSettingsUpdate() {
       let d = request.resource.data;
@@ -324,12 +334,11 @@ service cloud.firestore {
     }
     function validProfile(isCreate) {
       let d = request.resource.data;
-      return d.keys().hasOnly(['displayName', 'bio', 'avatarId', 'themeId', 'privacy', 'prompt', 'mark', 'photo', 'createdAt', 'updatedAt'])
+      return d.keys().hasOnly(['displayName', 'bio', 'avatarId', 'themeId', 'privacy', 'prompt', 'photo', 'createdAt', 'updatedAt'])
         && d.keys().hasAll(['displayName', 'bio', 'avatarId', 'themeId', 'privacy', 'createdAt', 'updatedAt'])
         && d.displayName is string && d.displayName.trim().size() >= 1 && d.displayName.size() <= 40
         && d.bio is string && d.bio.size() <= 160
         && (!('prompt' in d) || (d.prompt is string && d.prompt.size() <= 80))   // soru kartı metni (Aşama 11)
-        && (!('mark' in d) || (d.mark is string && d.mark.size() <= 12))   // kart başlık işareti (boş = gizli)
         && (!('photo' in d) || (d.photo is string && d.photo.size() <= 60000 && d.photo.matches('^data:image/jpeg;base64,.*')))   // galeriden profil resmi (istemcide küçültülmüş JPEG)
         && d.avatarId is string && d.avatarId.matches('^a[0-9]{2}$')       // yalnızca hazır avatarlar
         && d.themeId is string && d.themeId.matches('^(t|p)_[a-z0-9_]{1,20}$')
