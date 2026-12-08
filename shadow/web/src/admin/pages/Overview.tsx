@@ -15,7 +15,7 @@ function Buckets({ title, rows }: { title: string; rows: Bucket[] }) {
 
 export function VisitorsStats() {
   const { deps } = useAdmin();
-  const { data, error, loading } = useLoad(() => visitSample(deps), [deps]);
+  const { data, error, loading } = useLoad(() => visitSample(deps), [deps], { every: 120000 });
   return (
     <Panel title="Ziyaretçi Analizi" testId="visitors-stats" actions={<Trust kind="client" />}>
       <Notice>Ziyaret kayıtları istemci beyanıdır (client_reported). Ayrıntılı IP/konum/cihaz dökümü İzleme › Canlı oturumlar sayfasındadır. Son 500 kayıt örneklenir.</Notice>
@@ -30,7 +30,7 @@ export function VisitorsStats() {
 
 export function ActivityLog() {
   const { deps } = useAdmin();
-  const { data, error, loading } = useLoad(() => activitySample(deps), [deps]);
+  const { data, error, loading } = useLoad(() => activitySample(deps), [deps], { every: 120000 });
   return (
     <Panel title="Aktivite Kayıtları" testId="activity" actions={<Trust kind="client" />}>
       <Notice>Aktivite olayları istemci beyanıdır. Son 300 olay.</Notice>
@@ -45,7 +45,7 @@ export function ActivityLog() {
 
 export function MessageStatsPage() {
   const { deps } = useAdmin();
-  const { data, error, loading } = useLoad(() => messageStats(deps), [deps]);
+  const { data, error, loading } = useLoad(() => messageStats(deps), [deps], { every: 120000 });
   return (
     <Panel title="Anonim Mesaj İstatistikleri" testId="message-stats">
       <Loading error={error} loading={loading} />
@@ -65,7 +65,7 @@ export function MessageStatsPage() {
 export function AuditPage() {
   const { deps } = useAdmin();
   const [filter, setFilter] = useState("");
-  const { data, error, loading, reload } = useLoad(() => listAudit(deps), [deps]);
+  const { data, error, loading, reload } = useLoad(() => listAudit(deps), [deps], { every: 30000 });
   const rows = (data ?? []).filter((r) => !filter || r.action === filter);
   const actions = [...new Set((data ?? []).map((r) => r.action))].sort();
   return (
@@ -84,7 +84,7 @@ export function AuditPage() {
 
 export function SecurityPage() {
   const { deps, guard } = useAdmin();
-  const { data, error, loading, reload } = useLoad(() => listSecurityEvents(deps), [deps]);
+  const { data, error, loading, reload } = useLoad(() => listSecurityEvents(deps), [deps], { every: 30000 });
   const a = useAction();
   return (
     <Panel title="Güvenlik Olayları" testId="security" actions={<Trust kind="client" />}>

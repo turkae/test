@@ -29,18 +29,42 @@ export function useReauthGuard(askPassword: () => Promise<boolean>) {
 }
 
 // --- Veri yükleme --------------------------------------------------------------------------------
-export function useLoad<T>(fn: () => Promise<T>, deps: unknown[]) {
+export function useLoad<T>(fn: () => Promise<T>, deps: unknown[], opts?: { every?: number }) {
   const [state, setState] = useState<{ data: T | null; error: string | null; loading: boolean }>({ data: null, error: null, loading: true });
   const seq = useRef(0);
-  const reload = useCallback(() => {
+  const reload = useCallback((silent = false) => {
     const my = ++seq.current;
-    setState((s) => ({ ...s, loading: true, error: null }));
+    if (!silent) setState((s) => ({ ...s, loading: true, error: null }));
     fn().then((data) => { if (my === seq.current) setState({ data, error: null, loading: false }); })
-      .catch((e) => { if (my === seq.current) setState({ data: null, error: errText(e), loading: false }); });
+      .catch((e) => { if (my === seq.current) setState((s) => (silent && s.data ? s : { data: null, error: errText(e), loading: false })); });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, deps);
   useEffect(() => { reload(); }, [reload]);
-  return { ...state, reload };
+  // Otomatik yenileme: yalnızca sekme görünürken (arka planda okuma kotası harcanmaz); sekmeye dönünce hemen yenilenir. Ekran titremez.
+  const every = opts?.every;
+  useEffect(() => {
+    if (!every) return;
+    const tick = () => { if (!document.hidden) reload(true); };
+    const id = window.setInterval(tick, every);
+    document.addEventListener("visibilitychange", tick);
+    return () => { window.clearInterval(id); document.removeEventListener("visibilitychange", tick); };
+  }, [every, reload]);
+  return { ...state, reload: () => reload() };
+}
+
+/** Gerçek zamanlı dinleme (onSnapshot): kayıt eklenince/değişince liste ANINDA güncellenir; yalnızca değişen belgeler okunur (Spark kotası dostu). */
+export function useStream<T>(subscribe: (on: (v: T) => void, err: (e: unknown) => void) => () => void, deps: unknown[]) {
+  const [state, setState] = useState<{ data: T | null; error: string | null; loading: boolean }>({ data: null, error: null, loading: true });
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    setState((s) => ({ ...s, loading: s.data === null, error: null }));
+    let stop: (() => void) | undefined;
+    try { stop = subscribe((data) => setState({ data, error: null, loading: false }), (e) => setState((s) => ({ data: s.data, error: errText(e), loading: false }))); }
+    catch (e) { setState({ data: null, error: errText(e), loading: false }); }
+    return () => stop?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [...deps, tick]);
+  return { ...state, reload: () => setTick((n) => n + 1) };
 }
 
 // --- Bileşenler ----------------------------------------------------------------------------------

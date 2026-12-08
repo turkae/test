@@ -3,7 +3,7 @@ import {
 } from "firebase/auth";
 import {
   collection, deleteDoc, deleteField, doc, getCountFromServer, getDoc, getDocs, limit as qLimit, onSnapshot, orderBy, query, serverTimestamp, Timestamp,
-  where, writeBatch, type Firestore, type QueryConstraint, type WriteBatch,
+  where, writeBatch, type Firestore, type Query, type QueryConstraint, type WriteBatch,
 } from "firebase/firestore";
 
 /**
@@ -783,4 +783,30 @@ export async function clearAllLogs(deps: AdminDeps, onProgress?: (deleted: numbe
     if (r.sessions + r.events + r.senders === 0) break;
   }
   return total;
+}
+
+// --- Gerçek zamanlı dinleyiciler (panel sayfaları ANINDA güncellenir) ---
+function watch<T>(q: Query, map: (id: string, x: Record<string, unknown>) => T, onData: (rows: T[]) => void, onError: (e: unknown) => void): () => void {
+  return onSnapshot(q, (s) => onData(s.docs.map((d) => map(d.id, d.data() as Record<string, unknown>))), (e) => onError(mapAdminError(e)));
+}
+export function subscribeMessages(deps: AdminDeps, status: ModStatus | "all", onData: (r: MessageRow[]) => void, onError: (e: unknown) => void, max = 200): () => void {
+  const c: QueryConstraint[] = status === "all" ? [orderBy("createdAt", "desc")] : [where("modStatus", "==", status), orderBy("createdAt", "desc")];
+  return watch(query(collection(deps.db, "messages"), ...c, qLimit(max)), msgRow, onData, onError);
+}
+export function subscribeSessionList(deps: AdminDeps, onData: (r: SessionRow[]) => void, onError: (e: unknown) => void, max = 300): () => void {
+  return watch(query(collection(deps.db, "client_sessions"), orderBy("lastSeen", "desc"), qLimit(max)), sessionRow, onData, onError);
+}
+export function subscribeSenderTelemetry(deps: AdminDeps, onData: (r: SenderRow[]) => void, onError: (e: unknown) => void, max = 300): () => void {
+  return watch(query(collection(deps.db, "message_telemetry"), orderBy("sentAt", "desc"), qLimit(max)), senderRow, onData, onError);
+}
+export function subscribeIpBans(deps: AdminDeps, onData: (r: IpBanRow[]) => void, onError: (e: unknown) => void, max = 500): () => void {
+  return watch(query(collection(deps.db, "ip_bans"), qLimit(max)), (id, x) => ({ key: id, ip: String(x.ip ?? ""), reason: String(x.reason ?? ""), bannedAt: toDate(x.bannedAt) }), onData, onError);
+}
+export function subscribeRecentUsers(deps: AdminDeps, onData: (r: UserRow[]) => void, onError: (e: unknown) => void, max = 100): () => void {
+  return watch(query(collection(deps.db, "users"), orderBy("createdAt", "desc"), qLimit(max)), userRow, onData, onError);
+}
+export function subscribeReports(deps: AdminDeps, status: ReportStatus | "all", onData: (r: ReportRow[]) => void, onError: (e: unknown) => void, max = 200): () => void {
+  const c: QueryConstraint[] = status === "all" ? [] : [where("status", "==", status)];
+  return watch(query(collection(deps.db, "message_reports"), ...c, qLimit(max)), repRow,
+    (rows) => onData([...rows].sort((a, b) => (b.createdAt?.getTime() ?? 0) - (a.createdAt?.getTime() ?? 0))), onError);
 }

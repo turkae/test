@@ -1,9 +1,9 @@
 import { useState } from "react";
 import { createPortal } from "react-dom";
 import { Icon } from "../Icon";
-import { getUserDetail, grantPremium, isOnline, listEntitlements, listRecentUsers, revokePremium, searchUsers, sendNotification, setUserStatus, userInsight, type NoteType, type UserDetail, type UserRow } from "../adminService";
+import { getUserDetail, grantPremium, isOnline, listEntitlements, revokePremium, searchUsers, sendNotification, setUserStatus, subscribeRecentUsers, userInsight, type NoteType, type UserDetail, type UserRow } from "../adminService";
 import { place, TR_TIME } from "./Live";
-import { ActionStatus, ConfirmButton, Field, fmt, KV, Notice, Panel, Trust, useAction, useAdmin, useLoad } from "../ui";
+import { ActionStatus, ConfirmButton, Field, fmt, KV, Notice, Panel, Trust, useAction, useAdmin, useLoad, useStream } from "../ui";
 
 const STATUS_TR: Record<string, string> = { active: "Aktif", frozen: "Dondurulmuş (kullanıcı)", suspended: "Askıda", banned: "Yasaklı", deleted: "Silinmiş" };
 
@@ -125,7 +125,7 @@ const FILTERS: Array<[string, string]> = [["all", "Hepsi"], ["active", "Aktif"],
 export function UsersPage() {
   const { deps } = useAdmin();
   const [term, setTerm] = useState("");
-  const recent = useLoad(() => listRecentUsers(deps), [deps]);
+  const recent = useStream<UserRow[]>((on, err) => subscribeRecentUsers(deps, on, err), [deps]);
   const [rows, setRows] = useState<UserRow[] | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [filter, setFilter] = useState("all");
@@ -161,7 +161,7 @@ export function UsersPage() {
 
 export function PremiumPage() {
   const { deps, guard } = useAdmin();
-  const { data, error, loading, reload } = useLoad(() => listEntitlements(deps), [deps]);
+  const { data, error, loading, reload } = useLoad(() => listEntitlements(deps), [deps], { every: 30000 });
   const a = useAction();
   const [uid, setUid] = useState(""); const [days, setDays] = useState("30");
   return (

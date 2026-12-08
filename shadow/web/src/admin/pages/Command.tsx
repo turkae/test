@@ -24,7 +24,7 @@ type Radar = { key: string; at: number; kind: "msg" | "visit"; title: string; su
 /** GENEL BAKIŞ: 4 kompakt KPI, 24 saatlik grafik ve canlı radar (siteye girenler + atılan mesajlar tek akışta). */
 export function Dashboard() {
   const { deps } = useAdmin();
-  const counts = useLoad(() => dashboardCounts(deps), [deps]);
+  const counts = useLoad(() => dashboardCounts(deps), [deps], { every: 15_000 });
   const settings = useLoad(() => getPublicSettings(deps), [deps]);
   const [feed, setFeed] = useState<FeedRow[]>([]);
   const [sess, setSess] = useState<SessionRow[]>([]);

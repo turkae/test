@@ -1,9 +1,9 @@
 import { useState } from "react";
 import {
-  filterMessages, listMessages, listReports, resolveReport,
+  filterMessages, resolveReport, subscribeMessages, subscribeReports,
   type MessageRow, type ModStatus, type ReportAction, type ReportRow, type ReportStatus,
 } from "../adminService";
-import { ActionStatus, ConfirmButton, Field, fmt, KV, Notice, Panel, Trust, useAction, useAdmin, useLoad } from "../ui";
+import { ActionStatus, ConfirmButton, Field, fmt, KV, Notice, Panel, Trust, useAction, useAdmin, useStream } from "../ui";
 import { Icon } from "../Icon";
 import { MessageSheet } from "../MessageSheet";
 
@@ -18,7 +18,7 @@ export function MessagesPage() {
   const [status, setStatus] = useState<ModStatus | "all">("all");
   const [term, setTerm] = useState("");
   const [sel, setSel] = useState<string | null>(null);
-  const list = useLoad(() => listMessages(deps, status), [deps, status]);
+  const list = useStream<MessageRow[]>((on, err) => subscribeMessages(deps, status, on, err), [deps, status]);
   const rows: MessageRow[] = filterMessages(list.data ?? [], term);
   return (
     <Panel title="Mesajlar" testId="messages" actions={<button className="hud-btn ghost" onClick={list.reload}><Icon name="refresh" size={16} /> Yenile</button>}>
@@ -50,7 +50,7 @@ export function ReportsPage() {
   const [status, setStatus] = useState<ReportStatus | "all">("open");
   const [sel, setSel] = useState<ReportRow | null>(null);
   const [note, setNote] = useState("");
-  const list = useLoad(() => listReports(deps, status), [deps, status]);
+  const list = useStream<ReportRow[]>((on, err) => subscribeReports(deps, status, on, err), [deps, status]);
   const a = useAction();
   const run = (r: ReportRow, action: ReportAction, msg: string) => async () => {
     if (await a.run(() => guard(() => resolveReport(deps, r, action, note)), msg)) { setSel(null); setNote(""); list.reload(); }

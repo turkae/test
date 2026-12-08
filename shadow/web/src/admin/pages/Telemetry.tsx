@@ -1,8 +1,8 @@
 import { useSearchParams } from "react-router-dom";
 import { Icon } from "../Icon";
 import { useMemo, useState } from "react";
-import { banIp, ipActivity, isOnline, listIpBans, listSenderTelemetry, listSessions, sessionTimeline, summarizeIps, unbanIp, type IpBanRow, type IpSummary, type SessionRow } from "../adminService";
-import { ActionStatus, ConfirmButton, Field, KV, Notice, Panel, Trust, useAction, useAdmin, useLoad } from "../ui";
+import { banIp, ipActivity, isOnline, sessionTimeline, subscribeIpBans, subscribeSenderTelemetry, subscribeSessionList, summarizeIps, unbanIp, type IpBanRow, type IpSummary, type SenderRow, type SessionRow } from "../adminService";
+import { ActionStatus, ConfirmButton, Field, KV, Notice, Panel, Trust, useAction, useAdmin, useLoad, useStream } from "../ui";
 
 type Tab = "live" | "ips" | "senders" | "bans";
 const DEVICE_TR: Record<string, string> = { android: "Android", iphone: "iPhone", windows: "Windows", mac: "Mac", linux: "Linux", other: "Diğer" };
@@ -18,9 +18,9 @@ export function TelemetryPage() {
   const [tab, setTab] = useState<Tab>(ipParam ? "ips" : "live");
   const [selected, setSelected] = useState<string | null>(ipParam);
   const [timelineFor, setTimelineFor] = useState<SessionRow | null>(null);
-  const sessions = useLoad(() => listSessions(deps), [deps]);
-  const senders = useLoad(() => listSenderTelemetry(deps), [deps]);
-  const bans = useLoad(() => listIpBans(deps), [deps]);
+  const sessions = useStream<SessionRow[]>((on, err) => subscribeSessionList(deps, on, err), [deps]);
+  const senders = useStream<SenderRow[]>((on, err) => subscribeSenderTelemetry(deps, on, err), [deps]);
+  const bans = useStream<IpBanRow[]>((on, err) => subscribeIpBans(deps, on, err), [deps]);
   const a = useAction();
   const ips = useMemo(() => summarizeIps(sessions.data ?? [], senders.data ?? [], bans.data ?? []), [sessions.data, senders.data, bans.data]);
   const online = (sessions.data ?? []).filter((s) => isOnline(s.lastSeen));
