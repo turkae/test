@@ -89,7 +89,7 @@ export function Dashboard() {
             {feed.length === 0 ? <p className="hud-muted">{link === "error" ? "Akış okunamadı (yetki/ağ)." : "Henüz mesaj yok. Yeni mesaj anında burada belirir."}</p> : (
               <ul className="cc-feed" data-testid="mini-feed">
                 {feed.slice(0, 7).map((r) => (
-                  <li key={r.id}><Link to="/live">
+                  <li key={r.id}><Link to={`/live?m=${r.id}`}>
                     <span className="cc-feed-top"><b>@{r.senderName || "anonim"} → @{r.recipientName || r.recipientUid.slice(0, 8)}</b><span className="hud-muted">{HM(r.createdAt)}</span></span>
                     <span className="cc-feed-body">{r.body}</span>
                     <span className="cc-feed-meta">{r.tel ? `${r.tel.ip} · ${r.tel.city}` : "telemetri yok"} · <code>{feedLinkPath(r)}</code></span>

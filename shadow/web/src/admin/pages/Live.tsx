@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { banIp, feedLinkPath, filterFeed, moderateMessage, subscribeLiveFeed, type FeedRow } from "../adminService";
-import { ActionStatus, ConfirmButton, Field, Notice, Trust, useAction, useAdmin } from "../ui";
+import { ActionStatus, ConfirmButton, Drawer, Field, Notice, Trust, useAction, useAdmin, useNarrow } from "../ui";
 
 export const TR_TIME = (d: Date | null) => (d ? d.toLocaleString("tr-TR", { timeZone: "Europe/Istanbul", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false }) + " (UTC+3)" : "—");
 const SHORT = (d: Date | null) => (d ? d.toLocaleTimeString("tr-TR", { timeZone: "Europe/Istanbul", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false }) : "—");
@@ -27,6 +28,9 @@ function beep() {
  */
 export function LiveFeedPage() {
   const { deps, guard, uid } = useAdmin();
+  const [params, setParams] = useSearchParams();
+  const narrow = useNarrow(900);
+  const [open, setOpen] = useState(false);
   const [rows, setRows] = useState<FeedRow[] | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [status, setStatus] = useState<{ messages: number; telemetry: number; at: Date } | null>(null);
@@ -36,7 +40,7 @@ export function LiveFeedPage() {
   const [range, setRange] = useState<Range>("all");
   const [kind, setKind] = useState<Kind>("all");
   const [sound, setSound] = useState(false);
-  const [sel, setSel] = useState<string | null>(null);
+  const [sel, setSel] = useState<string | null>(params.get("m"));
   const [fresh, setFresh] = useState<Set<string>>(new Set());
   const [unseen, setUnseen] = useState(0);
   const soundRef = useRef(false); soundRef.current = sound;
@@ -82,7 +86,11 @@ export function LiveFeedPage() {
     const base = (view === "mine" ? mine : all).filter((r) => (r.createdAt?.getTime() ?? now) >= lim && (kind === "all" || (kind === "tel" ? !!r.tel : kind === "notel" ? !r.tel : r.modStatus === "removed")));
     return filterFeed(base, term);
   }, [all, mine, view, range, kind, term, now]);
-  const cur = shown.find((r) => r.id === sel) ?? shown[0] ?? null;
+  const cur = shown.find((r) => r.id === sel) ?? (narrow ? null : shown[0] ?? null);
+  // Panodan/bağlantıdan gelen ?m=<id>: ilgili mesaj dosyası doğrudan açılır.
+  useEffect(() => { const id = params.get("m"); if (id) { setSel(id); setOpen(true); } }, [params]);
+  const pick = (id: string) => { setSel(id); setOpen(true); };
+  const closeDetail = () => { setOpen(false); if (params.get("m")) { params.delete("m"); setParams(params, { replace: true }); } };
   const sameIp = cur?.tel ? all.filter((r) => r.tel?.ip === cur.tel!.ip) : [];
   const sameSession = cur ? all.filter((r) => r.senderSession === cur.senderSession) : [];
   const sameRecipient = cur ? all.filter((r) => r.recipientUid === cur.recipientUid) : [];
@@ -135,7 +143,7 @@ export function LiveFeedPage() {
               <ul className="hud-list feed cmd-list" data-testid="feed-list">
                 {shown.map((r) => (
                   <li key={r.id} className={`feed-item${fresh.has(r.id) ? " fresh" : ""}${r.modStatus === "removed" ? " removed" : ""}${cur?.id === r.id ? " sel" : ""}`} data-testid="feed-item">
-                    <button type="button" className="cmd-row" onClick={() => setSel(r.id)} aria-pressed={cur?.id === r.id}>
+                    <button type="button" className="cmd-row" onClick={() => pick(r.id)} aria-pressed={cur?.id === r.id}>
                       <span className="cmd-row-top"><b>@{r.senderName || "anonim"} → @{r.recipientName || r.recipientUid.slice(0, 8)}</b><span className="hud-muted">{SHORT(r.createdAt)}</span></span>
                       <span className="cmd-row-body">{r.body}</span>
                       <span className="cmd-row-meta">{r.tel ? <>{DEVICE_ICON[r.tel.deviceType] ?? "❔"} {r.tel.ip} · {place(r.tel)}</> : <span className="hud-muted">telemetri yok</span>}<code>{feedLinkPath(r)}</code>
@@ -147,7 +155,7 @@ export function LiveFeedPage() {
                 ))}
                 {rows && shown.length === 0 ? <li className="hud-muted cmd-empty">Eşleşen mesaj yok. Yeni bir anonim mesaj atıldığı anda burada belirir.</li> : null}
               </ul>
-              {cur ? (
+              {cur && !narrow ? (
                 <aside className="cmd-detail" data-testid="feed-detail" aria-label="Mesaj dosyası">
                   <h3>Mesaj dosyası</h3>
                   <blockquote className="hud-quote">{cur.body}</blockquote>
@@ -175,6 +183,34 @@ export function LiveFeedPage() {
                   </div>
                 </aside>
               ) : null}
+              {cur && narrow && open ? <Drawer title="Mesaj dosyası" onClose={closeDetail} testId="feed-sheet">
+                <div className="cmd-detail inner" data-testid="feed-detail" aria-label="Mesaj dosyası">
+                  
+                  <blockquote className="hud-quote">{cur.body}</blockquote>
+                  <dl className="feed-meta">
+                    <div><dt>Zaman</dt><dd>{TR_TIME(cur.createdAt)}</dd></div>
+                    <div><dt>Alıcı</dt><dd>@{cur.recipientName || "?"} <code>{cur.recipientUid.slice(0, 10)}…</code></dd></div>
+                    <div><dt>Gönderen</dt><dd>{cur.senderName ? <>@{cur.senderName} <span className="hud-muted">(iddia)</span></> : "anonim ziyaretçi"} · <code>{cur.senderSession.slice(0, 10)}…</code></dd></div>
+                    <div><dt>Mesajın atıldığı link</dt><dd><code data-testid="feed-link">{feedLinkPath(cur)}</code></dd></div>
+                    <div><dt>IP</dt><dd>{cur.tel ? <code>{cur.tel.ip}</code> : <span className="hud-muted">telemetri yok (gönderen ağ bilgisi alınamadı)</span>}</dd></div>
+                    <div><dt>Konum / ISP</dt><dd>{cur.tel ? `${place(cur.tel)} · ${cur.tel.isp}` : "—"}</dd></div>
+                    <div><dt>Cihaz</dt><dd>{cur.tel ? `${DEVICE_TR[cur.tel.deviceType] ?? cur.tel.deviceType} · ${cur.tel.os} · ${cur.tel.screen}` : "—"}</dd></div>
+                    <div><dt>Tarayıcı</dt><dd>{cur.tel?.browser ?? "—"}</dd></div>
+                    <div><dt>Geldiği kaynak</dt><dd>{cur.referrer || "—"}</dd></div>
+                    <div><dt>Mesaj kimliği</dt><dd><code>{cur.id}</code></dd></div>
+                  </dl>
+                  <div className="cmd-links">
+                    {sameIp.length > 1 ? <button type="button" className="hud-btn" onClick={() => setTerm(cur.tel!.ip)}>Aynı IP'den {sameIp.length} mesaj</button> : null}
+                    <button type="button" className="hud-btn" onClick={() => setTerm(cur.senderSession)}>Aynı oturumdan {sameSession.length} mesaj</button>
+                    <button type="button" className="hud-btn" onClick={() => setTerm(cur.recipientName || cur.recipientUid)}>Alıcıya gelen {sameRecipient.length} mesaj</button>
+                    {term ? <button type="button" className="hud-btn ghost" onClick={() => setTerm("")}>Filtreyi temizle</button> : null}
+                  </div>
+                  <div className="hud-row">
+                    {cur.modStatus !== "removed" ? <ConfirmButton label="Mesajı sil" danger disabled={a.busy} testId="feed-remove" onConfirm={async () => { await a.run(() => guard(() => moderateMessage(deps, cur.id, "removed", "global akış")), "Mesaj kaldırıldı."); }} /> : null}
+                    {cur.tel && cur.tel.ip !== "bilinmiyor" ? <ConfirmButton label="IP'yi engelle" danger disabled={a.busy} testId="feed-ban-ip" onConfirm={async () => { await a.run(() => guard(() => banIp(deps, cur.tel!.ip, "global akıştan engellendi")), "IP engellendi."); }} /> : null}
+                  </div>
+                </div>
+              </Drawer> : null}
             </div>
           </>
         )}

@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { AdminError, type AdminDeps } from "./adminService";
 
 /** Super Admin arayüzü yalnızca Türkçedir (operatör aracı); kullanıcı uygulamasının TR/EN i18n paketine bağlı değildir. */
@@ -96,4 +97,35 @@ export function useAction() {
 }
 export function ActionStatus({ a }: { a: { error: string | null; done: string | null } }) {
   return <>{a.error ? <Notice kind="error">{a.error}</Notice> : null}{a.done ? <Notice kind="ok">{a.done}</Notice> : null}</>;
+}
+
+/** Dar ekran mı? (mobil/tablet dikey) — ayrıntılar bu durumda tam ekran çekmece olarak açılır. */
+export function useNarrow(px = 900): boolean {
+  const q = () => typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia(`(max-width: ${px}px)`).matches;
+  const [n, setN] = useState(q);
+  useEffect(() => {
+    if (typeof window.matchMedia !== "function") return;
+    const m = window.matchMedia(`(max-width: ${px}px)`); const on = () => setN(m.matches);
+    m.addEventListener("change", on); return () => m.removeEventListener("change", on);
+  }, [px]);
+  return n;
+}
+
+/** Sağdan kayan ayrıntı çekmecesi: arka plana/Esc'ye dokununca kapanır; sayfa animasyonundan etkilenmesin diye kabuğa taşınır. */
+export function Drawer({ title, onClose, children, testId }: { title: string; onClose: () => void; children: ReactNode; testId?: string }) {
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    window.addEventListener("keydown", k);
+    const prev = document.body.style.overflow; document.body.style.overflow = "hidden";
+    return () => { window.removeEventListener("keydown", k); document.body.style.overflow = prev; };
+  }, [onClose]);
+  return createPortal(
+    <div className="u-drawer" role="presentation" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <aside className="u-sheet" role="dialog" aria-modal="true" aria-label={title} data-testid={testId}>
+        <div className="dr-bar"><strong>{title}</strong><button type="button" className="hud-btn ghost" aria-label="Kapat" onClick={onClose}>✕ Kapat</button></div>
+        {children}
+      </aside>
+    </div>,
+    document.querySelector(".adm-shell") ?? document.body,
+  );
 }

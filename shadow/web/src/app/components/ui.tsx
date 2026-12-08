@@ -35,7 +35,8 @@ export function Button({ variant = "primary", ...p }: React.ButtonHTMLAttributes
 }
 
 /** Hazır avatar: kimlikten türetilen gradyan + monogram. Harici görsel/yükleme yok (Storage gerekmez). */
-export function Avatar({ id, size = 72, label }: { id: string; size?: number; label?: string }) {
+export function Avatar({ id, size = 72, label, photo }: { id: string; size?: number; label?: string; photo?: string }) {
+  if (photo) return <img className="avatar avatar-photo" src={photo} width={size} height={size} alt={label ?? "avatar"} style={{ width: size, height: size, borderRadius: size * 0.28, objectFit: "cover" }} />;
   const n = Math.max(0, AVATAR_IDS.indexOf(id));
   const hue = (n * 47 + 270) % 360;
   return (

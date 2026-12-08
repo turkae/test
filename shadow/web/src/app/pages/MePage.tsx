@@ -16,6 +16,7 @@ import { PlatformPill, ShareGuide } from "../components/ShareGuide";
 import { track } from "../track";
 import { HomeTop } from "../components/HomeTop";
 import { NglCard } from "../components/NglCard";
+import { PhotoDialog } from "../components/PhotoDialog";
 import { getPlatform, setFlag, setPlatform } from "../ngl/local";
 import { ngl, stepTwo, type Platform } from "../ngl/strings";
 import { tintOf, useTint } from "../ngl/tint";
@@ -112,9 +113,9 @@ function ShareHome({ account, deps, refresh }: { account: Acc; deps: D; refresh:
     onClickCapture: (e: React.MouseEvent<HTMLDivElement>) => { if (dr.current.moved) { e.preventDefault(); e.stopPropagation(); } },
     onKeyDown: (e: React.KeyboardEvent<HTMLDivElement>) => { if (e.target !== e.currentTarget) return; if (e.key === "ArrowRight") { e.preventDefault(); step(1); } else if (e.key === "ArrowLeft") { e.preventDefault(); step(-1); } },
   };
-  const save = async (u: { prompt?: string; avatarId?: string; themeId?: string }) => {
+  const save = async (u: { prompt?: string; avatarId?: string; themeId?: string; photo?: string | null }) => {
     setErr(null);
-    try { await updateProfile(deps, account.uid, u); if (u.avatarId) setFlag("avatar"); await refresh(); } catch (e) { setErr(errorText(e)); }
+    try { await updateProfile(deps, account.uid, u); if (u.avatarId || u.photo) setFlag("avatar"); await refresh(); } catch (e) { setErr(errorText(e)); }
   };
   // 🎨: her dokunuşta sıradaki tasarım (Premium değilse kilitli olanlar atlanır) uygulanır ve kaydedilir.
   const cycleTheme = () => {
@@ -165,10 +166,11 @@ function ShareHome({ account, deps, refresh }: { account: Acc; deps: D; refresh:
           const lk = c.premium && !account.premium;
           const hero = c.id === "ngl";
           return (
-            <NglCard key={c.id} card={c} avatarId={p.avatarId} locked={lk} theme={theme} prompt={hero ? (p.prompt?.trim() ? p.prompt.trim() : c.prompt[locale]) : undefined} onAvatar={hero ? () => setAvatarPick((v) => !v) : undefined}>
+            <NglCard key={c.id} card={c} avatarId={p.avatarId} photo={hero ? p.photo : undefined} locked={lk} theme={theme} prompt={hero ? (p.prompt?.trim() ? p.prompt.trim() : c.prompt[locale]) : undefined} onAvatar={hero ? () => setAvatarPick(true) : undefined}
+              edit={hero && editor ? { value: custom, max: PROMPT_MAX, onChange: setCustom, onDone: () => { const v = custom.trim(); if (v && v !== p.prompt) void save({ prompt: v }); } } : null} onPromptTap={hero ? () => { setCustom(p.prompt?.trim() || c.prompt[locale]); setEditor(true); } : undefined}>
               {hero ? <>
                 <button type="button" className="ngl-brush" aria-label={ngl("cardStyle")} data-testid="edit-card" onClick={cycleTheme}>🎨</button>
-                <button type="button" className="ngl-textbtn" aria-label={ngl("editCard")} aria-expanded={editor} data-testid="edit-text" onClick={() => setEditor((v) => !v)}>Aa</button>
+                <button type="button" className="ngl-textbtn" aria-label={ngl("editCard")} aria-expanded={editor} data-testid="edit-text" onClick={() => { if (!editor) setCustom(p.prompt?.trim() || c.prompt[locale]); setEditor((v) => !v); }}>Aa</button>
                 {p.themeId !== "t_default" ? <button type="button" className="ngl-reset ngl-reset-card" data-testid="theme-reset" aria-label={ngl("reset")} title={ngl("reset")} onClick={() => void save({ themeId: "t_default" })}>↻</button> : null}
               </> : null}
             </NglCard>
@@ -176,9 +178,8 @@ function ShareHome({ account, deps, refresh }: { account: Acc; deps: D; refresh:
         })}
       </div>
       </div>
-      {avatarPick && idx === 0 ? (
-        <section className="ngl-panel stack"><strong>{t("profile.avatar")}</strong><AvatarPicker value={p.avatarId} onChange={(id) => { void save({ avatarId: id }); setAvatarPick(false); }} /></section>
-      ) : null}
+      {avatarPick ? <PhotoDialog avatarId={p.avatarId} hasPhoto={!!p.photo} onClose={() => setAvatarPick(false)}
+        onPhoto={(d) => save({ photo: d })} onRemove={() => save({ photo: null })} onAvatar={(id) => save({ avatarId: id, photo: null })} /> : null}
       {editor && idx === 0 ? (
         <section className="ngl-panel stack">
           <strong>{t("home.promptTitle")}</strong>
@@ -186,11 +187,7 @@ function ShareHome({ account, deps, refresh }: { account: Acc; deps: D; refresh:
             {PROMPT_PRESETS.map((pr) => <button key={pr.tr} type="button" className={`chip${p.prompt === pr[locale] ? " on" : ""}`} onClick={() => save({ prompt: pr[locale] })}>{pr[locale]}</button>)}
             <button type="button" className="chip" data-testid="dice" onClick={roll} aria-label={t("play.diceHint")}>🎲 {t("play.dice")}</button>
           </div>
-          <div className="f-field">
-            <label htmlFor="cardPrompt">{t("home.promptCustom")}</label>
-            <input id="cardPrompt" value={custom} maxLength={PROMPT_MAX} placeholder={t("home.promptCustomPh")} onChange={(e) => setCustom(e.target.value)} />
-          </div>
-          <Button type="button" disabled={custom.trim() === "" || custom === p.prompt} onClick={() => save({ prompt: custom.trim() })}>{t("home.promptSave")}</Button>
+          <small className="sh-muted">{getLocale() === "tr" ? "Metni doğrudan kartın üzerine yaz; bitirince Tamam’a bas." : "Type right on the card, then tap Done."}</small>
           {err ? <Alert>{err}</Alert> : null}
         </section>
       ) : null}

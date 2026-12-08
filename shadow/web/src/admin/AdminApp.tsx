@@ -46,6 +46,16 @@ export function AdminApp({ depsOverride }: { depsOverride?: AdminDeps }) {
     window.addEventListener("keydown", onKey); return () => window.removeEventListener("keydown", onKey);
   }, [ready]);
   const deniedRef = useRef(false);
+  // Kullanıcı uygulamasından "Komuta Merkezi" ile gelindiyse (#sso=...) otomatik giriş yapılır; bilgi adres çubuğundan hemen silinir.
+  useEffect(() => {
+    if (!deps) return;
+    const m = /^#sso=(.+)$/.exec(window.location.hash); if (!m) return;
+    window.history.replaceState(null, "", window.location.pathname + window.location.search);
+    try {
+      const c = JSON.parse(atob(decodeURIComponent(m[1]!))) as { e?: unknown; p?: unknown };
+      if (typeof c.e === "string" && typeof c.p === "string") void adminLogin(deps, c.e, c.p).catch(() => undefined);
+    } catch { /* bozuk bağlantı: normal giriş formu görünür */ }
+  }, [deps]);
 
   useEffect(() => {
     if (!deps) return;

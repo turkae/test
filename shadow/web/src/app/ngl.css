@@ -389,3 +389,30 @@ button.ngl-av { cursor: pointer; }
 .sg-go { display: flex; align-items: center; justify-content: center; gap: .5rem; background: #000; color: #fff; border: 0; border-radius: 999px; padding: 1.1rem; font: inherit; font-weight: 900; font-size: 1.2rem; cursor: pointer; }
 .sg-go:disabled { opacity: .6; }
 .ngl-rail-wrap .ngl-card--hero .ngl-card-top { margin-top: 3.4rem; }
+
+/* ---------- Sayfa geçişi, filtre çipleri, profil istatistik bağlantıları ---------- */
+.ngl-enter { animation: nglEnter .32s cubic-bezier(.2,.8,.2,1); }
+@keyframes nglEnter { from { opacity: 0; transform: translateX(28px); } }
+@media (prefers-reduced-motion: reduce) { .ngl-enter { animation: none; } }
+.ngl-fchips { display: flex; flex-wrap: wrap; gap: .45rem; align-items: center; }
+.ngl-fchip { border: 0; border-radius: 999px; padding: .5rem 1rem; background: #eceef5; color: #4a5268; font: inherit; font-weight: 800; cursor: pointer; }
+.ngl-fchip.on { background: #0f1115; color: #fff; }
+.ngl-fchip:active, .ngl-stat:active { transform: scale(.96); }
+.ngl-fmore { flex: 1 1 100%; } .ngl-fmore summary { cursor: pointer; color: #6b7389; font-weight: 700; } .ngl-fmore label { display: inline-flex; gap: .4rem; align-items: center; margin: .4rem .8rem .2rem 0; }
+.ngl-stat { text-decoration: none; color: inherit; display: grid; gap: .1rem; text-align: center; border-radius: 16px; padding: .3rem; transition: background .15s, transform .1s; }
+.ngl-stat:hover { background: rgba(255,255,255,.55); }
+.ngl-row:active { transform: scale(.985); transition: transform .08s; }
+
+/* ---------- Profil resmi penceresi + kartta yerinde metin düzenleme ---------- */
+.pd-modal { align-items: center; padding: 1.2rem; }
+.pd-box { background: #fff; color: #0f1115; border-radius: 28px; padding: 1.6rem 1.4rem 1.2rem; width: min(24rem, 100%); text-align: center; display: grid; gap: .8rem; }
+.pd-box h2 { margin: 0; font-size: 1.6rem; line-height: 1.1; font-weight: 900; } .pd-box p { margin: 0; font-size: 1.1rem; }
+.pd-row { display: grid; grid-template-columns: 1fr 1fr; gap: .8rem; margin-top: .4rem; }
+.pd-row button { border: 0; border-radius: 999px; padding: 1rem; font: inherit; font-weight: 900; font-size: 1.15rem; cursor: pointer; }
+.pd-cancel { background: #f3f4f8; color: #0f1115; } .pd-upload { background: #ff0066; color: #fff; }
+.pd-row button:disabled { opacity: .6; } .pd-row button:active { transform: scale(.97); }
+.pd-links { display: flex; gap: 1rem; justify-content: center; flex-wrap: wrap; } .pd-links button { background: none; border: 0; color: #6b7389; font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }
+.pd-err { color: #d92d4f; font-size: .95rem !important; }
+.avatar-photo { display: block; }
+.ngl-inline-edit { width: 100%; background: transparent; border: 0; outline: 0; resize: none; text-align: center; font: inherit; font-weight: 800; font-size: 2.3rem; line-height: 1.1; color: inherit; caret-color: #2dd4bf; text-shadow: inherit; }
+.ngl-inline-edit::placeholder { color: rgba(255,255,255,.6); }

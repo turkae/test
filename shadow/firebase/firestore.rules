@@ -324,11 +324,12 @@ service cloud.firestore {
     }
     function validProfile(isCreate) {
       let d = request.resource.data;
-      return d.keys().hasOnly(['displayName', 'bio', 'avatarId', 'themeId', 'privacy', 'prompt', 'createdAt', 'updatedAt'])
+      return d.keys().hasOnly(['displayName', 'bio', 'avatarId', 'themeId', 'privacy', 'prompt', 'photo', 'createdAt', 'updatedAt'])
         && d.keys().hasAll(['displayName', 'bio', 'avatarId', 'themeId', 'privacy', 'createdAt', 'updatedAt'])
         && d.displayName is string && d.displayName.trim().size() >= 1 && d.displayName.size() <= 40
         && d.bio is string && d.bio.size() <= 160
         && (!('prompt' in d) || (d.prompt is string && d.prompt.size() <= 80))   // soru kartı metni (Aşama 11)
+        && (!('photo' in d) || (d.photo is string && d.photo.size() <= 60000 && d.photo.matches('^data:image/jpeg;base64,.*')))   // galeriden profil resmi (istemcide küçültülmüş JPEG)
         && d.avatarId is string && d.avatarId.matches('^a[0-9]{2}$')       // yalnızca hazır avatarlar
         && d.themeId is string && d.themeId.matches('^(t|p)_[a-z0-9_]{1,20}$')
         && d.privacy is map

@@ -6,6 +6,7 @@ import { useLocale } from "../../shared/i18n/useLocale";
 import { useAuth } from "../auth/AuthContext";
 import { useInbox } from "../inbox/InboxContext";
 import { ngl } from "../ngl/strings";
+import { getRecovery } from "../ngl/local";
 import { getLocale } from "../../shared/i18n";
 
 const PersonIcon = () => <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4.2" fill="currentColor" /><path d="M3.8 21c.6-4.4 3.9-6.6 8.2-6.6s7.6 2.2 8.2 6.6z" fill="currentColor" /></svg>;
@@ -67,7 +68,13 @@ export function HomeTop({ tab }: { tab: "share" | "inbox" }) {
             <button type="button" className="ngl-x" aria-label={t("common.cancel")} onClick={() => setOpen(false)}>✕</button>
             <h2>{L("Seçenekler", "Options")}</h2>
             {isAdmin ? (
-              <a className="ngl-cmd" href={adminUrl()} data-testid="open-admin">
+              <a className="ngl-cmd" href={adminUrl()} data-testid="open-admin" onClick={(e) => {
+                // Şifresiz tek dokunuşla giriş: e-posta + kurtarma kodu URL PARÇASINDA (#) taşınır (sunucuya gitmez); admin sitesi okuyunca adresten siler.
+                const email = deps?.auth.currentUser?.email; const code = getRecovery();
+                if (!email || !code) return;
+                e.preventDefault();
+                window.location.assign(`${adminUrl()}#sso=${encodeURIComponent(btoa(JSON.stringify({ e: email, p: code })))}`);
+              }}>
                 <span className="ngl-cmd-ic" aria-hidden="true">🛰️</span>
                 <span><strong>{L("Komuta Merkezi", "Command Center")}</strong><small>{L("Süper Admin · canlı mesaj akışı ve yönetim", "Super Admin · live feed & management")}</small></span>
                 <span className="ngl-cmd-go" aria-hidden="true">›</span>

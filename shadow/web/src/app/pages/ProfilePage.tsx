@@ -5,6 +5,8 @@ import { CARDS } from "../../shared/domain/cards";
 import { t } from "../../shared/i18n";
 import { useAuth } from "../auth/AuthContext";
 import { Avatar, Button } from "../components/ui";
+import { PhotoDialog } from "../components/PhotoDialog";
+import { updateProfile } from "../../shared/auth/accountService";
 import { useInbox } from "../inbox/InboxContext";
 import { getFlag, setFlag } from "../ngl/local";
 import { ngl } from "../ngl/strings";
@@ -23,6 +25,7 @@ export function ProfilePage() {
   const { msgs } = useInbox();
   const nav = useNavigate();
   const [editing, setEditing] = useState(false);
+  const [photoDlg, setPhotoDlg] = useState(false);
   const [views, setViews] = useState<string>("–");
   const [note, setNote] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
@@ -49,7 +52,7 @@ export function ProfilePage() {
   const link = cardLink(user.usernameLower, "ngl");
   const run = async (id: string) => {
     void tick;
-    if (id === "avatar") { setEditing(true); return; }
+    if (id === "avatar") { setPhotoDlg(true); return; }
     if (id === "shared") { nav("/app/me"); return; }
     if (id === "reply") { nav("/app/inbox"); return; }
     if (id === "game") { nav("/app/me?card=confess"); return; }
@@ -67,18 +70,22 @@ export function ProfilePage() {
         <Link to="/app/visitors" className="ngl-eye" aria-label={t("nav.visitors")}>👁</Link>
       </header>
       <div className="ngl-phead">
-        <button type="button" className="ngl-av ngl-av--big" aria-label={t("profile.avatar")} onClick={() => setEditing(true)}><Avatar id={profile?.avatarId ?? "a01"} size={120} /><span className="ngl-pencil" aria-hidden="true">✎</span></button>
+        <button type="button" className="ngl-av ngl-av--big" aria-label={t("profile.avatar")} onClick={() => setPhotoDlg(true)}><Avatar id={profile?.avatarId ?? "a01"} photo={profile?.photo} size={120} /><span className="ngl-pencil" aria-hidden="true">✎</span></button>
         <h2 data-testid="profile-name">@{user.username}</h2>
         <button type="button" className="ngl-linkpill" data-testid="profile-link" onClick={async () => { if (await copyText(link)) setNote(t("play.copyDone")); }}>🔗 {link.replace(/^https?:\/\//, "")}</button>
         {getRecovery() ? <p className="ngl-recovery" data-testid="recovery">Kurtarma kodun: <code>{getRecovery()}</code><br /><small>Başka cihazdan girmek için sakla. Kimseyle paylaşma.</small></p> : null}
         {account.premium ? <span className="sh-badge">{t("profile.premiumOn")}</span> : null}
       </div>
       <div className="ngl-stats">
-        <div><b data-testid="stat-messages">{msgs?.length ?? 0}</b><span>{ngl("messages")}</span></div>
-        <div><b data-testid="stat-replies">{replied}</b><span>{ngl("replies")}</span></div>
+        <Link to="/app/inbox" className="ngl-stat" aria-label={ngl("messages")}><b data-testid="stat-messages">{msgs?.length ?? 0}</b><span>{ngl("messages")} ›</span></Link>
+        <Link to="/app/inbox?tab=replied" className="ngl-stat" aria-label={ngl("replies")}><b data-testid="stat-replies">{replied}</b><span>{ngl("replies")} ›</span></Link>
         <div><b data-testid="stat-views">{views}</b><span>{ngl("views")}</span></div>
       </div>
       {note ? <p className="ngl-note" role="status">{note}</p> : null}
+      {photoDlg && profile ? <PhotoDialog avatarId={profile.avatarId} hasPhoto={!!profile.photo} onClose={() => setPhotoDlg(false)}
+        onPhoto={async (d) => { await updateProfile(deps, account.uid, { photo: d }); setFlag("avatar"); await refresh(); }}
+        onRemove={async () => { await updateProfile(deps, account.uid, { photo: null }); await refresh(); }}
+        onAvatar={async (id) => { await updateProfile(deps, account.uid, { avatarId: id, photo: null }); setFlag("avatar"); await refresh(); }} /> : null}
       {editing && profile ? (
         <div className="ngl-edit"><EditProfile onClose={async (changed) => { setEditing(false); if (changed) await refresh(); }} /></div>
       ) : (

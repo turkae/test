@@ -3,7 +3,7 @@ import {
   filterMessages, getMessageDetail, listMessages, listReports, moderateMessage, resolveReport, setSenderBan,
   type MessageRow, type ModStatus, type ReportAction, type ReportRow, type ReportStatus,
 } from "../adminService";
-import { ActionStatus, ConfirmButton, Field, fmt, KV, Notice, Panel, Trust, useAction, useAdmin, useLoad } from "../ui";
+import { ActionStatus, ConfirmButton, Drawer, Field, fmt, KV, Notice, Panel, Trust, useAction, useAdmin, useLoad } from "../ui";
 
 const MOD_TR: Record<string, string> = { ok: "normal", flagged: "işaretli", removed: "kaldırıldı" };
 const REASON_TR: Record<string, string> = { spam: "Spam", harassment: "Taciz", hate: "Nefret", threat: "Tehdit", sexual: "Cinsel", other: "Diğer" };
@@ -60,6 +60,9 @@ function MessageDetailView({ id, onChanged }: { id: string; onChanged: () => voi
   );
 }
 
+const ST: Array<[ModStatus | "all", string]> = [["all", "Hepsi"], ["ok", "Normal"], ["flagged", "İşaretli"], ["removed", "Kaldırılan"]];
+const ago = (d: Date | null) => { if (!d) return "—"; const m = Math.round((Date.now() - d.getTime()) / 60000); return m < 1 ? "şimdi" : m < 60 ? `${m} dk önce` : m < 1440 ? `${Math.round(m / 60)} sa önce` : `${Math.round(m / 1440)} gün önce`; };
+
 export function MessagesPage() {
   const { deps } = useAdmin();
   const [status, setStatus] = useState<ModStatus | "all">("all");
@@ -68,20 +71,26 @@ export function MessagesPage() {
   const list = useLoad(() => listMessages(deps, status), [deps, status]);
   const rows: MessageRow[] = filterMessages(list.data ?? [], term);
   return (
-    <Panel title="Mesajlar" testId="messages" actions={<button className="hud-btn ghost" onClick={list.reload}>Yenile</button>}>
-      <Notice>Yönetici, moderasyon amacıyla anonim mesaj içeriğini okuyabilir. Gönderen kimliği yoktur; yalnızca rastgele anonim oturum kimliği ve istemci beyanı ipuçları görülür. Son 200 mesaj listelenir.</Notice>
-      <div className="hud-row">
-        <Field label="Durum"><select aria-label="Durum" value={status} onChange={(e) => setStatus(e.target.value as ModStatus | "all")}><option value="all">Tümü</option><option value="ok">Normal</option><option value="flagged">İşaretli</option><option value="removed">Kaldırılmış</option></select></Field>
-        <Field label="Ara (metin, kimlik, tarih yyyy-aa-gg)"><input aria-label="Mesaj ara" value={term} onChange={(e) => setTerm(e.target.value)} /></Field>
-      </div>
-      {list.error ? <Notice kind="error">{list.error}</Notice> : null}{list.loading ? <p className="hud-muted">Yükleniyor…</p> : null}
-      <ul className="hud-list" data-testid="message-list">
+    <Panel title="Mesajlar" testId="messages" actions={<button className="hud-btn ghost" onClick={list.reload}>↻ Yenile</button>}>
+      <div className="u-toolbar"><input value={term} onChange={(e) => setTerm(e.target.value)} aria-label="Mesaj ara" placeholder="Mesajda, kimlikte veya tarihte ara (2026-12-08)…" /></div>
+      <div className="hud-chips" role="group" aria-label="Duruma göre">{ST.map(([k, l]) => <button key={k} type="button" className={`hud-chip${status === k ? " on" : ""}`} aria-pressed={status === k} onClick={() => setStatus(k)}>{l}</button>)}</div>
+      <p className="hud-muted">{list.loading ? "Yükleniyor…" : `${rows.length} mesaj · en yeni üstte · bir mesaja dokununca tüm ayrıntılar ve işlemler açılır.`}</p>
+      {list.error ? <Notice kind="error">{list.error}</Notice> : null}
+      <div className="m-list" data-testid="message-list">
         {rows.map((m) => (
-          <li key={m.id}><button className="hud-link hud-wrap" onClick={() => setSel(m.id)}>{m.body.slice(0, 80) || "(boş)"}</button> <span className="hud-badge">{MOD_TR[m.modStatus]}</span><div className="hud-muted">{fmt(m.createdAt)}</div></li>
+          <button key={m.id} type="button" className={`m-card${m.modStatus !== "ok" ? ` ${m.modStatus}` : ""}`} onClick={() => setSel(m.id)} aria-label={`Mesajı aç: ${m.body.slice(0, 40)}`}>
+            <span className="m-body">{m.body || "(boş)"}</span>
+            <span className="m-meta">
+              <span className={`hud-badge ${m.modStatus === "removed" ? "danger" : m.modStatus === "flagged" ? "warn" : "ok"}`}>{MOD_TR[m.modStatus]}</span>
+              {m.replied ? <span className="hud-badge ok">yanıtlandı</span> : null}
+              <span className="hud-muted">{ago(m.createdAt)} · {fmt(m.createdAt)}</span>
+              <span className="m-go" aria-hidden="true">›</span>
+            </span>
+          </button>
         ))}
-        {!list.loading && rows.length === 0 ? <li className="hud-muted">Mesaj yok</li> : null}
-      </ul>
-      {sel ? <MessageDetailView id={sel} onChanged={list.reload} /> : null}
+        {!list.loading && rows.length === 0 ? <p className="hud-muted">Bu filtrede mesaj yok.</p> : null}
+      </div>
+      {sel ? <Drawer title="Mesaj ayrıntısı" onClose={() => setSel(null)} testId="message-sheet"><MessageDetailView id={sel} onChanged={list.reload} /></Drawer> : null}
     </Panel>
   );
 }

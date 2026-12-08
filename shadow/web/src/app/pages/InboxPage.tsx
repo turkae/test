@@ -4,7 +4,7 @@ import { getHiddenWords, getLinkFilter, getNotify, isFiltered, setNotify } from 
 import { ngl } from "../ngl/strings";
 import { ago } from "../ngl/time";
 import { useInbox } from "../inbox/InboxContext";
-import { Link, Navigate } from "react-router-dom";
+import { Link, Navigate, useSearchParams } from "react-router-dom";
 import type { Deps } from "../../shared/auth/accountService";
 import type { Account } from "../../shared/domain/types";
 import { getLocale, t, tf, type MessageKey } from "../../shared/i18n";
@@ -39,7 +39,8 @@ function Inbox({ deps, account }: { deps: Deps; account: Account }) {
   // Premium: gönderen ipuçları (kaba, doğrulanmamış) + filtreler. Premium değilse sorgu hiç atılmaz; kural zaten reddeder.
   const [hints, setHints] = useState<Map<string, SenderHintView>>(new Map());
   const [hintsLocked, setHintsLocked] = useState(!account.premium);
-  const [fStatus, setFStatus] = useState<"all" | "unread" | "replied">("all");
+  const [params] = useSearchParams();
+  const [fStatus, setFStatus] = useState<"all" | "unread" | "replied">(params.get("tab") === "replied" ? "replied" : "all");
   const [fDevice, setFDevice] = useState("all");
   const [fSource, setFSource] = useState("all");
   useEffect(() => {
@@ -69,7 +70,7 @@ function Inbox({ deps, account }: { deps: Deps; account: Account }) {
   }, [current, active, deps]);
 
   return (
-    <div className="ngl-home">
+    <div className="ngl-home ngl-enter">
       <HomeTop tab="inbox" />
       <NotifyRow />
       <div className="stack ngl-inbox">
@@ -85,13 +86,13 @@ function Inbox({ deps, account }: { deps: Deps; account: Account }) {
             <button key={x} role="tab" aria-selected={tab === x} className={`tab${tab === x ? " on" : ""}`} onClick={() => { setTab(x); setSelected(null); }}>{t(`inbox.tab.${x}` as MessageKey)}</button>
           ))}
         </div>
-        <div data-testid="inbox-filters" className="row" style={{ flexWrap: "wrap", gap: 8 }}>
-          <label>{t("inbox.filter.status")}{" "}
-            <select value={fStatus} onChange={(e) => setFStatus(e.target.value as typeof fStatus)}>
-              <option value="all">{t("inbox.filter.all")}</option><option value="unread">{t("inbox.filter.unread")}</option><option value="replied">{t("inbox.filter.replied")}</option>
-            </select></label>
+        <div data-testid="inbox-filters" className="ngl-fchips" role="group" aria-label={t("inbox.filter.status")}>
+          {(["all", "unread", "replied"] as const).map((k) => (
+            <button key={k} type="button" className={`ngl-fchip${fStatus === k ? " on" : ""}`} aria-pressed={fStatus === k} onClick={() => setFStatus(k)}>{t(`inbox.filter.${k}` as MessageKey)}</button>
+          ))}
           {hintsLocked ? <small className="sh-muted" data-testid="filters-locked">{t("inbox.filter.locked")} <Link to="/app/premium">{t("premium.seeAll")}</Link></small> : (
-            <>
+            <details className="ngl-fmore">
+              <summary>{getLocale() === "tr" ? "Daha fazla filtre" : "More filters"}</summary>
               <label>{t("inbox.filter.device")}{" "}
                 <select value={fDevice} onChange={(e) => setFDevice(e.target.value)}>
                   <option value="all">{t("inbox.filter.all")}</option>{["mobile", "desktop", "tablet", "other"].map((k) => <option key={k} value={k}>{catLabel(k)}</option>)}
@@ -100,7 +101,7 @@ function Inbox({ deps, account }: { deps: Deps; account: Account }) {
                 <select value={fSource} onChange={(e) => setFSource(e.target.value)}>
                   <option value="all">{t("inbox.filter.all")}</option>{["direct", "instagram", "snapchat", "whatsapp", "twitter", "tiktok", "telegram", "other"].map((k) => <option key={k} value={k}>{catLabel(k)}</option>)}
                 </select></label>
-            </>
+            </details>
           )}
         </div>
         {loadErr ? <Alert>{loadErr}</Alert> : null}
@@ -147,18 +148,19 @@ const EnvHeart = () => (
 
 /** Bildirim anahtarı: yalnızca tarayıcı bildirim izni verilirse açılır (SHADOW açıkken yeni mesajda bildirim). */
 function NotifyRow() {
-  const [on, setOn] = useState(getNotify() && typeof Notification !== "undefined" && Notification.permission === "granted");
-  const [note, setNote] = useState<string | null>(null);
+  const supported = typeof Notification !== "undefined" && !/ShadowAndroid/i.test(navigator.userAgent);
+  const [on, setOn] = useState(getNotify() && supported && Notification.permission === "granted");
+  const [blocked, setBlocked] = useState(supported && Notification.permission === "denied");
+  // Desteklenmeyen ortamda (uygulama içi WebView) ya da izin kalıcı reddedilmişse kart hiç gösterilmez: kullanıcıya hata yazılmaz.
+  if (!supported || blocked) return null;
   const toggle = async () => {
-    setNote(null);
     if (on) { setNotify(false); setOn(false); return; }
-    if (typeof Notification === "undefined") { setNote(ngl("notifyDenied")); return; }
     const perm = Notification.permission === "granted" ? "granted" : await Notification.requestPermission();
-    if (perm === "granted") { setNotify(true); setOn(true); } else setNote(ngl("notifyDenied"));
+    if (perm === "granted") { setNotify(true); setOn(true); } else if (perm === "denied") setBlocked(true);
   };
   return (
     <section className="ngl-notify" data-testid="notify-row">
-      <div><strong>{ngl("notifyTitle")} 🔔</strong><small>{ngl("notifySub")}</small>{note ? <small className="err" role="alert">{note}</small> : null}</div>
+      <div><strong>{ngl("notifyTitle")} 🔔</strong><small>{ngl("notifySub")}</small></div>
       <button type="button" role="switch" aria-checked={on} aria-label={ngl("notifyTitle")} className={`ngl-switch${on ? " on" : ""}`} onClick={() => void toggle()}><i /></button>
     </section>
   );

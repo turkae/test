@@ -8,6 +8,8 @@ import android.net.Uri
 import android.os.Bundle
 import android.view.ViewGroup
 import android.webkit.CookieManager
+import android.webkit.ValueCallback
+import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
@@ -17,6 +19,7 @@ import android.widget.FrameLayout
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 
@@ -31,6 +34,16 @@ import androidx.core.view.WindowInsetsCompat
 class MainActivity : ComponentActivity() {
 
     private lateinit var webView: WebView
+    /** Profil resmi yükleme: web sayfasındaki <input type="file"> için sistem galeri/dosya seçicisi. */
+    private var filePathCallback: ValueCallback<Array<Uri>>? = null
+    private val pickFile = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        val data = r.data
+        val uris: Array<Uri>? = if (r.resultCode == RESULT_OK) {
+            data?.clipData?.let { c -> Array(c.itemCount) { i -> c.getItemAt(i).uri } } ?: data?.data?.let { arrayOf(it) }
+        } else null
+        filePathCallback?.onReceiveValue(uris)
+        filePathCallback = null
+    }
     private val baseUrl = BuildConfig.BASE_URL
 
     /** Geçerli sayfa adresi (UI iş parçacığında güncellenir; JavaBridge iş parçacığı güvenle okuyabilir). */
@@ -74,6 +87,16 @@ class MainActivity : ComponentActivity() {
         CookieManager.getInstance().setAcceptThirdPartyCookies(webView, false)
 
         webView.addJavascriptInterface(ShareBridge(this, webView, baseUrl) { currentUrl }, "ShadowAndroid")
+        webView.webChromeClient = object : WebChromeClient() {
+            override fun onShowFileChooser(view: WebView, callback: ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean {
+                filePathCallback?.onReceiveValue(null)
+                filePathCallback = callback
+                // Yalnızca görsel seçtirilir (profil resmi); izin gerekmez (sistem seçicisi).
+                val intent = Intent(Intent.ACTION_GET_CONTENT).apply { addCategory(Intent.CATEGORY_OPENABLE); type = "image/*" }
+                return try { pickFile.launch(Intent.createChooser(intent, null)); true }
+                catch (_: ActivityNotFoundException) { filePathCallback = null; callback.onReceiveValue(null); false }
+            }
+        }
         webView.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val url = request.url.toString()

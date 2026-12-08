@@ -399,3 +399,21 @@ body:has(.adm-light)::before { display: none; }
 .adm-light .feed-item { border: 1px solid #e8ebf3; border-left: 3px solid #5b3df5; border-radius: 12px; }
 .adm-light .adm-gate-card { background: #fff; }
 .adm-light code { color: #3d2bd0; }
+
+/* ---- Mesaj kartları, çekmece, dokunma geri bildirimi ---- */
+.m-list { display: grid; gap: .6rem; }
+.m-card { display: grid; gap: .5rem; text-align: left; width: 100%; padding: .85rem 1rem; border-radius: 16px; border: 1px solid var(--hud-line); border-left: 4px solid #12a150; background: transparent; color: inherit; font: inherit; cursor: pointer; min-width: 0; }
+.adm-light .m-card { background: #fff; border-color: #e3e6ee; border-left-color: #12a150; box-shadow: 0 1px 8px rgba(20,30,60,.05); }
+.m-card.flagged { border-left-color: #e0a800 !important; } .m-card.removed { border-left-color: #d92d4f !important; opacity: .7; }
+.m-card:hover { border-color: var(--hud-cyan); }
+.m-body { font-size: 1.05rem; font-weight: 600; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.m-meta { display: flex; flex-wrap: wrap; gap: .4rem .6rem; align-items: center; font-size: .85rem; }
+.m-go { margin-left: auto; font-size: 1.4rem; color: var(--hud-dim); }
+.dr-bar { position: sticky; top: -1rem; z-index: 2; display: flex; justify-content: space-between; align-items: center; gap: .6rem; padding: .6rem 0; margin: -1rem 0 0; background: var(--hud-panel); border-bottom: 1px solid var(--hud-line); }
+.adm-light .dr-bar { background: #fff; }
+.u-sheet { overscroll-behavior: contain; }
+.cmd-detail.inner { position: static; border: 0; padding: 0; background: none; }
+button, a { -webkit-tap-highlight-color: rgba(91,61,245,.18); }
+.hud-btn:active:not(:disabled), .u-card:active, .m-card:active, .hud-chip:active, .cmd-row:active, .cc-kpi:active, .cc-mod:active, .adm-tabs a:active, .adm-nav a:active { transform: scale(.97); transition: transform .08s; }
+.cmd-list .feed-item.sel { outline: 2px solid var(--hud-cyan); border-radius: 12px; }
+@media (prefers-reduced-motion: reduce) { .u-sheet { animation: none; } }

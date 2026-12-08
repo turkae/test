@@ -35,6 +35,8 @@ export interface ProfileDoc {
   privacy: PrivacySettings;
   /** Soru kartı metni (≤80). Yoksa varsayılan gösterilir. */
   prompt?: string;
+  /** Galeriden yüklenen profil resmi (küçültülmüş JPEG data URL, ≤60 KB). Yoksa `avatarId` gösterilir. */
+  photo?: string;
   createdAt: Timestamp;
   updatedAt: Timestamp;
 }

@@ -90,6 +90,18 @@ async function register(page, u, avatarIdx = 0) {
     if (!(await pa.getByTestId("guide-go").isVisible())) throw new Error("son adımda paylaş düğmesi yok");
     await pa.keyboard.press("Escape"); await pa.mouse.click(5, 5);
   });
+  await step("kart: Aa ile metin kartın üzerinde yazılır; avatar → Profil Resmini Düzenle penceresi; profil istatistikleri gelen kutusuna gider", async () => {
+    await pa.goto(pa.url().replace(/\/app\/.*/, "/app/me")); await pa.waitForTimeout(800);
+    await pa.getByTestId("edit-text").click();
+    const ed = pa.getByTestId("card-prompt-edit"); await ed.waitFor();
+    await ed.fill("bana bir sır ver"); await ed.press("Enter"); await pa.waitForTimeout(900);
+    await shot(pa, "E4g-inline-edit");
+    await pa.getByRole("button", { name: "avatar" }).first().click();
+    await pa.getByTestId("photo-dialog").waitFor(); await shot(pa, "E4h-photo-dialog");
+    await pa.getByRole("button", { name: "İptal et" }).click();
+    await pa.goto(pa.url().replace(/\/app\/.*/, "/app/profile")); await pa.waitForTimeout(600);
+    await pa.getByTestId("stat-replies").click(); await pa.waitForURL("**/app/inbox?tab=replied");
+  });
   await step("misafir A'nın kart bağlantısından yazar; mesaj YALNIZCA A'ya düşer", async () => {
     await guest.goto(`${BASE}/u/${A.user}?c=tbh`);
     await guest.getByLabel("Mesajın").fill("selam ali, bu bir test mesajıdır");
@@ -160,6 +172,6 @@ async function register(page, u, avatarIdx = 0) {
   });
 
   await browser.close(); server.kill();
-  console.log(`\nNGL E2E: ${results.length}/13 başarılı`);
-  process.exit(results.length === 13 ? 0 : 1);
+  console.log(`\nNGL E2E: ${results.length}/14 başarılı`);
+  process.exit(results.length === 14 ? 0 : 1);
 })();

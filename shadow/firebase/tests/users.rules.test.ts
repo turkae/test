@@ -219,6 +219,13 @@ describe("profiles", () => {
   it("gizlilik ayarları sahibi tarafından değişir", async () => {
     await assertSucceeds(updateDoc(doc(registered(e, "u2"), "profiles", "u2"), { privacy: { ...basePrivacy, acceptingMessages: false }, updatedAt: serverTimestamp() }));
   });
+  it("galeriden profil resmi: küçük JPEG data URL kabul, başka biçim/aşırı büyük reddedilir", async () => {
+    const d = doc(registered(e, "u2"), "profiles", "u2"); const ut = () => serverTimestamp();
+    await assertSucceeds(updateDoc(d, { photo: "data:image/jpeg;base64," + "A".repeat(20000), updatedAt: ut() }));
+    await assertFails(updateDoc(d, { photo: "data:image/svg+xml;base64,AAAA", updatedAt: ut() }));
+    await assertFails(updateDoc(d, { photo: "https://x.com/a.jpg", updatedAt: ut() }));
+    await assertFails(updateDoc(d, { photo: "data:image/jpeg;base64," + "A".repeat(61000), updatedAt: ut() }));
+  });
   it("geçersiz avatar / uzun bio / boş ad / ek alan reddedilir", async () => {
     const c = registered(e, "u2"); const d = doc(c, "profiles", "u2"); const ut = () => serverTimestamp();
     await assertFails(updateDoc(d, { avatarId: "javascript:1", updatedAt: ut() }));

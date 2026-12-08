@@ -8,8 +8,9 @@ import { Avatar } from "./ui";
  * Tek bir paylaşım kartı (NGL tarzı): üstte gradyan bant + avatar + başlık işareti, altta soru metni.
  * İlk kart ("ngl") tam gradyan kahraman kartıdır. Hem sahibin kaydırmalı listesinde hem herkese açık sayfada kullanılır.
  */
-export function NglCard({ card, avatarId, prompt, locked = false, onAvatar, theme, children }: {
-  card: ShareCard; avatarId: string; prompt?: string; locked?: boolean; onAvatar?: () => void; theme?: ThemeDef; children?: ReactNode;
+export interface InlineEdit { value: string; max: number; onChange: (v: string) => void; onDone: () => void }
+export function NglCard({ card, avatarId, photo, prompt, locked = false, onAvatar, theme, edit, onPromptTap, children }: {
+  card: ShareCard; avatarId: string; photo?: string; prompt?: string; locked?: boolean; onAvatar?: () => void; theme?: ThemeDef; edit?: InlineEdit | null; onPromptTap?: () => void; children?: ReactNode;
 }) {
   const l = getLocale();
   const hero = card.id === "ngl";
@@ -17,7 +18,7 @@ export function NglCard({ card, avatarId, prompt, locked = false, onAvatar, them
   const style = { ["--from" as string]: th?.from ?? card.from, ["--to" as string]: th?.to ?? card.to } as CSSProperties;
   const av = (
     <>
-      <Avatar id={avatarId} size={92} />
+      <Avatar id={avatarId} photo={photo} size={92} />
       {onAvatar ? <span className="ngl-pencil" aria-hidden="true">✎</span> : null}
     </>
   );
@@ -30,7 +31,14 @@ export function NglCard({ card, avatarId, prompt, locked = false, onAvatar, them
           : <span className="ngl-av">{av}</span>}
         {!hero ? <span className={`mk ${card.markClass}`}>{card.mark[l]}</span> : th?.mark ? <span className="mk mk-theme" data-testid="theme-mark">{th.mark}</span> : null}
       </div>
-      <div className="ngl-card-body"><p data-testid="card-prompt">{prompt ?? card.prompt[l]}</p></div>
+      <div className="ngl-card-body">
+        {edit ? (
+          <textarea className="ngl-inline-edit" data-testid="card-prompt-edit" autoFocus rows={3} maxLength={edit.max} value={edit.value} aria-label="Kart metni"
+            onChange={(e) => edit.onChange(e.target.value.replace(/\n/g, " "))} onBlur={edit.onDone}
+            onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); (e.target as HTMLTextAreaElement).blur(); } }}
+            onFocus={(e) => { const t = e.currentTarget; t.setSelectionRange(t.value.length, t.value.length); }} />
+        ) : <p data-testid="card-prompt" onClick={onPromptTap} style={onPromptTap ? { cursor: "text" } : undefined}>{prompt ?? card.prompt[l]}</p>}
+      </div>
       {children}
     </article>
   );

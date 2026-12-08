@@ -4,7 +4,7 @@ import {
   sendPasswordResetEmail, signInAnonymously, signInWithEmailAndPassword, signOut, type Auth, type User,
 } from "firebase/auth";
 import {
-  collection, deleteDoc, doc, getDoc, getDocs, query, serverTimestamp, setDoc, updateDoc, where, writeBatch, type Firestore,
+  collection, deleteDoc, deleteField, doc, getDoc, getDocs, query, serverTimestamp, setDoc, updateDoc, where, writeBatch, type Firestore,
 } from "firebase/firestore";
 import {
   isPremiumTheme, isValidAvatar, normalizeUsername, validateBio, validateDisplayName, validateEmail, validatePassword,
@@ -212,15 +212,16 @@ export async function loadAccount(deps: Deps, uid: string): Promise<Account | nu
 // Profil
 // ---------------------------------------------------------------------------------------------
 
-export interface ProfileUpdate { displayName?: string; bio?: string; avatarId?: string; themeId?: string; privacy?: PrivacySettings; prompt?: string }
+export interface ProfileUpdate { displayName?: string; bio?: string; avatarId?: string; themeId?: string; privacy?: PrivacySettings; prompt?: string; /** JPEG data URL; `null` = fotoğrafı kaldır. */ photo?: string | null }
 
 export async function updateProfile(deps: Deps, uid: string, u: ProfileUpdate): Promise<void> {
   if (u.displayName !== undefined && !validateDisplayName(u.displayName)) throw new AccountError("invalid-display-name");
   if (u.bio !== undefined && !validateBio(u.bio)) throw new AccountError("invalid-bio");
   if (u.avatarId !== undefined && !isValidAvatar(u.avatarId)) throw new AccountError("invalid-avatar");
   if (u.prompt !== undefined && [...u.prompt].length > 80) throw new AccountError("invalid-bio");
+  if (typeof u.photo === "string" && (!u.photo.startsWith("data:image/jpeg;base64,") || u.photo.length > 60000)) throw new AccountError("invalid-avatar");
   try {
-    await updateDoc(doc(deps.db, "profiles", uid), { ...u, ...(u.displayName ? { displayName: u.displayName.trim() } : {}), updatedAt: serverTimestamp() });
+    await updateDoc(doc(deps.db, "profiles", uid), { ...u, ...(u.photo === null ? { photo: deleteField() } : {}), ...(u.displayName ? { displayName: u.displayName.trim() } : {}), updatedAt: serverTimestamp() });
   } catch (e) {
     const err = mapFirebaseError(e);
     if (err.code === "permission" && u.themeId && isPremiumTheme(u.themeId)) throw new AccountError("premium-required", undefined, e);
