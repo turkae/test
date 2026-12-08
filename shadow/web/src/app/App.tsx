@@ -25,7 +25,7 @@ import { NotFound } from "./pages/NotFound";
 /** Ekran kipi: açılış (gradyan), koyu sihirbaz, açık ana ekranlar ya da varsayılan çerçeve. */
 export function screenMode(path: string): "splash" | "dark" | "light" | "plain" {
   if (path === "/") return "splash";
-  if (/^\/app\/(register|login)\/?$/.test(path)) return "dark";
+  if (/^\/app\/(register|login|forgot)\/?$/.test(path)) return "dark";
   if (/^\/app\/(me|inbox|profile)\/?$/.test(path) || /^\/u\/[^/]+\/?$/.test(path) || /^\/[^/]+\/?$/.test(path)) return "light";
   return "plain";
 }

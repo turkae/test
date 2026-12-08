@@ -47,12 +47,19 @@ export function AdminApp({ depsOverride }: { depsOverride?: AdminDeps }) {
       <div className="adm-shell">
         <header className="adm-top">
           <button className="hud-btn ghost adm-burger" aria-label="Menüyü aç/kapat" aria-expanded={navOpen} onClick={() => setNavOpen((o) => !o)}>☰</button>
-          <strong className="hud-title">SHADOW // SUPER ADMIN</strong>
+          <strong className="hud-title"><span className="cmd-dot" aria-hidden="true" /> SHADOW <i>//</i> SUPER ADMIN</strong>
+          <Clock />
           <button className="hud-btn ghost" onClick={() => void adminLogout(deps)}>Çıkış</button>
         </header>
         <nav className={`adm-nav ${navOpen ? "open" : ""}`} aria-label="Yönetim modülleri">
-          {ADMIN_MODULES.map((m) => <NavLink key={m.path} to={`/${m.path}`} onClick={() => setNavOpen(false)}>{t(m.label)}</NavLink>)}
+          {NAV_GROUPS.map((g) => (
+            <div className="adm-nav-group" key={g.title}>
+              <div className="adm-nav-h">{g.title}</div>
+              {g.paths.map((path) => { const m = ADMIN_MODULES.find((x) => x.path === path); return m ? <NavLink key={m.path} to={`/${m.path}`} onClick={() => setNavOpen(false)}><span className="adm-ic" aria-hidden="true">{ICONS[m.path] ?? "•"}</span>{t(m.label)}</NavLink> : null; })}
+            </div>
+          ))}
         </nav>
+        {navOpen ? <button type="button" className="adm-scrim" aria-label="Menüyü kapat" onClick={() => setNavOpen(false)} /> : null}
         <main className="adm-main">
           <Routes>
             {ADMIN_MODULES.map((m) => <Route key={m.path} path={`/${m.path}`} element={<m.component />} />)}
@@ -63,6 +70,21 @@ export function AdminApp({ depsOverride }: { depsOverride?: AdminDeps }) {
       </div>
     </AdminContext.Provider>
   );
+}
+
+const NAV_GROUPS: Array<{ title: string; paths: string[] }> = [
+  { title: "KOMUTA", paths: ["live", "dashboard"] },
+  { title: "İZLEME", paths: ["telemetry", "visitors", "activity", "security"] },
+  { title: "KULLANICI & İÇERİK", paths: ["users", "messages", "message-stats", "reports"] },
+  { title: "YÖNETİM", paths: ["premium", "games", "settings", "audit"] },
+];
+const ICONS: Record<string, string> = { live: "🔴", dashboard: "📊", telemetry: "🛰️", visitors: "👁️", activity: "🧭", security: "🛡️", users: "👥", messages: "💬", "message-stats": "📈", reports: "🚩", premium: "💎", games: "🎮", settings: "⚙️", audit: "📜" };
+
+/** UTC+3 (İstanbul) canlı saat: operatör zaman damgalarını aynı saat dilimiyle okur. */
+function Clock() {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => { const i = window.setInterval(() => setNow(new Date()), 1000); return () => window.clearInterval(i); }, []);
+  return <span className="adm-clock" aria-label="İstanbul saati">{now.toLocaleTimeString("tr-TR", { timeZone: "Europe/Istanbul", hour12: false })} <small>UTC+3</small></span>;
 }
 
 function Gate({ children }: { children: React.ReactNode }) {

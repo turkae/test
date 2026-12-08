@@ -30,11 +30,12 @@ const mount = (ui: React.ReactNode, state: AuthState, path = "/") =>
 
 beforeEach(() => { Object.values(svc).forEach((f) => f.mockReset()); });
 
-describe("kayıt sihirbazı (platform → kullanıcı adı → avatar)", () => {
+describe("kayıt sihirbazı (platform → kullanıcı adı → e-posta → avatar)", () => {
   const next = () => fireEvent.click(screen.getByRole("button", { name: /Devam etmek|Hesabı oluştur/ }));
   const toAvatar = () => {
     next();                                                                                       // platform → kullanıcı adı
     fireEvent.change(screen.getByLabelText("Kullanıcı adı"), { target: { value: "alice" } }); next();
+    fireEvent.change(screen.getByLabelText("E-posta"), { target: { value: "alice@mail.com" } }); next();   // e-posta adımı
   };
   it("ilk adım platform seçimidir; e-posta alanı hiçbir adımda YOKTUR", () => {
     mount(<RegisterPage />, ctx());
@@ -61,13 +62,24 @@ describe("kayıt sihirbazı (platform → kullanıcı adı → avatar)", () => {
     mount(<RegisterPage />, ctx()); toAvatar();
     fireEvent.click(screen.getByRole("radio", { name: /avatar a05/ }));
     next();
-    await waitFor(() => expect(svc.quickRegister).toHaveBeenCalledWith(expect.anything(), { username: "alice", password: expect.stringMatching(/^[a-z2-9-]{23}$/), avatarId: "a05", locale: "tr" }));
+    await waitFor(() => expect(svc.quickRegister).toHaveBeenCalledWith(expect.anything(), { username: "alice", email: "alice@mail.com", password: expect.stringMatching(/^[a-z2-9-]{23}$/), avatarId: "a05", locale: "tr" }));
   });
   it("'geç' varsayılan avatarla hesap açar", async () => {
     svc.quickRegister.mockResolvedValue({ uid: "u1", verificationSent: false });
     mount(<RegisterPage />, ctx()); toAvatar();
     fireEvent.click(screen.getByRole("button", { name: "geç" }));
     await waitFor(() => expect(svc.quickRegister).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ avatarId: "a01" })));
+  });
+  it("e-posta geçersizken devam edilemez; e-posta zaten kayıtlıysa e-posta adımına dönülür", async () => {
+    mount(<RegisterPage />, ctx()); next();
+    fireEvent.change(screen.getByLabelText("Kullanıcı adı"), { target: { value: "alice" } }); next();
+    fireEvent.change(screen.getByLabelText("E-posta"), { target: { value: "gecersiz" } });
+    expect(screen.getByRole("button", { name: "Devam etmek" })).toBeDisabled();
+    fireEvent.change(screen.getByLabelText("E-posta"), { target: { value: "a@b.co" } }); next();
+    svc.quickRegister.mockRejectedValue(new AccountError("email-in-use"));
+    next();
+    expect(await screen.findByRole("alert")).toHaveTextContent("Bu e-posta zaten kayıtlı.");
+    expect(screen.getByLabelText("E-posta")).toBeInTheDocument();
   });
   it("kullanıcı adı çakışması anlaşılır mesajla gösterilir ve kullanıcı adı adımına dönülür", async () => {
     svc.quickRegister.mockRejectedValue(new AccountError("username-taken"));
@@ -82,7 +94,7 @@ describe("giriş formu", () => {
     svc.loginWithIdentifier.mockRejectedValue(new AccountError("invalid-credentials"));
     mount(<LoginPage />, ctx());
     fireEvent.change(screen.getByLabelText("Kullanıcı adı veya e-posta"), { target: { value: "alice" } });
-    fireEvent.change(screen.getByLabelText("Kurtarma kodu"), { target: { value: "x" } });
+    fireEvent.change(screen.getByLabelText("Şifre / kurtarma kodu"), { target: { value: "x" } });
     fireEvent.click(screen.getByRole("button", { name: "Giriş yap" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Kullanıcı adı (e-posta) veya şifre hatalı.");
   });

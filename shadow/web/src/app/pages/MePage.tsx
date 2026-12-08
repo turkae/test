@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Navigate, useSearchParams } from "react-router-dom";
-import { isSynthEmail, refreshEmailVerified, resendVerification, unfreezeAccount, updateProfile } from "../../shared/auth/accountService";
+import { unfreezeAccount, updateProfile } from "../../shared/auth/accountService";
 import type { PrivacySettings } from "../../shared/domain/types";
 import { BIO_MAX, THEMES } from "../../shared/domain/validators";
 import { t, type MessageKey } from "../../shared/i18n";
@@ -22,22 +22,6 @@ export const profileUrl = (username: string) => `${baseUrl()}/u/${username}`;
 export const cardLink = (username: string, cardId: string) => cardUrl(baseUrl(), username, cardId);
 
 
-function VerifyBanner() {
-  const { deps, user } = useAuth();
-  const [msg, setMsg] = useState<string | null>(null);
-  const [verified, setVerified] = useState(user?.emailVerified ?? false);
-  if (!deps || !user || verified || isSynthEmail(user.email)) return null;
-  return (
-    <div className="sh-notice" role="status">
-      <p>{t("auth.verify.banner")}</p>
-      <div className="row">
-        <Button variant="ghost" onClick={async () => { try { await resendVerification(deps); setMsg(t("auth.verify.sent")); } catch (e) { setMsg(errorText(e)); } }}>{t("auth.verify.resend")}</Button>
-        <Button variant="ghost" onClick={async () => { const ok = await refreshEmailVerified(deps); setVerified(ok); setMsg(ok ? t("auth.verify.ok") : t("auth.verify.notYet")); }}>{t("auth.verify.refresh")}</Button>
-      </div>
-      {msg ? <small>{msg}</small> : null}
-    </div>
-  );
-}
 
 
 export function MePage() {
@@ -60,7 +44,6 @@ export function MePage() {
   return (
     <div className="ngl-home">
       <HomeTop tab="share" />
-      <VerifyBanner />
       <ShareHome account={account} deps={deps} refresh={refresh} />
     </div>
   );
@@ -99,6 +82,27 @@ function ShareHome({ account, deps, refresh }: { account: Acc; deps: D; refresh:
     const i = Math.min(CARDS.length - 1, Math.max(0, Math.round(el.scrollLeft / (first.offsetWidth + 12))));
     if (i !== idx) { setIdx(i); setCopied(false); setHint(null); }
   };
+  const cardW = () => ((rail.current?.children[0] as HTMLElement | undefined)?.offsetWidth ?? 0) + 12;
+  const goTo = (i: number) => rail.current?.scrollTo({ left: Math.min(CARDS.length - 1, Math.max(0, i)) * cardW(), behavior: "smooth" });
+  const step = (d: number) => goTo(idx + d);
+  // Masaüstü: fareyle sürükleyerek kaydırma (dokunmatik zaten yerel kaydırır), ok tuşları ve yan oklar.
+  const dr = useRef({ on: false, moved: false, x: 0, left: 0 });
+  const drag = {
+    onPointerDown: (e: React.PointerEvent<HTMLDivElement>) => { if (e.pointerType !== "mouse" || e.button !== 0) return; dr.current = { on: true, moved: false, x: e.clientX, left: e.currentTarget.scrollLeft }; },
+    onPointerMove: (e: React.PointerEvent<HTMLDivElement>) => {
+      const d = dr.current; if (!d.on) return;
+      const dx = e.clientX - d.x;
+      if (!d.moved && Math.abs(dx) > 5) { d.moved = true; e.currentTarget.classList.add("dragging"); e.currentTarget.setPointerCapture(e.pointerId); }
+      if (d.moved) e.currentTarget.scrollLeft = d.left - dx;
+    },
+    onPointerUp: (e: React.PointerEvent<HTMLDivElement>) => {
+      const d = dr.current; if (!d.on) return; d.on = false;
+      if (d.moved) { e.currentTarget.classList.remove("dragging"); const w = cardW(); const dx = e.clientX - d.x; const base = d.left / w; goTo(Math.round(base - dx / w)); window.setTimeout(() => { d.moved = false; }, 0); }
+    },
+    onPointerCancel: (e: React.PointerEvent<HTMLDivElement>) => { dr.current.on = false; e.currentTarget.classList.remove("dragging"); },
+    onClickCapture: (e: React.MouseEvent<HTMLDivElement>) => { if (dr.current.moved) { e.preventDefault(); e.stopPropagation(); } },
+    onKeyDown: (e: React.KeyboardEvent<HTMLDivElement>) => { if (e.target !== e.currentTarget) return; if (e.key === "ArrowRight") { e.preventDefault(); step(1); } else if (e.key === "ArrowLeft") { e.preventDefault(); step(-1); } },
+  };
   const save = async (u: { prompt?: string; avatarId?: string }) => {
     setErr(null);
     try { await updateProfile(deps, account.uid, u); if (u.avatarId) setFlag("avatar"); await refresh(); } catch (e) { setErr(errorText(e)); }
@@ -126,7 +130,10 @@ function ShareHome({ account, deps, refresh }: { account: Acc; deps: D; refresh:
   const g = card.id === "ngl" ? "linear-gradient(90deg,#ee1d8f,#ff8a1e)" : `linear-gradient(90deg,${card.from},${card.to})`;
   return (
     <>
-      <div className="ngl-rail" ref={rail} onScroll={onScroll} data-testid="card-rail">
+      <div className="ngl-rail-wrap">
+      <button type="button" className="ngl-arrow left" aria-label="Önceki kart" data-testid="rail-prev" disabled={idx === 0} onClick={() => step(-1)}>‹</button>
+      <button type="button" className="ngl-arrow right" aria-label="Sonraki kart" data-testid="rail-next" disabled={idx === CARDS.length - 1} onClick={() => step(1)}>›</button>
+      <div className="ngl-rail" ref={rail} onScroll={onScroll} data-testid="card-rail" tabIndex={0} role="region" aria-label="Kartlar" {...drag}>
         {CARDS.map((c) => {
           const lk = c.premium && !account.premium;
           const hero = c.id === "ngl";
@@ -136,6 +143,7 @@ function ShareHome({ account, deps, refresh }: { account: Acc; deps: D; refresh:
             </NglCard>
           );
         })}
+      </div>
       </div>
       {avatarPick && idx === 0 ? (
         <section className="ngl-panel stack"><strong>{t("profile.avatar")}</strong><AvatarPicker value={p.avatarId} onChange={(id) => { void save({ avatarId: id }); setAvatarPick(false); }} /></section>

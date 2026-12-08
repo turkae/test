@@ -416,5 +416,5 @@ export const en: Record<MessageKey, string> = {
   "inbox.tapToOpen": "Tap to open",
   "inbox.hintUpsell": "Sender hints and Premium features",
   "premium.admin": "Super Admin: all Premium features are on automatically.",
-  "admin.nav.liveFeed": "🔴 User messages (live)",
+  "admin.nav.liveFeed": "User messages (live)",
 };

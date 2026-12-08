@@ -2,7 +2,7 @@ import { useState, type FormEvent } from "react";
 import { Link, Navigate, useNavigate } from "react-router-dom";
 import { completeRegistration, loginWithIdentifier, quickRegister, requestPasswordReset } from "../../shared/auth/accountService";
 import { AccountError } from "../../shared/auth/errors";
-import { validateUsername } from "../../shared/domain/validators";
+import { validateEmail, validateUsername } from "../../shared/domain/validators";
 import { getPlatform, newRecoveryCode, setFlag, setPlatform, setRecovery } from "../ngl/local";
 import { ngl, PLATFORMS, type Platform } from "../ngl/strings";
 import { t, type MessageKey } from "../../shared/i18n";
@@ -30,23 +30,25 @@ export function LoginPage() {
     try { await loginWithIdentifier(deps, id, password); void logEvent(deps, "user", "login", "/app/login"); await refresh(); nav("/app/me"); } catch (x) { setErr(errorText(x)); } finally { setBusy(false); }
   };
   return (
-    <form className="ngl-dark" onSubmit={submit} noValidate>
+    <form className="ngl-dark ngl-auth" onSubmit={submit} noValidate>
       <BackBtn onClick={() => nav("/")} />
-      <h2 className="ngl-h">{t("auth.login.title")}</h2>
+      <div className="auth-brand" aria-hidden="true">SHADOW</div>
+      <h2 className="ngl-h auth-title">{t("auth.login.title")}</h2>
+      <p className="auth-lead">Hesabına kullanıcı adın veya e-postanla gir.</p>
       <div className="ngl-fields">
-        <Field label={t("login.identifier")} autoComplete="username" autoCapitalize="none" autoCorrect="off" value={id} onChange={(e) => setId(e.target.value)} required />
-        <Field label="Kurtarma kodu" type="text" autoCapitalize="none" autoCorrect="off" spellCheck={false} autoComplete="off" value={password} onChange={(e) => setPassword(e.target.value)} required />
+        <Field label={t("login.identifier")} autoComplete="username" autoCapitalize="none" autoCorrect="off" placeholder="@kullanici veya e-posta" value={id} onChange={(e) => setId(e.target.value)} required />
+        <Field label="Şifre / kurtarma kodu" type="password" autoCapitalize="none" autoCorrect="off" spellCheck={false} autoComplete="current-password" placeholder="••••••••" value={password} onChange={(e) => setPassword(e.target.value)} required />
         {err ? <Alert>{err}</Alert> : null}
-        <p className="ngl-sub">Kurtarma kodu hesabı oluştururken verilir; profil sayfanda da yazar.</p>
-        <p className="ngl-sub">{t("auth.login.noAccount")} <Link to="/app/register">{t("nav.register")}</Link></p>
+        <p className="auth-links"><Link to="/app/forgot">Şifremi unuttum</Link></p>
       </div>
-      <button type="submit" className="ngl-cta white" disabled={busy || id.trim() === "" || password === ""}>{busy ? t("common.loading") : t("auth.login.submit")}</button>
+      <button type="submit" className="ngl-cta grad" disabled={busy || id.trim() === "" || password === ""}>{busy ? t("common.loading") : t("auth.login.submit")}</button>
+      <p className="auth-foot">{t("auth.login.noAccount")} <Link to="/app/register">{t("nav.register")}</Link></p>
     </form>
   );
 }
 
-type Step = "platform" | "username" | "avatar";
-const STEPS: Step[] = ["platform", "username", "avatar"];
+type Step = "platform" | "username" | "email" | "avatar";
+const STEPS: Step[] = ["platform", "username", "email", "avatar"];
 
 /** KAYIT SİHİRBAZI (tek hesapta e-posta yok): platform → kullanıcı adı → şifre → avatar. Hesap son adımda oluşturulur. */
 export function RegisterPage() {
@@ -55,7 +57,7 @@ export function RegisterPage() {
   const nav = useNavigate();
   const [step, setStep] = useState<Step>("platform");
   const [platform, setPlatformState] = useState<Platform>(getPlatform());
-  const [username, setUsername] = useState("");
+  const [username, setUsername] = useState(""); const [email, setEmail] = useState("");
   const [avatarId, setAvatarId] = useState("a01");
   const [err, setErr] = useState<string | null>(null); const [busy, setBusy] = useState(false);
   if (phase === "unconfigured") return <Unconfigured />;
@@ -69,13 +71,14 @@ export function RegisterPage() {
     setBusy(true); setErr(null);
     try {
       const password = newRecoveryCode();
-      await quickRegister(deps, { username, password, avatarId: picked ? avatarId : "a01", locale });
+      await quickRegister(deps, { username, email, password, avatarId: picked ? avatarId : "a01", locale });
       setRecovery(password); setPlatform(platform); if (picked) setFlag("avatar");
       void logEvent(deps, "user", "register", "/app/register", undefined, username.trim());
       await refresh(); nav("/app/me");
     } catch (x) {
       setErr(errorText(x));
-      if (x instanceof AccountError && ["username-taken", "username-format", "username-reserved", "username-empty"].includes(x.code)) setStep("username");
+      if (x instanceof AccountError && ["email-in-use", "invalid-email"].includes(x.code)) setStep("email");
+      else if (x instanceof AccountError && ["username-taken", "username-format", "username-reserved", "username-empty"].includes(x.code)) setStep("username");
     } finally { setBusy(false); }
   };
   const go = (e: FormEvent) => { e.preventDefault(); setErr(null); if (step !== "avatar") setStep(STEPS[i + 1]!); else void finish(true); };
@@ -107,6 +110,14 @@ export function RegisterPage() {
           {username !== "" && uErr ? <p className="ngl-err" role="alert">{t(`err.username-${uErr}` as MessageKey)}</p> : null}
         </>
       ) : null}
+      {step === "email" ? (
+        <>
+          <h2 className="ngl-h">E-postanı yaz</h2>
+          <label className="ngl-pill"><input aria-label={t("auth.email")} type="email" inputMode="email" autoFocus autoComplete="email" autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder="ornek@mail.com" value={email} onChange={(e) => setEmail(e.target.value)} /></label>
+          <p className="ngl-sub">Şifreni unutursan sıfırlamak için kullanılır. E-postanı doğrulamana gerek yok; mesajların doğrulamasız da gelir.</p>
+          {email !== "" && !validateEmail(email) ? <p className="ngl-err" role="alert">{t("err.invalid-email")}</p> : null}
+        </>
+      ) : null}
       {step === "avatar" ? (
         <>
           <h2 className="ngl-h">{ngl("pickAvatar")}</h2>
@@ -115,7 +126,7 @@ export function RegisterPage() {
         </>
       ) : null}
       {err ? <div className="ngl-err-box"><Alert>{err}</Alert></div> : null}
-      <button type="submit" className="ngl-cta white" disabled={busy || (step === "username" && !!uErr)}>
+      <button type="submit" className="ngl-cta white" disabled={busy || (step === "username" && !!uErr) || (step === "email" && !validateEmail(email))}>
         {busy ? t("common.loading") : step === "avatar" ? ngl("create") : ngl("next")}
       </button>
     </form>
@@ -124,23 +135,27 @@ export function RegisterPage() {
 
 export function ForgotPage() {
   const { phase, deps } = useAuth();
-  const [email, setEmail] = useState(""); const [err, setErr] = useState<string | null>(null); const [sent, setSent] = useState(false);
+  const nav = useNavigate();
+  const [email, setEmail] = useState(""); const [err, setErr] = useState<string | null>(null); const [sent, setSent] = useState(false); const [busy, setBusy] = useState(false);
   if (phase === "unconfigured") return <Unconfigured />;
   const submit = async (e: FormEvent) => {
-    e.preventDefault(); if (!deps) return; setErr(null);
-    try { await requestPasswordReset(deps, email); setSent(true); } catch (x) { setErr(errorText(x)); }
+    e.preventDefault(); if (!deps) return; setErr(null); setBusy(true);
+    try { await requestPasswordReset(deps, email); setSent(true); } catch (x) { setErr(errorText(x)); } finally { setBusy(false); }
   };
   return (
-    <section className="sh-card auth-card">
-      <h2>{t("auth.forgot.title")}</h2>
-      <form onSubmit={submit} noValidate>
-        <Field label={t("auth.email")} type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
+    <form className="ngl-dark ngl-auth" onSubmit={submit} noValidate>
+      <BackBtn onClick={() => nav("/app/login")} />
+      <div className="auth-brand" aria-hidden="true">SHADOW</div>
+      <h2 className="ngl-h auth-title">{t("auth.forgot.title")}</h2>
+      <p className="auth-lead">Kayıt olurken yazdığın e-postaya şifre sıfırlama bağlantısı göndeririz. Bağlantıdan yeni şifreni belirlersin.</p>
+      <div className="ngl-fields">
+        <Field label={t("auth.email")} type="email" inputMode="email" autoComplete="email" autoCapitalize="none" placeholder="ornek@mail.com" value={email} onChange={(e) => setEmail(e.target.value)} required />
         {err ? <Alert>{err}</Alert> : null}
         {sent ? <Alert kind="ok">{t("auth.forgot.sent")}</Alert> : null}
-        <Button type="submit">{t("auth.forgot.submit")}</Button>
-      </form>
-      <p><Link to="/app/login">{t("nav.login")}</Link></p>
-    </section>
+      </div>
+      <button type="submit" className="ngl-cta grad" disabled={busy || !validateEmail(email)}>{busy ? t("common.loading") : t("auth.forgot.submit")}</button>
+      <p className="auth-foot"><Link to="/app/login">{t("nav.login")}</Link></p>
+    </form>
   );
 }
 

@@ -184,3 +184,29 @@ button.ngl-av { cursor: pointer; }
 
 .ngl-recovery{margin:.6rem 0 0;text-align:center;font-size:.9rem}.ngl-recovery code{font-weight:700;letter-spacing:.04em;user-select:all}.ngl-recovery small{opacity:.65}
 .ngl-terms{margin-top:.8rem;font-size:.82rem}
+
+/* --- Giriş / şifre sıfırlama: marka, gradyan, uyumlu renkler --- */
+.ngl-auth { background: radial-gradient(120% 70% at 50% 0%, rgba(255,64,129,.28), transparent 60%), radial-gradient(90% 60% at 100% 100%, rgba(255,152,0,.18), transparent 60%), linear-gradient(180deg, #1c1631, #130f24); }
+.auth-brand { text-align: center; font-weight: 900; letter-spacing: .28em; font-size: .95rem; color: #ffb199; margin-top: .4rem; }
+.auth-title { margin: .6rem 0 .2rem !important; }
+.auth-lead { text-align: center; color: #c9c3dd; margin: 0 0 1rem; font-size: .95rem; line-height: 1.4; }
+.ngl-auth .ngl-fields { gap: .8rem; }
+.ngl-auth .f-field label { color: #e6e1f5; font-weight: 700; font-size: .9rem; margin-bottom: .3rem; display: block; }
+.ngl-auth .f-field input { width: 100%; box-sizing: border-box; background: rgba(255,255,255,.08); border: 1.5px solid rgba(255,255,255,.14); border-radius: 16px; padding: 1rem 1.1rem; color: #fff; font-size: 1.05rem; transition: border-color .15s, background .15s; }
+.ngl-auth .f-field input::placeholder { color: #8f88a8; }
+.ngl-auth .f-field input:focus { outline: none; border-color: #ff6b9d; background: rgba(255,255,255,.12); }
+.auth-links, .auth-foot { text-align: center; margin: .2rem 0 0; color: #c9c3dd; font-size: .95rem; }
+.auth-links a, .auth-foot a { color: #ff9ec0; font-weight: 700; }
+.ngl-cta.grad { background: linear-gradient(90deg, #ff2d8a, #ff8a1f); color: #fff !important; }
+.ngl-cta.grad:disabled { background: linear-gradient(90deg, #5b4a73, #6b5a63); color: #cfc8e0 !important; opacity: .8; }
+.ngl-auth .ngl-cta { margin-top: auto; }
+
+/* --- Masaüstü: kart kaydırıcı okları ve sürükleme --- */
+.ngl-rail-wrap { position: relative; }
+.ngl-rail { cursor: grab; }
+.ngl-rail.dragging { cursor: grabbing; scroll-snap-type: none; scroll-behavior: auto; user-select: none; }
+.ngl-rail:focus-visible { outline: 2px solid #6d28ff; outline-offset: -2px; border-radius: 18px; }
+.ngl-arrow { position: absolute; top: 40%; z-index: 3; width: 2.6rem; height: 2.6rem; border-radius: 50%; border: 0; background: rgba(15,17,21,.78); color: #fff; font-size: 1.7rem; line-height: 1; display: none; place-items: center; cursor: pointer; box-shadow: 0 6px 18px rgba(0,0,0,.28); }
+.ngl-arrow.left { left: .2rem; } .ngl-arrow.right { right: .2rem; }
+.ngl-arrow:disabled { opacity: .25; cursor: default; }
+@media (hover: hover) and (pointer: fine) { .ngl-arrow { display: grid; } }

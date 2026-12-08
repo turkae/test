@@ -240,12 +240,12 @@ describe("gelen kutusu", () => {
     expect((screen.getByRole("button", { name: "Sil" }) as HTMLButtonElement).disabled).toBe(false);
     expect(svc.markRead).not.toHaveBeenCalled();                                         // yazma denenmez
   });
-  it("e-postası doğrulanmamış hesap mesajları yine görür; yalnızca hatırlatma çıkar (engelleyici değil)", async () => {
+  it("e-postası doğrulanmamış hesap mesajları yine görür; hatırlatma da engel de YOKTUR", async () => {
     let push: (m: MessageView[]) => void = () => {};
     svc.subscribeInbox.mockImplementation((_d: unknown, _u: string, ok: (m: MessageView[]) => void) => { push = ok; return () => {}; });
     render(<AuthContext.Provider value={{ ...ctx(account()), user: { emailVerified: false } as never }}><MemoryRouter><InboxProvider><InboxPage /></InboxProvider></MemoryRouter></AuthContext.Provider>);
     await act(async () => push([M({ id: "a" })]));
-    expect(screen.getByTestId("verify-reminder")).toBeTruthy();
+    expect(screen.queryByTestId("verify-reminder")).toBeNull();
     expect(screen.getAllByTestId("inbox-item")).toHaveLength(1);
   });
   it("girişsiz kullanıcı giriş sayfasına yönlenir", () => {

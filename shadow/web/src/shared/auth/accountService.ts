@@ -42,15 +42,18 @@ export const SYNTH_EMAIL_DOMAIN = "shadow.invalid";
 export const synthEmail = (username: string): string => `${normalizeUsername(username)}@${SYNTH_EMAIL_DOMAIN}`;
 export const isSynthEmail = (email: string | null | undefined): boolean => !!email && email.toLowerCase().endsWith(`@${SYNTH_EMAIL_DOMAIN}`);
 
-export interface QuickRegisterInput { username: string; password: string; avatarId: string; locale: "tr" | "en" }
+/** `email` verilirse gerçek adres kullanılır (şifre sıfırlama için); doğrulama GEREKMEZ ve gönderilmez. Verilmezse sentetik adres. */
+export interface QuickRegisterInput { username: string; password: string; avatarId: string; locale: "tr" | "en"; email?: string }
 export async function quickRegister(deps: Deps, input: QuickRegisterInput): Promise<RegisterResult> {
   const username = assertUsername(input.username);
   if (!validatePassword(input.password)) throw new AccountError("weak-password");
+  const real = input.email?.trim().toLowerCase();
+  if (real !== undefined && !validateEmail(real)) throw new AccountError("invalid-email");
   let user: User;
-  try { user = (await createUserWithEmailAndPassword(deps.auth, synthEmail(username), input.password)).user; }
+  try { user = (await createUserWithEmailAndPassword(deps.auth, real ?? synthEmail(username), input.password)).user; }
   catch (e) {
     const err = mapFirebaseError(e);
-    throw err.code === "email-in-use" ? new AccountError("username-taken", undefined, e) : err;
+    throw err.code === "email-in-use" && real === undefined ? new AccountError("username-taken", undefined, e) : err;
   }
   try {
     if (!(await registrationsOpen(deps))) throw new AccountError("registrations-closed");
