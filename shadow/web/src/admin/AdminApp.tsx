@@ -1,12 +1,13 @@
 import { onAuthStateChanged } from "firebase/auth";
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { NavLink, Navigate, Route, Routes } from "react-router-dom";
+import { NavLink, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { getDb, getFirebaseAuth } from "../shared/firebase/client";
 import { isFirebaseConfigured } from "../shared/firebase/config";
 import { t } from "../shared/i18n";
 import { adminLogin, adminLogout, isAdminUid, reauthenticate, type AdminDeps } from "./adminService";
 import { ADMIN_MODULES } from "./modules";
 import { CommandPalette } from "./Palette";
+import { FxCanvas, LookMenu, useAdminLook } from "./Theme";
 import { AdminContext, errText, Field, Notice, useReauthGuard } from "./ui";
 
 /**
@@ -31,6 +32,8 @@ export function AdminApp({ depsOverride }: { depsOverride?: AdminDeps }) {
   const [phase, setPhase] = useState<Phase>({ s: "loading" });
   const [navOpen, setNavOpen] = useState(false);
   const [palette, setPalette] = useState(false);
+  const look = useAdminLook();
+  const loc = useLocation();
   const ready = phase.s === "ready";
   useEffect(() => {
     if (!ready) return;
@@ -64,12 +67,14 @@ export function AdminApp({ depsOverride }: { depsOverride?: AdminDeps }) {
 
   return (
     <AdminContext.Provider value={{ deps, uid: phase.uid, guard }}>
+      <FxCanvas mode={look.fx} accent={look.theme.accent} />
       <div className="adm-shell">
         <header className="adm-top">
           <button className="hud-btn ghost adm-burger" aria-label="Menüyü aç/kapat" aria-expanded={navOpen} onClick={() => setNavOpen((o) => !o)}>☰</button>
           <strong className="hud-title"><span className="cmd-dot" aria-hidden="true" /> SHADOW <i>//</i> SUPER ADMIN</strong>
           <button type="button" className="hud-btn ghost adm-kbd" aria-label="Komut paleti" onClick={() => setPalette(true)}>🔎 Ara / Git <kbd>Ctrl K</kbd></button>
           <Clock />
+          <LookMenu look={look} />
           <a className="hud-btn ghost adm-back" href={userAppUrl()} data-testid="back-to-app">← Uygulama</a>
           <button className="hud-btn ghost" onClick={() => void adminLogout(deps)}>Çıkış</button>
         </header>
@@ -83,10 +88,12 @@ export function AdminApp({ depsOverride }: { depsOverride?: AdminDeps }) {
         </nav>
         {navOpen ? <button type="button" className="adm-scrim" aria-label="Menüyü kapat" onClick={() => setNavOpen(false)} /> : null}
         <main className="adm-main">
+          <div className="adm-page" key={loc.pathname}>
           <Routes>
             {ADMIN_MODULES.map((m) => <Route key={m.path} path={`/${m.path}`} element={<m.component />} />)}
             <Route path="*" element={<Navigate to="/live" replace />} />
           </Routes>
+          </div>
         </main>
         <CommandPalette open={palette} onClose={() => setPalette(false)} onLogout={() => void adminLogout(deps)} />
         {reauth ? <ReauthDialog deps={deps} onDone={(ok) => { reauth.resolve(ok); setReauth(null); }} /> : null}

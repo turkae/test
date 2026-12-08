@@ -1,3 +1,4 @@
+import { CountUp } from "../Theme";
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { dashboardCounts, feedLinkPath, getPublicSettings, subscribeLiveFeed, tally, type Counts, type FeedRow } from "../adminService";
@@ -77,7 +78,7 @@ export function Dashboard() {
           {kpis.map((k) => (
             <Link key={k.label} to={k.to} className={`hud-stat cc-kpi${k.tone ? " " + k.tone : ""}`}>
               <span className="cc-kpi-top"><span aria-hidden="true">{k.icon}</span><span className="hud-muted">{k.label}</span></span>
-              <strong data-testid={`stat-${k.label}`}>{k.n ?? "—"}</strong>
+              <strong data-testid={`stat-${k.label}`}>{k.n == null ? "—" : <CountUp n={k.n} />}</strong>
             </Link>
           ))}
         </div>

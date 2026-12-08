@@ -93,7 +93,6 @@ async function register(page, u, avatarIdx = 0) {
   await step("tema seçilir: tüm arayüz tonu + kart işareti + ziyaretçi sayfası", async () => {
     await pa.goto(BASE + "/app/me");
     await pa.getByTestId("edit-card").click();
-    await pa.getByTestId("theme-t_pub").click();
     await pa.getByTestId("theme-mark").waitFor();
     assert.equal(await pa.evaluate(() => document.documentElement.dataset.tint), "1");
     await shot(pa, "E8-theme");

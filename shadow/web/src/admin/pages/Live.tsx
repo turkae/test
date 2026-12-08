@@ -97,7 +97,7 @@ export function LiveFeedPage() {
       </header>
       <div className="hud-panel-body">
         <div className="cmd-conn" data-testid="feed-conn">
-          {status ? <>Bağlantı: <b>{status.messages}</b> mesaj · <b>{status.telemetry}</b> telemetri kaydı dinleniyor · son güncelleme {SHORT(status.at)}</> : err ? "Bağlanamadı." : "Bağlanıyor…"}
+          <span className="cmd-conn-text">{status ? <>Bağlantı: <b>{status.messages}</b> mesaj · <b>{status.telemetry}</b> telemetri · {SHORT(status.at)}</> : err ? "Bağlanamadı." : "Bağlanıyor…"}</span>
           <span className="cmd-conn-actions">
             <button type="button" className="hud-btn ghost" onClick={() => setConn((n) => n + 1)}>↻ Yeniden bağlan</button>
             <button type="button" className="hud-btn ghost" aria-pressed={sound} onClick={() => { setSound((s) => !s); if (!sound) beep(); }}>{sound ? "🔔 Ses açık" : "🔕 Ses kapalı"}</button>

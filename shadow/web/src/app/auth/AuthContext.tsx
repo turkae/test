@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { onAuthStateChanged, type User } from "firebase/auth";
 import { isFirebaseConfigured } from "../../shared/firebase/config";
 import { getDb, getFirebaseAuth } from "../../shared/firebase/client";
-import { loadAccount, type Deps } from "../../shared/auth/accountService";
+import { ensureEmailIndex, loadAccount, type Deps } from "../../shared/auth/accountService";
 import type { Account } from "../../shared/domain/types";
 import { setLocale } from "../../shared/i18n";
 
@@ -45,6 +45,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setAccount(acc);
       if (acc) setLocale(acc.user.locale);
       setPhase(acc ? "ready" : "needsProfile");
+      if (acc) void ensureEmailIndex(d, u);
     } catch {
       setAccount(null); setPhase("needsProfile");
     }

@@ -173,31 +173,36 @@ describe("paylaş ekranı (ana ekran)", () => {
   });
   it("kart düzenleyicide zar ve hazır sorular vardır", () => {
     mount(<MePage />, ctx({ phase: "ready", account: account() }));
-    fireEvent.click(screen.getByTestId("edit-card"));
+    fireEvent.click(screen.getByTestId("edit-text"));
     expect(screen.getByTestId("dice")).toBeInTheDocument();
   });
-  it("tema seçilince profil güncellenir, tüm arayüz tonu ve kart işareti değişir; sıfırla varsayılana döner", async () => {
+  it("🎨 her dokunuşta sıradaki temayı uygular (Premium kilitliler atlanır)", async () => {
     svc.updateProfile.mockResolvedValue(undefined);
     mount(<MePage />, ctx({ phase: "ready", account: account() }));
     expect(document.documentElement.dataset["tint"]).toBe("1");
+    expect(screen.queryByTestId("theme-reset")).toBeNull();            // varsayılan temada sıfırla yok
     fireEvent.click(screen.getByTestId("edit-card"));
-    fireEvent.click(screen.getByTestId("theme-t_pub"));
     await waitFor(() => expect(svc.updateProfile).toHaveBeenCalledWith(expect.anything(), "u1", { themeId: "t_pub" }));
-    expect(screen.getByTestId("theme-reset")).toBeDisabled();   // zaten varsayılan
   });
-  it("varsayılan olmayan temada sıfırla düğmesi varsayılana döner", async () => {
+  it("son ücretsiz temadan sonra başa döner; Premium hesapta p_ temalar da döngüdedir", async () => {
+    svc.updateProfile.mockResolvedValue(undefined);
+    const a = account(); a.profile!.themeId = "t_neon";
+    const { unmount } = mount(<MePage />, ctx({ phase: "ready", account: a }));
+    fireEvent.click(screen.getByTestId("edit-card"));
+    await waitFor(() => expect(svc.updateProfile).toHaveBeenLastCalledWith(expect.anything(), "u1", { themeId: "t_default" }));
+    unmount();
+    const b = account({ premium: true }); b.profile!.themeId = "t_neon";
+    mount(<MePage />, ctx({ phase: "ready", account: b }));
+    fireEvent.click(screen.getByTestId("edit-card"));
+    await waitFor(() => expect(svc.updateProfile).toHaveBeenLastCalledWith(expect.anything(), "u1", { themeId: "p_zilla" }));
+  });
+  it("varsayılan olmayan temada kart işareti görünür ve sıfırla varsayılana döner", async () => {
     svc.updateProfile.mockResolvedValue(undefined);
     const a = account(); a.profile!.themeId = "t_pub";
     mount(<MePage />, ctx({ phase: "ready", account: a }));
-    fireEvent.click(screen.getByTestId("edit-card"));
     expect(screen.getByTestId("theme-mark")).toHaveTextContent("PUB");
     fireEvent.click(screen.getByTestId("theme-reset"));
-    await waitFor(() => expect(svc.updateProfile).toHaveBeenCalledWith(expect.anything(), "u1", { themeId: "t_default", prompt: "" }));
-  });
-  it("Premium olmayan hesapta p_ temalar kilitli bağlantıdır", () => {
-    mount(<MePage />, ctx({ phase: "ready", account: account() }));
-    fireEvent.click(screen.getByTestId("edit-card"));
-    expect(screen.getByRole("link", { name: /Dolap \(PRO\)/ })).toHaveAttribute("href", "/app/premium");
+    await waitFor(() => expect(svc.updateProfile).toHaveBeenCalledWith(expect.anything(), "u1", { themeId: "t_default" }));
   });
   it("dondurulmuş hesapta yeniden etkinleştirme sunulur", async () => {
     svc.unfreezeAccount.mockResolvedValue(undefined);

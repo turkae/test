@@ -4,7 +4,7 @@ import {
   sendPasswordResetEmail, signInAnonymously, signInWithEmailAndPassword, signOut, type Auth, type User,
 } from "firebase/auth";
 import {
-  collection, deleteDoc, doc, getDoc, getDocs, query, serverTimestamp, updateDoc, where, writeBatch, type Firestore,
+  collection, deleteDoc, doc, getDoc, getDocs, query, serverTimestamp, setDoc, updateDoc, where, writeBatch, type Firestore,
 } from "firebase/firestore";
 import {
   isPremiumTheme, isValidAvatar, normalizeUsername, validateBio, validateDisplayName, validateEmail, validatePassword,
@@ -384,4 +384,17 @@ export async function isUsernameTaken(deps: Deps, lower: string): Promise<boolea
 /** Kayıtta canlı kontrol: e-posta kayıtlı mı? (`email_index/{sha256}`; e-posta düz metin saklanmaz.) */
 export async function isEmailTaken(deps: Deps, email: string): Promise<boolean | null> {
   try { return (await getDoc(doc(deps.db, "email_index", await sha256Hex(email.trim().toLowerCase())))).exists(); } catch { return null; }
+}
+
+/**
+ * Eski hesaplar (e-posta dizini eklenmeden önce açılanlar) için: giriş yapan kullanıcı kendi e-postasını dizine yazar,
+ * böylece kayıt sihirbazı bu e-postayı canlı olarak "kayıtlı" gösterebilir. Hata sessizce yok sayılır.
+ */
+export async function ensureEmailIndex(deps: Deps, user: User): Promise<void> {
+  try {
+    const email = user.email?.toLowerCase();
+    if (!email || email.endsWith(`@${SYNTH_EMAIL_DOMAIN}`)) return;
+    const ref = doc(deps.db, "email_index", await sha256Hex(email));
+    if (!(await getDoc(ref)).exists()) await setDoc(ref, { uid: user.uid, createdAt: serverTimestamp() });
+  } catch { /* yoksay */ }
 }

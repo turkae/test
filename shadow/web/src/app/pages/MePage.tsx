@@ -111,6 +111,12 @@ function ShareHome({ account, deps, refresh }: { account: Acc; deps: D; refresh:
     setErr(null);
     try { await updateProfile(deps, account.uid, u); if (u.avatarId) setFlag("avatar"); await refresh(); } catch (e) { setErr(errorText(e)); }
   };
+  // 🎨: her dokunuşta sıradaki tasarım (Premium değilse kilitli olanlar atlanır) uygulanır ve kaydedilir.
+  const cycleTheme = () => {
+    const pool = THEMES.filter((th) => !th.premium || account.premium);
+    const i = pool.findIndex((th) => th.id === p.themeId);
+    void save({ themeId: pool[(i + 1) % pool.length]!.id });
+  };
   const roll = () => {
     const pool = QUESTIONS.map((q) => q[locale]).filter((x) => x !== p.prompt && [...x].length <= PROMPT_MAX);
     const pick = pool[Math.floor(Math.random() * pool.length)]!;
@@ -143,7 +149,11 @@ function ShareHome({ account, deps, refresh }: { account: Acc; deps: D; refresh:
           const hero = c.id === "ngl";
           return (
             <NglCard key={c.id} card={c} avatarId={p.avatarId} locked={lk} theme={theme} prompt={hero ? (p.prompt?.trim() ? p.prompt.trim() : c.prompt[locale]) : undefined} onAvatar={hero ? () => setAvatarPick((v) => !v) : undefined}>
-              {hero ? <button type="button" className="ngl-brush" aria-label={ngl("editCard")} aria-expanded={editor} data-testid="edit-card" onClick={() => setEditor((v) => !v)}>🎨</button> : null}
+              {hero ? <>
+                <button type="button" className="ngl-brush" aria-label={ngl("cardStyle")} data-testid="edit-card" onClick={cycleTheme}>🎨</button>
+                <button type="button" className="ngl-textbtn" aria-label={ngl("editCard")} aria-expanded={editor} data-testid="edit-text" onClick={() => setEditor((v) => !v)}>Aa</button>
+                {p.themeId !== "t_default" ? <button type="button" className="ngl-reset ngl-reset-card" data-testid="theme-reset" aria-label={ngl("reset")} title={ngl("reset")} onClick={() => void save({ themeId: "t_default" })}>↻</button> : null}
+              </> : null}
             </NglCard>
           );
         })}
@@ -154,17 +164,6 @@ function ShareHome({ account, deps, refresh }: { account: Acc; deps: D; refresh:
       ) : null}
       {editor && idx === 0 ? (
         <section className="ngl-panel stack">
-          <div className="ngl-th-row"><strong>{ngl("cardStyle")}</strong>
-            <button type="button" className="ngl-reset" data-testid="theme-reset" aria-label={ngl("reset")} title={ngl("reset")} disabled={p.themeId === "t_default" && !p.prompt} onClick={() => void save({ themeId: "t_default", prompt: "" })}>↻</button>
-          </div>
-          <div className="ngl-themes" role="radiogroup" aria-label={ngl("cardStyle")}>
-            {THEMES.map((th) => {
-              const lk = th.premium && !account.premium;
-              return lk
-                ? <a key={th.id} className="ngl-th" style={{ ["--from" as string]: th.from, ["--to" as string]: th.to }} href="/app/premium" aria-label={`${th.label[locale]} (PRO)`}>{th.mark ?? th.label[locale]}<span className="lk">🔒</span></a>
-                : <button key={th.id} type="button" role="radio" aria-checked={p.themeId === th.id} data-testid={`theme-${th.id}`} className={`ngl-th${p.themeId === th.id ? " sel" : ""}`} style={{ ["--from" as string]: th.from, ["--to" as string]: th.to }} onClick={() => void save({ themeId: th.id })}>{th.mark ?? th.label[locale]}</button>;
-            })}
-          </div>
           <strong>{t("home.promptTitle")}</strong>
           <div className="chip-row">
             {PROMPT_PRESETS.map((pr) => <button key={pr.tr} type="button" className={`chip${p.prompt === pr[locale] ? " on" : ""}`} onClick={() => save({ prompt: pr[locale] })}>{pr[locale]}</button>)}
