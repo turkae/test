@@ -6,7 +6,7 @@
   "hosting": [
     {
       "target": "app",
-      "public": "../web/dist/app",
+      "public": "public/app",
       "ignore": [
         "firebase.json",
         "**/.*",
@@ -57,7 +57,7 @@
     },
     {
       "target": "admin",
-      "public": "../web/dist/admin",
+      "public": "public/admin",
       "ignore": [
         "firebase.json",
         "**/.*",

@@ -6,3 +6,4 @@ firestore-debug.log
 service-account*.json
 *-adminsdk-*.json
 test-results.json
+public/

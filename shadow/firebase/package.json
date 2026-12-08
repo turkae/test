@@ -6,6 +6,7 @@
   "scripts": {
     "test:rules": "firebase emulators:exec --only firestore --project demo-shadow \"vitest run\"",
     "test": "vitest run",
+    "copy-dist": "node scripts/copy-dist.mjs",
     "test:rules:json": "firebase emulators:exec --only firestore --project demo-shadow \"vitest run --reporter=json --outputFile=test-results.json\"",
     "test:integration": "firebase emulators:exec --only auth,firestore --project demo-shadow \"npm --prefix ../web run test:integration\"",
     "test:e2e": "npm --prefix ../web run build:e2e && firebase emulators:exec --only auth,firestore --project demo-shadow \"npm --prefix ../web run test:e2e\""
